@@ -1,56 +1,55 @@
 import { useState } from "react"
-import { useParams } from "react-router-dom"
-import { useQueryClient } from "@tanstack/react-query"
-import { Banknote, Clock, Handshake, KeyRound, Layers, MapPin, Monitor, Pencil, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
+import { useNavigate, useParams } from "react-router-dom"
+import { Banknote, Clock, Handshake, KeyRound, Layers, LogIn, LogOut, MapPin, Monitor, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
-import { apiPatch, apiPost } from "../../lib/http.js"
-import { useToast } from "../../ui/Toast.jsx"
 import { useAuth } from "../../auth/AuthContext.jsx"
+import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, useRowFromList } from "../../ui/cells.jsx"
+import { LocationBadges } from "./CatalogPages.jsx"
+import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, compact, usePatch, usePost, useRemove } from "./common.jsx"
 
-const auth = { auth: true }
-
-/** POST a one-row bulk request; a row the API refused throws its message. */
-async function postOne(path, row, top = {}) {
-  const json = await apiPost(path, { ...top, items: [row] }, auth)
-  if (json?.failed?.length) throw new Error(json.failed[0].message)
-  return json
+function useOptions(path, label = (row) => row.name) {
+  const query = useApiList(path, { limit: 200 })
+  return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: label(row) }))
 }
-
-function useRefresh(path) {
-  const client = useQueryClient()
-  return () => client.invalidateQueries({ queryKey: ["api", path] })
-}
-
-function useLocationOptions() {
-  const query = useApiList("/api/v1/locations/lists", { limit: 200 })
-  return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: row.name }))
-}
-
-const ACTIVE = [
-  { value: "true", label: "Active" },
-  { value: "false", label: "Inactive" },
-]
+const useLocationOptions = () => useOptions("/api/v1/locations/lists")
+const useStaffOptions = () => useOptions("/api/v1/staff", (row) => `${row.name} (${row.role})`)
 
 // ---------------------------------------------------------------- Suppliers
 
+const SUPPLIER_FIELDS = [
+  { key: "name", label: "Name", required: true, span: 2 },
+  { key: "phone", label: "Phone" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "payment_terms", label: "Payment terms", placeholder: "e.g. Net 30" },
+  { key: "address", label: "Address" },
+  { key: "is_active", label: "Active", type: "switch" },
+]
+
 export function SuppliersListPage() {
-  const [adding, setAdding] = useState(false)
-  const refresh = useRefresh("/api/v1/suppliers")
-  const { toast } = useToast()
+  const navigate = useNavigate()
+  const remove = useRemove()
+  const post = usePost()
+  const patch = usePatch()
+  const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold text-slate-900">{row.name}</span> },
     { key: "phone", header: "Phone", render: (row) => row.phone || "—" },
     { key: "email", header: "Email", render: (row) => row.email || "—" },
     { key: "payment_terms", header: "Payment terms", render: (row) => (row.payment_terms ? <Pill tone="sky" dot={false}>{row.payment_terms}</Pill> : "—") },
-    { key: "locations", header: "Locations", render: (row) => (row.location_scope === "selected" ? (row.locations || []).map((loc) => loc.name).join(", ") : <Pill tone="emerald" dot={false}>All</Pill>) },
+    { key: "locations", header: "Locations", render: (row) => (row.location_scope === "selected" ? <LocationBadges names={(row.locations || []).map((loc) => loc.name)} /> : <Pill tone="emerald" dot={false}>All</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/suppliers/${row.id}`, { state: { row } }),
+      onEdit: () => setForm({ id: row.id, initial: { ...row } }),
+      onDelete: () => remove(`/api/v1/suppliers/${row.id}`, `supplier #${row.id}`),
+    })),
   ]
   return (
     <>
@@ -60,10 +59,12 @@ export function SuppliersListPage() {
         description="Who the store buys stock from."
         path="/api/v1/suppliers"
         columns={columns}
-        searchParam="q"
-        filters={[{ key: "isActive", label: "Status", options: ACTIVE }]}
+        search={{ param: "q", placeholder: "Name, phone or email" }}
+        filters={[{ key: "isActive", label: "Status", type: "select", options: ACTIVE_OPTIONS }, LOCATIONS_FILTER]}
+        dateRange
+        exportName="suppliers"
         to={(row) => `/suppliers/${row.id}`}
-        actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add Supplier</Button>}
+        actions={<Button onClick={() => setForm({ id: null, initial: { is_active: true } })}><Plus className="h-4 w-4" /> Add Supplier</Button>}
         kpis={({ rows, pagination }) => [
           { label: "Suppliers", value: pagination?.total ?? rows.length, icon: Handshake },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Handshake, tone: "teal" },
@@ -72,22 +73,16 @@ export function SuppliersListPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Supplier"
-        description="POST /api/v1/suppliers/bulk"
-        submitLabel="Create supplier"
-        fields={[
-          { key: "name", label: "Name", required: true, span: 2 },
-          { key: "phone", label: "Phone" },
-          { key: "email", label: "Email", type: "email" },
-          { key: "payment_terms", label: "Payment terms", placeholder: "e.g. Net 30" },
-          { key: "address", label: "Address" },
-        ]}
-        onSubmit={async (values) => {
-          await postOne("/api/v1/suppliers/bulk", { ...values, location_scope: "all" })
-          toast("Supplier created")
-          await refresh()
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit supplier #${form.id}` : "Add Supplier"}
+        description={form?.id ? `PATCH /api/v1/suppliers/${form.id}` : "POST /api/v1/suppliers/bulk"}
+        submitLabel={form?.id ? "Save changes" : "Create supplier"}
+        initial={form?.initial || {}}
+        fields={SUPPLIER_FIELDS}
+        onSubmit={(values) => {
+          const body = { ...compact({ name: values.name, phone: values.phone, email: values.email, payment_terms: values.payment_terms, address: values.address }), is_active: Boolean(values.is_active) }
+          return form.id ? patch(`/api/v1/suppliers/${form.id}`, body, "Supplier updated") : post("/api/v1/suppliers/bulk", { items: [{ ...body, location_scope: "all" }] }, "Supplier created")
         }}
       />
     </>
@@ -113,18 +108,29 @@ export function SupplierDetailPage() {
 
 // ---------------------------------------------------------------- Customers
 
+const CUSTOMER_FIELDS = [
+  { key: "name", label: "Name", required: true, span: 2 },
+  { key: "phone", label: "Phone" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "total_debt", label: "Udhaar given", type: "number" },
+  { key: "remaining_debt", label: "Still owed", type: "number" },
+  { key: "debt_notes", label: "Notes", type: "textarea" },
+]
+
 export function CustomersListPage() {
-  const [adding, setAdding] = useState(false)
-  const refresh = useRefresh("/api/v1/customers")
-  const { toast } = useToast()
+  const navigate = useNavigate()
+  const post = usePost()
+  const patch = usePatch()
+  const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <PersonCell person={{ name: row.name }} /> },
     { key: "phone", header: "Phone", render: (row) => row.phone || "—" },
     { key: "email", header: "Email", render: (row) => row.email || "—" },
     { key: "total_debt", header: "Udhaar given", align: "right", render: (row) => money(row.total_debt) },
-    { key: "remaining_debt", header: "Still owed", align: "right", render: (row) => (Number(row.remaining_debt) > 0 ? <Money value={row.remaining_debt} className="text-rose-700" /> : <span className="text-emerald-700">Settled</span>) },
+    { key: "remaining_debt", header: "Still owed", align: "right", render: (row) => (Number(row.remaining_debt) > 0 ? <Money value={row.remaining_debt} className="text-rose-700" /> : <span className="font-semibold text-emerald-700">Settled</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
+    actionsColumn((row) => ({ onView: () => navigate(`/customers/${row.id}`, { state: { row } }), onEdit: () => setForm({ id: row.id, initial: { ...row } }) })),
   ]
   return (
     <>
@@ -134,10 +140,11 @@ export function CustomersListPage() {
         description="The store's customers and their udhaar (credit)."
         path="/api/v1/customers"
         columns={columns}
-        searchParam="q"
+        search={{ param: "q", placeholder: "Name, phone or email" }}
         dateRange
+        exportName="customers"
         to={(row) => `/customers/${row.id}`}
-        actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add Customer</Button>}
+        actions={<Button onClick={() => setForm({ id: null, initial: {} })}><Plus className="h-4 w-4" /> Add Customer</Button>}
         kpis={({ rows, pagination }) => [
           { label: "Customers", value: pagination?.total ?? rows.length, icon: UserCircle },
           { label: "Owing", value: rows.filter((row) => Number(row.remaining_debt) > 0).length, icon: Wallet, tone: "rose" },
@@ -146,26 +153,16 @@ export function CustomersListPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Customer"
-        description="POST /api/v1/customers/bulk"
-        submitLabel="Create customer"
-        fields={[
-          { key: "name", label: "Name", required: true, span: 2 },
-          { key: "phone", label: "Phone" },
-          { key: "email", label: "Email", type: "email" },
-          { key: "total_debt", label: "Udhaar given", type: "number" },
-          { key: "remaining_debt", label: "Still owed", type: "number" },
-          { key: "debt_notes", label: "Notes", type: "textarea" },
-        ]}
-        onSubmit={async (values) => {
-          const row = { name: values.name, phone: values.phone || undefined, email: values.email || undefined, debt_notes: values.debt_notes || undefined }
-          if (values.total_debt !== undefined && values.total_debt !== "") row.total_debt = Number(values.total_debt)
-          if (values.remaining_debt !== undefined && values.remaining_debt !== "") row.remaining_debt = Number(values.remaining_debt)
-          await postOne("/api/v1/customers/bulk", row)
-          toast("Customer created")
-          await refresh()
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit customer #${form.id}` : "Add Customer"}
+        description={form?.id ? `PATCH /api/v1/customers/${form.id}` : "POST /api/v1/customers/bulk"}
+        submitLabel={form?.id ? "Save changes" : "Create customer"}
+        initial={form?.initial || {}}
+        fields={CUSTOMER_FIELDS}
+        onSubmit={(values) => {
+          const body = compact({ name: values.name, phone: values.phone, email: values.email, debt_notes: values.debt_notes, total_debt: values.total_debt, remaining_debt: values.remaining_debt }, ["total_debt", "remaining_debt"])
+          return form.id ? patch(`/api/v1/customers/${form.id}`, body, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
         }}
       />
     </>
@@ -192,18 +189,42 @@ export function CustomerDetailPage() {
 
 // ---------------------------------------------------------------- Locations
 
+const LOCATION_FIELDS = (withManager) => [
+  { key: "name", label: "Name", required: true, span: 2 },
+  { key: "address_line", label: "Address", required: true, span: 2 },
+  { key: "city", label: "City", required: true },
+  { key: "phone", label: "Phone" },
+  { key: "postal_code", label: "Postal code" },
+  ...(withManager
+    ? [
+        { key: "manager_name", label: "Manager name", hint: "Optional — fill all four to add a manager" },
+        { key: "manager_email", label: "Manager email", type: "email" },
+        { key: "manager_password", label: "Manager password", type: "password" },
+        { key: "manager_pin", label: "Manager PIN", placeholder: "4 digits" },
+        { key: "manager_phone", label: "Manager phone" },
+      ]
+    : [{ key: "is_active", label: "Active", type: "switch" }]),
+]
+
 export function LocationsListPage() {
-  const [adding, setAdding] = useState(false)
-  const refresh = useRefresh("/api/v1/locations/lists")
-  const { toast } = useToast()
+  const navigate = useNavigate()
+  const remove = useRemove()
+  const post = usePost()
+  const patch = usePatch()
   const { user } = useAuth()
+  const admin = user?.role === "store_admin"
+  const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "Location #", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold text-slate-900">{row.name}</span> },
     { key: "city", header: "City", render: (row) => row.city || "—" },
     { key: "manager", header: "Manager Info", render: (row) => (row.manager ? <span className="flex flex-col leading-tight"><span className="font-semibold">{row.manager.name}</span><span className="text-xs text-slate-500">{row.manager.phone || row.manager.email}</span></span> : <Pill tone="amber" dot={false}>No manager</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/locations/${row.id}`),
+      onEdit: () => setForm({ id: row.id, initial: { name: row.name, city: row.city, is_active: row.status === "active" } }),
+      onDelete: admin ? () => remove(`/api/v1/locations/${row.id}`, `location #${row.id}`) : null,
+    })),
   ]
   return (
     <>
@@ -212,10 +233,10 @@ export function LocationsListPage() {
         title="Locations"
         description="The store's branches, each with its manager."
         path="/api/v1/locations/lists"
-        withLocation={false}
         columns={columns}
+        exportName="locations"
         to={(row) => `/locations/${row.id}`}
-        actions={user?.role === "store_admin" ? <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add Location</Button> : null}
+        actions={admin ? <Button onClick={() => setForm({ id: null, initial: {} })}><Plus className="h-4 w-4" /> Add Location</Button> : null}
         kpis={({ rows, pagination }) => [
           { label: "Locations", value: pagination?.total ?? rows.length, icon: MapPin },
           { label: "With a manager", value: rows.filter((row) => row.manager).length, icon: UserCog, tone: "teal" },
@@ -224,28 +245,20 @@ export function LocationsListPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Location"
-        description="POST /api/v1/locations — the manager is optional"
-        submitLabel="Create location"
-        fields={[
-          { key: "name", label: "Name", required: true, span: 2 },
-          { key: "address_line", label: "Address", required: true, span: 2 },
-          { key: "city", label: "City", required: true },
-          { key: "phone", label: "Phone" },
-          { key: "postal_code", label: "Postal code" },
-          { key: "manager_name", label: "Manager name", hint: "Optional — fill all four to add a manager" },
-          { key: "manager_email", label: "Manager email", type: "email" },
-          { key: "manager_password", label: "Manager password", type: "password" },
-          { key: "manager_pin", label: "Manager PIN", placeholder: "4 digits" },
-          { key: "manager_phone", label: "Manager phone" },
-        ]}
-        onSubmit={async (values) => {
-          const body = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== ""))
-          await apiPost("/api/v1/locations", body, auth)
-          toast("Location created")
-          await refresh()
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit location #${form.id}` : "Add Location"}
+        description={form?.id ? `PATCH /api/v1/locations/${form.id}` : "POST /api/v1/locations — the manager is optional"}
+        submitLabel={form?.id ? "Save changes" : "Create location"}
+        initial={form?.initial || {}}
+        fields={LOCATION_FIELDS(!form?.id)}
+        onSubmit={(values) => {
+          const body = compact(values)
+          if (form.id) {
+            body.is_active = Boolean(values.is_active)
+            return patch(`/api/v1/locations/${form.id}`, body, "Location updated")
+          }
+          return post("/api/v1/locations", body, "Location created")
         }}
       />
     </>
@@ -287,9 +300,11 @@ export function LocationDetailPage() {
 // ---------------------------------------------------------------- Staff
 
 export function StaffListPage() {
-  const [adding, setAdding] = useState(false)
-  const refresh = useRefresh("/api/v1/staff")
-  const { toast } = useToast()
+  const navigate = useNavigate()
+  const remove = useRemove()
+  const post = usePost()
+  const patch = usePatch()
+  const [form, setForm] = useState(null)
   const locations = useLocationOptions()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -299,6 +314,11 @@ export function StaffListPage() {
     { key: "role", header: "Role", render: (row) => <Badge value={row.role} /> },
     { key: "status", header: "Shift", render: (row) => <Badge value={row.status} /> },
     { key: "active", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/staff/${row.id}`, { state: { row } }),
+      onEdit: () => setForm({ id: row.id, initial: { name: row.name, email: row.email, phone: row.phone, role: row.role, pin: row.pin, locationId: row.location ? String(row.location.id) : "", is_active: row.is_active } }),
+      onDelete: () => remove(`/api/v1/staff/${row.id}`, `staff member #${row.id}`),
+    })),
   ]
   return (
     <>
@@ -308,10 +328,12 @@ export function StaffListPage() {
         description="Managers and cashiers, their location and whether they are on shift."
         path="/api/v1/staff"
         columns={columns}
-        searchParam="q"
-        filters={[{ key: "role", label: "Role", options: [{ value: "manager", label: "Manager" }, { value: "cashier", label: "Cashier" }] }]}
+        search={{ param: "q", placeholder: "Name, email or phone" }}
+        filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: ROLE_OPTIONS }, { key: "isActive", label: "Status", type: "select", options: ACTIVE_OPTIONS }]}
+        dateRange
+        exportName="staff"
         to={(row) => `/staff/${row.id}`}
-        actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add Staff</Button>}
+        actions={<Button onClick={() => setForm({ id: null, initial: { role: "cashier" } })}><Plus className="h-4 w-4" /> Add Staff</Button>}
         kpis={({ rows, pagination }) => [
           { label: "Staff", value: pagination?.total ?? rows.length, icon: Users },
           { label: "On shift", value: rows.filter((row) => row.status === "clock_in").length, icon: Clock, tone: "teal" },
@@ -320,24 +342,28 @@ export function StaffListPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Staff"
-        description="POST /api/v1/staff/bulk"
-        submitLabel="Create staff member"
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit staff member #${form.id}` : "Add Staff"}
+        description={form?.id ? `PATCH /api/v1/staff/${form.id}` : "POST /api/v1/staff/bulk"}
+        submitLabel={form?.id ? "Save changes" : "Create staff member"}
+        initial={form?.initial || {}}
         fields={[
           { key: "name", label: "Name", required: true },
-          { key: "role", label: "Role", type: "select", required: true, options: [{ value: "cashier", label: "Cashier" }, { value: "manager", label: "Manager" }] },
+          { key: "role", label: "Role", type: "select", required: true, options: ROLE_OPTIONS },
           { key: "email", label: "Email", type: "email", required: true },
-          { key: "password", label: "Password", type: "password", required: true, hint: "At least 6 characters" },
-          { key: "pin", label: "PIN", required: true, placeholder: "4 digits" },
+          ...(form?.id ? [] : [{ key: "password", label: "Password", type: "password", required: true, hint: "At least 6 characters" }]),
+          { key: "pin", label: "PIN", required: !form?.id, placeholder: "4 digits" },
           { key: "locationId", label: "Location", type: "select", required: true, options: locations },
           { key: "phone", label: "Phone" },
+          ...(form?.id ? [{ key: "is_active", label: "Active", type: "switch" }] : []),
         ]}
-        onSubmit={async (values) => {
-          await postOne("/api/v1/staff/bulk", { ...values, locationId: Number(values.locationId) })
-          toast("Staff member created")
-          await refresh()
+        onSubmit={(values) => {
+          if (form.id) {
+            const body = { ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), location_id: Number(values.locationId), is_active: Boolean(values.is_active) }
+            return patch(`/api/v1/staff/${form.id}`, body, "Staff member updated")
+          }
+          return post("/api/v1/staff/bulk", { items: [{ ...compact(values), locationId: Number(values.locationId) }] }, "Staff member created")
         }}
       />
     </>
@@ -361,9 +387,16 @@ export function StaffDetailPage() {
   )
 }
 
-// ---------------------------------------------------------------- Staff sessions
+// ---------------------------------------------------------------- Staff sessions (clock in / clock out)
+
+const SESSION_ROLES = [{ value: "store_admin", label: "Store admin" }, ...ROLE_OPTIONS]
 
 export function SessionsListPage() {
+  const navigate = useNavigate()
+  const remove = useRemove()
+  const post = usePost()
+  const staffOptions = useStaffOptions()
+  const [clock, setClock] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
@@ -372,23 +405,48 @@ export function SessionsListPage() {
     { key: "closing_at", header: "Clock out", render: (row) => <DateCell value={row.closing_at} /> },
     { key: "hours", header: "Hours", align: "right", render: (row) => (row.opening_at ? `${(((row.closing_at ? new Date(row.closing_at) : new Date()) - new Date(row.opening_at)) / 3600000).toFixed(1)} h` : "—") },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/sessions/${row.id}`, { state: { row } }),
+      onDelete: () => remove(`/api/v1/staff-sessions/${row.id}`, `session #${row.id}`),
+    })),
   ]
   return (
-    <ListPage
-      section="Staff"
-      title="Staff Sessions"
-      description="When each staff member clocked in and out."
-      path="/api/v1/staff-sessions"
-      columns={columns}
-      dateRange
-      to={(row) => `/sessions/${row.id}`}
-      kpis={({ rows, pagination }) => [
-        { label: "Sessions", value: pagination?.total ?? rows.length, icon: Clock },
-        { label: "On shift now", value: rows.filter((row) => row.status === "clock_in").length, icon: Clock, tone: "teal" },
-        { label: "Staff", value: new Set(rows.map((row) => row.staff?.id)).size, icon: Users, tone: "violet" },
-        { label: "Locations", value: new Set(rows.map((row) => row.location?.id)).size, icon: MapPin, tone: "sky" },
-      ]}
-    />
+    <>
+      <ListPage
+        section="Staff"
+        title="Staff Sessions"
+        description="When each staff member clocked in and out."
+        path="/api/v1/staff-sessions"
+        columns={columns}
+        search={{ param: "q", placeholder: "Staff name or #" }}
+        filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "clock_in", label: "Clocked in" }, { value: "clock_out", label: "Clocked out" }] }]}
+        dateRange
+        exportName="staff-sessions"
+        to={(row) => `/sessions/${row.id}`}
+        actions={
+          <>
+            <Button variant="soft" onClick={() => setClock("in")}><LogIn className="h-4 w-4" /> Clock in</Button>
+            <Button variant="ghost" onClick={() => setClock("out")}><LogOut className="h-4 w-4" /> Clock out</Button>
+          </>
+        }
+        kpis={({ rows, pagination }) => [
+          { label: "Sessions", value: pagination?.total ?? rows.length, icon: Clock },
+          { label: "On shift now", value: rows.filter((row) => row.status === "clock_in").length, icon: Clock, tone: "teal" },
+          { label: "Staff", value: new Set(rows.map((row) => row.staff?.id)).size, icon: Users, tone: "violet" },
+          { label: "Locations", value: new Set(rows.map((row) => row.location?.id)).size, icon: MapPin, tone: "sky" },
+        ]}
+      />
+      <FormModal
+        open={Boolean(clock)}
+        onClose={() => setClock(null)}
+        title={clock === "in" ? "Clock in" : "Clock out"}
+        description={`POST /api/v1/staff-sessions/clock-${clock}`}
+        submitLabel={clock === "in" ? "Clock in" : "Clock out"}
+        initial={{}}
+        fields={[{ key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 }]}
+        onSubmit={(values) => post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), items: [{ clocked_at: new Date().toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")}
+      />
+    </>
   )
 }
 
@@ -409,9 +467,15 @@ export function SessionDetailPage() {
   )
 }
 
-// ---------------------------------------------------------------- Batches
+// ---------------------------------------------------------------- Batches (open / close)
 
 export function BatchesListPage() {
+  const navigate = useNavigate()
+  const remove = useRemove()
+  const post = usePost()
+  const staffOptions = useStaffOptions()
+  const [opening, setOpening] = useState(false)
+  const [closing, setClosing] = useState(null)
   const columns = [
     { key: "id", header: "Batch #", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
@@ -422,24 +486,67 @@ export function BatchesListPage() {
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
     { key: "variance", header: "Variance", align: "right", render: (row) => (row.cash_variance == null ? "—" : <span className={Number(row.cash_variance) < 0 ? "font-bold text-rose-700" : "font-bold text-emerald-700"}>{money(row.cash_variance)}</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+    {
+      key: "__actions",
+      header: "Actions",
+      align: "right",
+      render: (row) => (
+        <RowActions onView={() => navigate(`/batches/${row.id}`, { state: { row } })} onDelete={() => remove(`/api/v1/batches/${row.id}`, `batch #${row.id}`)}>
+          {row.status === "open" ? (
+            <Button variant="soft" className="min-h-9 px-3 py-1.5" onClick={(event) => { event.stopPropagation(); setClosing(row) }}>
+              <KeyRound className="h-3.5 w-3.5" /> Close
+            </Button>
+          ) : null}
+        </RowActions>
+      ),
+    },
   ]
   return (
-    <ListPage
-      section="Staff"
-      title="Batch History"
-      description="Every cash drawer batch: opening cash, cash sales, what was counted and the variance."
-      path="/api/v1/batches"
-      columns={columns}
-      filters={[{ key: "status", label: "Status", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }] }]}
-      dateRange
-      to={(row) => `/batches/${row.id}`}
-      kpis={({ rows, pagination }) => [
-        { label: "Batches", value: pagination?.total ?? rows.length, icon: Layers },
-        { label: "Open", value: rows.filter((row) => row.status === "open").length, icon: KeyRound, tone: "teal" },
-        { label: "Cash sales", value: money(rows.reduce((sum, row) => sum + Number(row.cash_sales || 0), 0)), hint: "On this page", icon: Banknote, tone: "amber" },
-        { label: "Variance", value: money(rows.reduce((sum, row) => sum + Number(row.cash_variance || 0), 0)), hint: "On this page", icon: Wallet, tone: "rose" },
-      ]}
-    />
+    <>
+      <ListPage
+        section="Staff"
+        title="Batch History"
+        description="Every cash drawer batch: opening cash, cash sales, what was counted and the variance."
+        path="/api/v1/batches"
+        columns={columns}
+        search={{ param: "q", placeholder: "Staff name or batch #" }}
+        filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }] }]}
+        dateRange
+        exportName="batches"
+        to={(row) => `/batches/${row.id}`}
+        actions={<Button onClick={() => setOpening(true)}><Plus className="h-4 w-4" /> Open Batch</Button>}
+        kpis={({ rows, pagination }) => [
+          { label: "Batches", value: pagination?.total ?? rows.length, icon: Layers },
+          { label: "Open", value: rows.filter((row) => row.status === "open").length, icon: KeyRound, tone: "teal" },
+          { label: "Cash sales", value: money(rows.reduce((sum, row) => sum + Number(row.cash_sales || 0), 0)), hint: "On this page", icon: Banknote, tone: "amber" },
+          { label: "Variance", value: money(rows.reduce((sum, row) => sum + Number(row.cash_variance || 0), 0)), hint: "On this page", icon: Wallet, tone: "rose" },
+        ]}
+      />
+      <FormModal
+        open={opening}
+        onClose={() => setOpening(false)}
+        title="Open Batch"
+        description="POST /api/v1/batches/open"
+        submitLabel="Open batch"
+        initial={{}}
+        fields={[
+          { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
+          { key: "opening_amount", label: "Opening cash", type: "number", required: true },
+          { key: "deviceId", label: "Device", hint: "Optional: the PC number or id" },
+        ]}
+        onSubmit={(values) => post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: values.deviceId } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: new Date().toISOString() }] }, "Batch opened")}
+      />
+      <FormModal
+        open={Boolean(closing)}
+        onClose={() => setClosing(null)}
+        title={`Close batch #${closing?.id ?? ""}`}
+        description="POST /api/v1/batches/close"
+        submitLabel="Close batch"
+        initial={{}}
+        fields={[{ key: "total_cash", label: "Cash counted in the drawer", type: "number", required: true, span: 2 }]}
+        onSubmit={(values) => post("/api/v1/batches/close", { staffId: closing.staff?.id, items: [{ batch_id: String(closing.id), total_cash: Number(values.total_cash), closing_at: new Date().toISOString() }] }, "Batch closed")}
+      />
+    </>
   )
 }
 
@@ -461,28 +568,18 @@ export function BatchDetailPage() {
   )
 }
 
-// ---------------------------------------------------------------- Devices
+// ---------------------------------------------------------------- Devices (edit only)
 
 export function DevicesListPage() {
+  const patch = usePatch()
   const [editing, setEditing] = useState(null)
-  const refresh = useRefresh("/api/v1/devices")
-  const { toast } = useToast()
   const locations = useLocationOptions()
   const columns = [
     { key: "id", header: "Device #", render: (row) => <IdChip value={row.id} /> },
     { key: "device_id", header: "Device Id", render: (row) => <span className="flex flex-col leading-tight"><span className="font-mono text-xs font-semibold text-slate-800">{row.device_id}</span><span className="text-xs text-slate-500">{row.name}</span></span> },
     { key: "location", header: "Location", render: (row) => row.location?.name || <Pill tone="amber" dot={false}>Not assigned</Pill> },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-    {
-      key: "actions",
-      header: "Actions",
-      align: "right",
-      render: (row) => (
-        <Button variant="ghost" className="min-h-8 px-3 py-1.5" onClick={(event) => { event.stopPropagation(); setEditing(row) }}>
-          <Pencil className="h-3.5 w-3.5" /> Edit
-        </Button>
-      ),
-    },
+    actionsColumn((row) => ({ onEdit: () => setEditing(row) })),
   ]
   return (
     <>
@@ -492,6 +589,7 @@ export function DevicesListPage() {
         description="The tills (PCs) registered to the store."
         path="/api/v1/devices"
         columns={columns}
+        exportName="devices"
         kpis={({ rows, pagination }) => [
           { label: "Devices", value: pagination?.total ?? rows.length, icon: Monitor },
           { label: "Active", value: rows.filter((row) => row.status === "active").length, icon: Monitor, tone: "teal" },
@@ -511,13 +609,7 @@ export function DevicesListPage() {
           { key: "location_id", label: "Location", type: "select", options: locations },
           { key: "is_active", label: "Active", type: "switch", hint: "An inactive till cannot sign in" },
         ]}
-        onSubmit={async (values) => {
-          const body = { name: values.name, is_active: Boolean(values.is_active) }
-          if (values.location_id) body.location_id = String(values.location_id)
-          await apiPatch(`/api/v1/devices/${editing.id}`, body, auth)
-          toast("Device updated")
-          await refresh()
-        }}
+        onSubmit={(values) => patch(`/api/v1/devices/${editing.id}`, { name: values.name, is_active: Boolean(values.is_active), ...(values.location_id ? { location_id: String(values.location_id) } : {}) }, "Device updated")}
       />
     </>
   )

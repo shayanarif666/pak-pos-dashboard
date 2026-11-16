@@ -5,7 +5,7 @@ import { Spinner } from "./Spinner.jsx"
 /** The "← Back to …" link above a detail page's title. */
 export function BackLink({ to, label }) {
   return (
-    <Link to={to} className="mb-2 inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-brand-700 transition hover:text-brand-900">
+    <Link to={to} className="inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-brand-700 transition hover:text-brand-900">
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       {label}
     </Link>

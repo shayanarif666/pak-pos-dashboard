@@ -6,7 +6,7 @@ import { ROLE_LABEL } from "../auth/roles.js"
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx"
 import { activeGroupTitle, flattenNavItems, isNavItemActive, labelForPath, navForRole } from "../nav/nav.js"
 import { isStoreStaff } from "../auth/roles.js"
-import { DashboardLocationProvider, LocationScopeSwitcher } from "../features/scope/DashboardLocation.jsx"
+import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
 
 const SIGN_OUT_DELAY_MS = 900
 // Laptop / desktop: the sidebar can fold to icons only. The choice is remembered in this browser.
@@ -313,7 +313,6 @@ function StoreTopBar() {
         <span className="h-2 w-2 rounded-full bg-brand-500 shadow-[0_0_0_4px_rgba(16,185,129,0.18)]" aria-hidden="true" />
         {labelForPath(user.role, pathname)}
       </span>
-      <LocationScopeSwitcher />
     </div>
   )
 }
@@ -393,7 +392,6 @@ export function AppShell() {
             <Menu className="h-5 w-5" />
           </button>
           <span className="font-display min-w-0 truncate text-base font-bold text-slate-950">{labelForPath(user?.role, pathname)}</span>
-          {isStoreStaff(user?.role) ? <LocationScopeSwitcher className="ml-auto" /> : null}
         </header>
         <StoreTopBar />
         <main className="min-h-screen min-w-0 p-4 sm:p-6 lg:p-8">

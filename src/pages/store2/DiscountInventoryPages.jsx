@@ -5,10 +5,15 @@ import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Tabs, useTabParam } from "../../ui/Tabs.jsx"
 import { Button } from "../../ui/Button.jsx"
+import { FormModal } from "../../ui/FormModal.jsx"
+import { ExportButton } from "../../ui/ExportButton.jsx"
 import { useApiOne } from "../../lib/apiList.js"
+import { rowsToTables } from "../../lib/exportFile.js"
+import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
+import { LOCATIONS_FILTER, usePatch, useRemove } from "./common.jsx"
 
 // ---------------------------------------------------------------- Discounts (one tab: order, bulk, bundle)
 
@@ -16,10 +21,14 @@ const valueText = (type, value) => (type === "fixed" ? money(value) : `${value}%
 const windowText = (row) => (row.start_at || row.end_at ? `${row.start_at ? new Date(row.start_at).toLocaleDateString() : "…"} → ${row.end_at ? new Date(row.end_at).toLocaleDateString() : "…"}` : "Always")
 const rewardText = (reward) =>
   reward?.type === "free_item" ? `Free: ${(reward.items || []).map((item) => `${item.qty} × ${item.product?.variant ? `${item.product.title} ${item.product.variant.name}` : item.product?.title}`).join(", ")}` : reward ? `${valueText(reward.type, reward.value)} off` : "—"
+const API_OF = { order: "/api/v1/discounts", bulk: "/api/v1/bulk-discounts", bundle: "/api/v1/bundle-discounts" }
 
 export function DiscountsPage() {
   const navigate = useNavigate()
+  const remove = useRemove()
+  const patch = usePatch()
   const [active, setActive] = useState("")
+  const [editing, setEditing] = useState(null)
   const query = useApiOne("/api/v1/discounts/lists", active ? { active } : {})
   const data = query.data?.data || { discounts: [], bulk_discounts: [], bundle_discounts: [] }
   const tabs = [
@@ -28,7 +37,13 @@ export function DiscountsPage() {
     ["bundle", "Bundle discounts", data.bundle_discounts.length],
   ]
   const [tab, setTab] = useTabParam(tabs)
-  const open = (type, row) => navigate(`/discounts/${type}/${row.id}`, { state: { row } })
+  const actions = (type, row) => (
+    <RowActions
+      onView={() => navigate(`/discounts/${type}/${row.id}`, { state: { row } })}
+      onEdit={() => setEditing({ type, row })}
+      onDelete={() => remove(`${API_OF[type]}/${row.id}`, `${type} discount #${row.id}`)}
+    />
+  )
 
   return (
     <section className="space-y-5">
@@ -37,13 +52,16 @@ export function DiscountsPage() {
         title="Discounts"
         description="Order discounts, bulk (buy more, pay less) and bundle (buy together, get a reward) discounts in one place."
         actions={
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-            {[["", "All"], ["true", "Live"], ["false", "Not live"]].map(([value, label]) => (
-              <button key={label} type="button" onClick={() => setActive(value)} className={["rounded-lg px-3 py-1.5 text-sm font-semibold transition", active === value ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-brand-50"].join(" ")}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+              {[["", "All"], ["true", "Live"], ["false", "Not live"]].map(([value, label]) => (
+                <button key={label} type="button" onClick={() => setActive(value)} className={["rounded-lg px-3 py-1.5 text-sm font-semibold transition", active === value ? "bg-gradient-to-b from-brand-600 to-brand-700 text-white" : "text-slate-600 hover:bg-brand-50"].join(" ")}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <ExportButton name="discounts" getTables={() => [...rowsToTables("Order discounts", data.discounts), ...rowsToTables("Bulk discounts", data.bulk_discounts), ...rowsToTables("Bundle discounts", data.bundle_discounts)]} />
+          </>
         }
       />
       <StatCards
@@ -61,20 +79,21 @@ export function DiscountsPage() {
         <DetailCard bodyClassName="p-5">
           {tab === "discounts" ? (
             <MiniTable
-              onRowClick={(row) => open("order", row)}
+              onRowClick={(row) => navigate(`/discounts/order/${row.id}`, { state: { row } })}
               columns={[
                 { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
                 { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
                 { key: "type", header: "Type", render: (row) => <Pill tone={row.discount_type === "fixed" ? "amber" : "emerald"} dot={false}>{row.discount_type}</Pill> },
                 { key: "value", header: "Value", align: "right", render: (row) => <span className="font-bold">{valueText(row.discount_type, row.discount_value)}</span> },
                 { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+                { key: "actions", header: "Actions", align: "right", render: (row) => actions("order", row) },
               ]}
               rows={data.discounts}
               empty="No order discounts."
             />
           ) : tab === "bulk" ? (
             <MiniTable
-              onRowClick={(row) => open("bulk", row)}
+              onRowClick={(row) => navigate(`/discounts/bulk/${row.id}`, { state: { row } })}
               columns={[
                 { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
                 { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
@@ -82,13 +101,14 @@ export function DiscountsPage() {
                 { key: "tiers", header: "Tiers", render: (row) => <span className="flex flex-wrap gap-1">{(row.tiers || []).map((tier, index) => <Pill key={index} tone="sky" dot={false}>{tier.min_qty}+ → {valueText(tier.discount_type, tier.discount_value)}</Pill>)}</span> },
                 { key: "window", header: "When", render: (row) => windowText(row) },
                 { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+                { key: "actions", header: "Actions", align: "right", render: (row) => actions("bulk", row) },
               ]}
               rows={data.bulk_discounts}
               empty="No bulk discounts."
             />
           ) : (
             <MiniTable
-              onRowClick={(row) => open("bundle", row)}
+              onRowClick={(row) => navigate(`/discounts/bundle/${row.id}`, { state: { row } })}
               columns={[
                 { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
                 { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
@@ -96,6 +116,7 @@ export function DiscountsPage() {
                 { key: "reward", header: "Get", render: (row) => <Pill tone="violet">{rewardText(row.reward)}</Pill> },
                 { key: "window", header: "When", render: (row) => windowText(row) },
                 { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
+                { key: "actions", header: "Actions", align: "right", render: (row) => actions("bundle", row) },
               ]}
               rows={data.bundle_discounts}
               empty="No bundle discounts."
@@ -103,6 +124,29 @@ export function DiscountsPage() {
           )}
         </DetailCard>
       )}
+      <FormModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit ${editing?.type} discount #${editing?.row.id ?? ""}`}
+        description={editing ? `PATCH ${API_OF[editing.type]}/${editing.row.id}` : ""}
+        submitLabel="Save changes"
+        initial={editing ? { name: editing.row.name, discount_type: editing.row.discount_type, discount_value: editing.row.discount_value, is_active: Boolean(editing.row.is_active) } : {}}
+        fields={[
+          { key: "name", label: "Name", required: true, span: 2 },
+          ...(editing?.type === "order"
+            ? [
+                { key: "discount_type", label: "Type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
+                { key: "discount_value", label: "Value", type: "number" },
+              ]
+            : []),
+          { key: "is_active", label: "Active", type: "switch" },
+        ]}
+        onSubmit={(values) => {
+          const body = { name: values.name, is_active: Boolean(values.is_active) }
+          if (editing.type === "order") Object.assign(body, { discount_type: values.discount_type, discount_value: Number(values.discount_value) })
+          return patch(`${API_OF[editing.type]}/${editing.row.id}`, body, "Discount updated")
+        }}
+      />
     </section>
   )
 }
@@ -148,9 +192,12 @@ export function DiscountDetailPage() {
 
 // ---------------------------------------------------------------- Stock movements
 
-const MOVEMENT_TYPES = ["stock_in", "stock_out", "adjustment", "sale", "refund", "transfer_in", "transfer_out"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
+const MOVEMENT_TYPES = ["stock_in", "stock_out", "adjustment", "sale", "refund", "transfer_out", "transfer_in", "custom_sale"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
+const MOVEMENT_REASONS = ["purchase", "opening_balance", "return_to_supplier", "customer_return", "waste", "damage", "expiry", "theft", "count", "sale", "refund", "sync", "transfer", "custom_sale", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
 
 export function MovementsListPage() {
+  const navigate = useNavigate()
+  const remove = useRemove()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
@@ -160,6 +207,10 @@ export function MovementsListPage() {
     { key: "qty", header: "Qty", align: "right", render: (row) => <span className={["inline-flex items-center gap-1 font-bold", Number(row.qty) < 0 ? "text-rose-700" : "text-emerald-700"].join(" ")}>{Number(row.qty) < 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownLeft className="h-3.5 w-3.5" />}{qty(row.qty)}</span> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/movements/${row.id}`, { state: { row } }),
+      onDelete: ["stock_in", "stock_out", "adjustment"].includes(row.movement_type) ? () => remove(`/api/v1/stock-movements/${row.id}`, `movement #${row.id}`) : null,
+    })),
   ]
   return (
     <ListPage
@@ -168,9 +219,10 @@ export function MovementsListPage() {
       description="Every change to stock: stock in, losses, counts, sales, refunds and transfers."
       path="/api/v1/stock-movements"
       columns={columns}
-      searchParam="q"
-      filters={[{ key: "type", label: "Type", options: MOVEMENT_TYPES }]}
+      search={{ param: "q", placeholder: "Product, SKU, barcode or note" }}
+      filters={[LOCATIONS_FILTER, { key: "type", label: "Type", type: "multi", options: MOVEMENT_TYPES }, { key: "reason", label: "Reason", type: "multi", options: MOVEMENT_REASONS }]}
       dateRange
+      exportName="stock-movements"
       to={(row) => `/movements/${row.id}`}
       actions={<Link to="/movements/new"><Button><Plus className="h-4 w-4" /> Add Movement</Button></Link>}
       kpis={({ rows, pagination }) => [
@@ -205,6 +257,8 @@ export function MovementDetailPage() {
 const TRANSFER_STATUS = ["pending", "on_the_way", "completed", "cancelled"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
 
 export function TransfersListPage() {
+  const navigate = useNavigate()
+  const remove = useRemove()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
@@ -213,6 +267,11 @@ export function TransfersListPage() {
     { key: "items", header: "Items", align: "center", render: (row) => (row.destinations || []).reduce((sum, dest) => sum + (dest.products || []).length, 0) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/transfers/${row.id}`, { state: { row } }),
+      onEdit: row.status === "pending" || row.status === "on_the_way" ? () => navigate(`/transfers/${row.id}/edit`) : null,
+      onDelete: row.status !== "completed" ? () => remove(`/api/v1/stock-transfers/${row.id}`, `transfer #${row.id}`) : null,
+    })),
   ]
   return (
     <ListPage
@@ -221,9 +280,10 @@ export function TransfersListPage() {
       description="Stock sent from one location to others, and what arrived."
       path="/api/v1/stock-transfers"
       columns={columns}
-      searchParam="q"
-      filters={[{ key: "status", label: "Status", options: TRANSFER_STATUS }]}
+      search={{ param: "q", placeholder: "Product, branch, note or #" }}
+      filters={[LOCATIONS_FILTER, { key: "status", label: "Status", type: "multi", options: TRANSFER_STATUS }]}
       dateRange
+      exportName="stock-transfers"
       to={(row) => `/transfers/${row.id}`}
       actions={<Link to="/transfers/new"><Button><Plus className="h-4 w-4" /> New Transfer</Button></Link>}
       kpis={({ rows, pagination }) => [
@@ -267,4 +327,3 @@ export function TransferDetailPage() {
     </DetailState>
   )
 }
-

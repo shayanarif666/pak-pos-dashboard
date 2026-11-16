@@ -21,7 +21,7 @@ export function PageHeader({ section, title, description, actions = null, childr
       <div className="pointer-events-none absolute -bottom-24 left-1/3 h-40 w-40 rounded-full bg-teal-100/50 blur-3xl" aria-hidden="true" />
       <div className="relative flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-[14rem] flex-1">
-          {back}
+          {back ? <div className="mb-2">{back}</div> : null}
           {section ? (
             <p className="inline-flex items-center gap-2 rounded-full bg-brand-100/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-brand-800">
               <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />

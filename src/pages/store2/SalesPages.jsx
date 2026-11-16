@@ -6,6 +6,8 @@ import { useApiOne } from "../../lib/apiList.js"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable, TotalRow } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, MethodBadge, Money, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
 import { PAYMENT_METHOD_OPTIONS } from "../../ui/format.js"
+import { actionsColumn } from "../../ui/RowActions.jsx"
+import { LOCATIONS_FILTER } from "./common.jsx"
 
 const ORDER_STATUS = [
   { value: "all", label: "All" },
@@ -19,6 +21,7 @@ const ORDER_STATUS = [
 // ---------------------------------------------------------------- Orders History
 
 export function OrdersListPage() {
+  const navigate = useNavigate()
   const columns = [
     { key: "id", header: "Order #", render: (row) => <IdChip value={row.id} /> },
     { key: "placed_at", header: "Date", render: (row) => <DateCell value={row.placed_at} /> },
@@ -35,7 +38,7 @@ export function OrdersListPage() {
         </span>
       ),
     },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    actionsColumn((row) => ({ onView: () => navigate(`/orders/${row.id}`, { state: { row } }) })),
   ]
   return (
     <ListPage
@@ -44,8 +47,14 @@ export function OrdersListPage() {
       description="Every sale of the store, newest first. Open an order for its items, payments, transactions and refunds."
       path="/api/v1/orders/lists"
       columns={columns}
-      filters={[{ key: "status", label: "Status", options: ORDER_STATUS }]}
+      filters={[
+        { key: "status", label: "Status", type: "select", options: ORDER_STATUS },
+        LOCATIONS_FILTER,
+        { key: "staffId", label: "Cashier", type: "staff" },
+        { key: "batchId", label: "Batch #", type: "number", placeholder: "e.g. 1" },
+      ]}
       dateRange
+      exportName="orders"
       to={(row) => `/orders/${row.id}`}
       kpis={({ rows, pagination }) => [
         { label: "Orders", value: pagination?.total ?? rows.length, hint: "Matching the filters", icon: ShoppingBag },
@@ -248,6 +257,7 @@ export function RefundsListPage() {
     { key: "methods", header: "Paid back by", render: (row) => <span className="flex flex-wrap gap-1">{(row.payments || []).map((p) => <MethodBadge key={p.method} method={p.method} />)}</span> },
     { key: "total", header: "Refunded", align: "right", render: (row) => <Money value={row.total_refunded_amount} className="text-violet-900" /> },
     { key: "staff", header: "By", render: (row) => <PersonCell person={row.staff} /> },
+    actionsColumn((row) => ({ onView: () => navigate(`/refunds/${row.id}`, { state: { row } }) })),
   ]
   return (
     <ListPage
@@ -256,8 +266,15 @@ export function RefundsListPage() {
       description="Every refund, partial and complete, with what went back and how it was paid back."
       path="/api/v1/orders/refunds"
       columns={columns}
-      filters={[{ key: "type", label: "Type", options: [{ value: "partial", label: "Partial" }, { value: "complete", label: "Complete" }] }]}
+      filters={[
+        { key: "type", label: "Type", type: "select", options: [{ value: "partial", label: "Partial" }, { value: "complete", label: "Complete" }] },
+        LOCATIONS_FILTER,
+        { key: "staffId", label: "Given back by", type: "staff" },
+        { key: "orderId", label: "Order #", type: "number", placeholder: "e.g. 3" },
+        { key: "batchId", label: "Batch #", type: "number", placeholder: "e.g. 1" },
+      ]}
       dateRange
+      exportName="refunds"
       to={(row) => `/refunds/${row.id}`}
       kpis={({ rows, pagination }) => [
         { label: "Refunds", value: pagination?.total ?? rows.length, icon: RotateCcw, tone: "violet" },
@@ -323,6 +340,7 @@ export function RefundDetailPage() {
 // ---------------------------------------------------------------- Transactions
 
 export function TransactionsListPage() {
+  const navigate = useNavigate()
   const columns = [
     { key: "id", header: "Transaction #", render: (row) => <IdChip value={row.id} /> },
     { key: "order", header: "Order #", render: (row) => (row.order ? <span className="font-semibold text-brand-700">#{row.order.id}</span> : "—") },
@@ -330,7 +348,7 @@ export function TransactionsListPage() {
     { key: "method", header: "Method", render: (row) => <MethodBadge method={row.method} /> },
     { key: "amount", header: "Amount", align: "right", render: (row) => <Money value={row.amount} currency={row.currency} /> },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    actionsColumn((row) => ({ onView: () => navigate(`/transactions/${row.id}`) })),
   ]
   return (
     <ListPage
@@ -340,10 +358,13 @@ export function TransactionsListPage() {
       path="/api/v1/transactions/lists"
       columns={columns}
       filters={[
-        { key: "method", label: "Method", options: PAYMENT_METHOD_OPTIONS.filter((option) => option.value !== "mixed") },
-        { key: "status", label: "Status", options: [{ value: "success", label: "Success" }, { value: "initiated", label: "Initiated" }, { value: "failed", label: "Failed" }] },
+        { key: "method", label: "Method", type: "select", options: PAYMENT_METHOD_OPTIONS.filter((option) => option.value !== "mixed") },
+        { key: "status", label: "Status", type: "select", options: [{ value: "success", label: "Success" }, { value: "initiated", label: "Initiated" }, { value: "failed", label: "Failed" }] },
+        LOCATIONS_FILTER,
+        { key: "orderId", label: "Order #", type: "number", placeholder: "e.g. 3" },
       ]}
       dateRange
+      exportName="transactions"
       to={(row) => `/transactions/${row.id}`}
       kpis={({ rows, pagination }) => [
         { label: "Transactions", value: pagination?.total ?? rows.length, icon: Hash },

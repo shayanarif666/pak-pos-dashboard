@@ -35,7 +35,7 @@ export function Pill({ tone = "zinc", label, children, className = "", dot = tru
     >
       {dot ? <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden="true" /> : null}
       {label ? <span className="font-medium opacity-70">{label}:</span> : null}
-      <span>{typeof children === "string" ? prettyStatus(children) : children}</span>
+      <span className="inline-flex items-center gap-1">{typeof children === "string" ? prettyStatus(children) : children}</span>
     </span>
   )
 }

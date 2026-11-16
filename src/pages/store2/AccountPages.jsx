@@ -1,22 +1,16 @@
 import { useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { Banknote, Building2, CreditCard, Crown, Globe2, Hash, MapPin, Monitor, Percent, Plus, Receipt, Store, Users } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiOne } from "../../lib/apiList.js"
-import { apiPost } from "../../lib/http.js"
-import { useToast } from "../../ui/Toast.jsx"
 import { DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, dateTime, money } from "../../ui/cells.jsx"
 import { PAYMENT_METHODS } from "../../ui/format.js"
 
-const auth = { auth: true }
-async function postOne(path, row) {
-  const json = await apiPost(path, { items: [row] }, auth)
-  if (json?.failed?.length) throw new Error(json.failed[0].message)
-}
+import { actionsColumn } from "../../ui/RowActions.jsx"
+import { usePatch, usePost, useRemove } from "./common.jsx"
 
 // ---------------------------------------------------------------- Billings
 
@@ -72,10 +66,13 @@ export function BillingsPage() {
 
 // ---------------------------------------------------------------- Settings → Taxes
 
+const TYPE_OPTIONS = [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed (per unit)" }]
+
 export function TaxesPage() {
-  const [adding, setAdding] = useState(false)
-  const client = useQueryClient()
-  const { toast } = useToast()
+  const [form, setForm] = useState(null)
+  const remove = useRemove()
+  const post = usePost()
+  const patch = usePatch()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
@@ -83,19 +80,21 @@ export function TaxesPage() {
     { key: "type", header: "Type", render: (row) => <Pill tone={row.type === "fixed" ? "amber" : "indigo"} dot={false}>{row.type}</Pill> },
     { key: "scope", header: "Applies to", render: (row) => (row.product_scope === "selected" ? `${(row.product_ids || []).length} products` : <Pill tone="emerald" dot={false}>All products</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
-    { key: "updated_at", header: "Updated", render: (row) => <DateCell value={row.updated_at} /> },
+    actionsColumn((row) => ({
+      onEdit: () => setForm({ id: row.id, initial: { name: row.name, type: row.type, value: row.value, is_active: row.is_active } }),
+      onDelete: () => remove(`/api/v1/taxes/${row.id}`, `tax ${row.name}`),
+    })),
   ]
   return (
     <>
       <ListPage
         section="Settings"
         title="Taxes"
-        description="The store taxes charged on sales (GET / POST /api/v1/taxes)."
+        description="The store taxes charged on sales."
         path="/api/v1/taxes"
-        withLocation={false}
         columns={columns}
-        searchParam="q"
-        actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add Tax</Button>}
+        exportName="taxes"
+        actions={<Button onClick={() => setForm({ id: null, initial: { type: "percentage", is_active: true } })}><Plus className="h-4 w-4" /> Add Tax</Button>}
         kpis={({ rows }) => [
           { label: "Taxes", value: rows.length, icon: Percent },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Percent, tone: "teal" },
@@ -104,21 +103,21 @@ export function TaxesPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Tax"
-        description="POST /api/v1/taxes/bulk — on every product"
-        submitLabel="Create tax"
-        initial={{ type: "percentage" }}
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit tax #${form.id}` : "Add Tax"}
+        description={form?.id ? `PATCH /api/v1/taxes/${form.id}` : "POST /api/v1/taxes/bulk — on every product"}
+        submitLabel={form?.id ? "Save changes" : "Create tax"}
+        initial={form?.initial || {}}
         fields={[
           { key: "name", label: "Name", required: true, placeholder: "e.g. GST" },
-          { key: "type", label: "Type", type: "select", required: true, options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed (per unit)" }] },
+          { key: "type", label: "Type", type: "select", required: true, options: TYPE_OPTIONS },
           { key: "value", label: "Value", type: "number", required: true },
+          { key: "is_active", label: "Active", type: "switch" },
         ]}
-        onSubmit={async (values) => {
-          await postOne("/api/v1/taxes/bulk", { name: values.name, type: values.type, value: Number(values.value), product_scope: "all" })
-          toast("Tax created")
-          await client.invalidateQueries({ queryKey: ["api", "/api/v1/taxes"] })
+        onSubmit={(values) => {
+          const body = { name: values.name, type: values.type, value: Number(values.value), is_active: Boolean(values.is_active) }
+          return form.id ? patch(`/api/v1/taxes/${form.id}`, body, "Tax updated") : post("/api/v1/taxes/bulk", { items: [{ ...body, product_scope: "all" }] }, "Tax created")
         }}
       />
     </>
@@ -128,27 +127,31 @@ export function TaxesPage() {
 // ---------------------------------------------------------------- Settings → Payment surcharges
 
 export function SurchargesPage() {
-  const [adding, setAdding] = useState(false)
-  const client = useQueryClient()
-  const { toast } = useToast()
+  const [form, setForm] = useState(null)
+  const remove = useRemove()
+  const post = usePost()
+  const patch = usePatch()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "method", header: "Method", render: (row) => <Badge value={row.method} /> },
     { key: "charges", header: "Charges", align: "right", render: (row) => <span className="font-bold">{row.type === "fixed" ? money(row.charges) : `${row.charges}%`}</span> },
     { key: "type", header: "Type", render: (row) => <Pill tone={row.type === "fixed" ? "amber" : "indigo"} dot={false}>{row.type}</Pill> },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
-    { key: "updated_at", header: "Updated", render: (row) => <DateCell value={row.updated_at} /> },
+    actionsColumn((row) => ({
+      onEdit: () => setForm({ id: row.id, initial: { method: row.method, type: row.type, charges: row.charges, is_active: row.is_active } }),
+      onDelete: () => remove(`/api/v1/payment-surcharges/${row.id}`, `${row.method} surcharge`),
+    })),
   ]
   return (
     <>
       <ListPage
         section="Settings"
         title="Payment Surcharges"
-        description="What each payment method adds to the bill (GET / POST /api/v1/payment-surcharges)."
+        description="What each payment method adds to the bill."
         path="/api/v1/payment-surcharges"
-        withLocation={false}
         columns={columns}
-        actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add Surcharge</Button>}
+        exportName="payment-surcharges"
+        actions={<Button onClick={() => setForm({ id: null, initial: { type: "percentage", is_active: true } })}><Plus className="h-4 w-4" /> Add Surcharge</Button>}
         kpis={({ rows }) => [
           { label: "Surcharges", value: rows.length, icon: CreditCard },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: CreditCard, tone: "teal" },
@@ -157,21 +160,21 @@ export function SurchargesPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Payment Surcharge"
-        description="POST /api/v1/payment-surcharges/bulk"
-        submitLabel="Create surcharge"
-        initial={{ type: "percentage" }}
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit surcharge #${form.id}` : "Add Payment Surcharge"}
+        description={form?.id ? `PATCH /api/v1/payment-surcharges/${form.id}` : "POST /api/v1/payment-surcharges/bulk"}
+        submitLabel={form?.id ? "Save changes" : "Create surcharge"}
+        initial={form?.initial || {}}
         fields={[
           { key: "method", label: "Method", type: "select", required: true, options: PAYMENT_METHODS },
-          { key: "type", label: "Type", type: "select", required: true, options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
+          { key: "type", label: "Type", type: "select", required: true, options: TYPE_OPTIONS.map((option) => ({ ...option, label: option.value === "fixed" ? "Fixed" : option.label })) },
           { key: "charges", label: "Charges", type: "number", required: true },
+          { key: "is_active", label: "Active", type: "switch" },
         ]}
-        onSubmit={async (values) => {
-          await postOne("/api/v1/payment-surcharges/bulk", { method: values.method, type: values.type, charges: Number(values.charges) })
-          toast("Surcharge created")
-          await client.invalidateQueries({ queryKey: ["api", "/api/v1/payment-surcharges"] })
+        onSubmit={(values) => {
+          const body = { method: values.method, type: values.type, charges: Number(values.charges), is_active: Boolean(values.is_active) }
+          return form.id ? patch(`/api/v1/payment-surcharges/${form.id}`, body, "Surcharge updated") : post("/api/v1/payment-surcharges/bulk", { items: [body] }, "Surcharge created")
         }}
       />
     </>

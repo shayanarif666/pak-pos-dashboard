@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
-  BadgePercent, Banknote, BarChart3, Boxes, CalendarRange, Clock, CreditCard, FolderTree, Layers, Lock, Package, Percent, RotateCcw, TrendingUp, Users,
+  BadgePercent, Banknote, BarChart3, Boxes, CalendarRange, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, TrendingUp, Users,
 } from "lucide-react"
-import { useApiOne } from "../../lib/apiList.js"
-import { useDashboardLocation } from "../../features/scope/DashboardLocation.jsx"
+import { useApiList, useApiOne } from "../../lib/apiList.js"
+import { apiGet, withQuery } from "../../lib/http.js"
+import { rowsToTables, sectionToTables } from "../../lib/exportFile.js"
+import { useAuth } from "../../auth/AuthContext.jsx"
+import { ExportButton } from "../../ui/ExportButton.jsx"
 import { PageHeader, KpiCard } from "../../ui/PageHeader.jsx"
 import { BackLink, DetailCard } from "../../ui/Detail.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
@@ -51,7 +54,6 @@ function defaultRange() {
 /** The dates (in the URL, so a section page keeps them) and the dashboard location. */
 function useReportParams() {
   const [search, setSearch] = useSearchParams()
-  const { params, isAll } = useDashboardLocation()
   const fallback = defaultRange()
   const from = search.get("from") || fallback.from
   const to = search.get("to") || fallback.to
@@ -60,8 +62,40 @@ function useReportParams() {
     for (const [key, value] of Object.entries(next)) value ? copy.set(key, value) : copy.delete(key)
     setSearch(copy, { replace: true })
   }
-  const query = { from, to, location: isAll ? "all" : params.location_id || "all" }
-  return { from, to, setDates, query, search: `?from=${from}&to=${to}` }
+  const location = search.get("location") || "all"
+  const query = { from, to, location }
+  return { from, to, location, setDates, query, search: `?from=${from}&to=${to}${location !== "all" ? `&location=${location}` : ""}` }
+}
+
+/** The report API takes one location (or all): a store admin picks it here; a manager sees their own. */
+function LocationPicker({ value, setDates }) {
+  const { user } = useAuth()
+  const admin = user?.role === "store_admin"
+  const list = useApiList("/api/v1/locations/lists", { limit: 200 }, { enabled: admin })
+  if (!admin) return null
+  return (
+    <span className="relative inline-flex items-center">
+      <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-brand-600" aria-hidden="true" />
+      <select
+        value={value}
+        onChange={(event) => setDates({ location: event.target.value === "all" ? null : event.target.value })}
+        className="h-10 appearance-none rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-sm font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+        aria-label="Location"
+      >
+        <option value="all">All locations</option>
+        {(list.data?.rows || []).map((row) => <option key={row.id} value={String(row.id)}>{row.name}</option>)}
+      </select>
+    </span>
+  )
+}
+
+/** Every list of a section in full (limit=all) as export tables: the summary first. */
+async function sectionExport(section, label, query) {
+  const json = await apiGet(withQuery(`/api/v1/reporting/${section}`, { ...query, limit: "all" }), { auth: true })
+  const data = json?.data || {}
+  const tables = data.summary ? sectionToTables(`${label} summary`, data.summary) : []
+  for (const [name, table] of Object.entries(data.tables || {})) tables.push(...rowsToTables(name, table?.rows || []))
+  return tables
 }
 
 function DateBar({ from, to, setDates }) {
@@ -99,7 +133,7 @@ function DateBar({ from, to, setDates }) {
 // ---------------------------------------------------------------- the section cards
 
 export function ReportsHomePage() {
-  const { from, to, setDates, query, search } = useReportParams()
+  const { from, to, location, setDates, query, search } = useReportParams()
   const overview = useApiOne("/api/v1/reporting", query)
   const cards = new Map((overview.data?.data?.cards || []).map((card) => [card.id, card]))
   const plan = overview.data?.data?.plan
@@ -109,7 +143,7 @@ export function ReportsHomePage() {
         section="Reporting"
         title="Reports"
         description={`Pick a report. ${plan?.name ? `Your plan: ${plan.name} (${plan.reporting_level} reporting).` : ""}`}
-        actions={<DateBar from={from} to={to} setDates={setDates} />}
+        actions={<><LocationPicker value={location} setDates={setDates} /><DateBar from={from} to={to} setDates={setDates} /></>}
       />
       <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {REPORT_SECTIONS.map((section) => {
@@ -246,7 +280,7 @@ function ReportTable({ name, table, onPage }) {
 export function ReportSectionPage() {
   const { section } = useParams()
   const navigate = useNavigate()
-  const { from, to, setDates, query, search } = useReportParams()
+  const { from, to, location, setDates, query, search } = useReportParams()
   const [paging, setPaging] = useState({ table: null, page: 1 })
   const meta = REPORT_SECTIONS.find((row) => row.id === section)
   const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
@@ -266,7 +300,13 @@ export function ReportSectionPage() {
           </span>
         }
         description={data ? `${data.from} → ${data.to} · ${data.location === "all" ? "All locations" : data.location?.name || "Location"}` : null}
-        actions={<DateBar from={from} to={to} setDates={setDates} />}
+        actions={
+          <>
+            <LocationPicker value={location} setDates={setDates} />
+            <DateBar from={from} to={to} setDates={setDates} />
+            <ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />
+          </>
+        }
       />
       <div className="flex gap-2 overflow-x-auto pb-1">
         {REPORT_SECTIONS.map((row) => (

@@ -1,21 +1,16 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, Boxes, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Warehouse } from "lucide-react"
+import { Boxes, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiOne } from "../../lib/apiList.js"
-import { apiPost } from "../../lib/http.js"
-import { useToast } from "../../ui/Toast.jsx"
+import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { Badge, DateCell, IdChip, Money, Pill, ProductCell, money, qty, useRowFromList } from "../../ui/cells.jsx"
+import { Badge, IdChip, Money, Pill, ProductCell, money, qty, useRowFromList } from "../../ui/cells.jsx"
+import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, usePatch, usePost, useRemove } from "./common.jsx"
 
-const ACTIVE_OPTIONS = [
-  { value: "true", label: "Active" },
-  { value: "false", label: "Inactive" },
-]
 const levelBadges = (list = [], tone = "emerald") =>
   list.length ? (
     <span className="flex flex-wrap gap-1">
@@ -31,18 +26,47 @@ const levelBadges = (list = [], tone = "emerald") =>
     <span className="text-slate-400">—</span>
   )
 
+/** Location names as badges: at most 3, then "+N more". */
+export function LocationBadges({ names }) {
+  const unique = [...new Set(names.filter(Boolean))]
+  if (!unique.length) return <span className="text-slate-400">—</span>
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {unique.slice(0, 3).map((name) => (
+        <Pill key={name} tone="sky" dot={false}>
+          <MapPin className="h-3 w-3" aria-hidden="true" />
+          {name}
+        </Pill>
+      ))}
+      {unique.length > 3 ? <Pill tone="zinc" dot={false}>+{unique.length - 3} more</Pill> : null}
+    </span>
+  )
+}
+
 // ---------------------------------------------------------------- Products
 
+const PRODUCT_TYPES = [
+  { value: "pack", label: "Pack" },
+  { value: "loose", label: "Loose" },
+  { value: "weight", label: "By weight" },
+]
+
 export function ProductsListPage() {
+  const navigate = useNavigate()
+  const remove = useRemove()
   const [selected, setSelected] = useState([])
   const columns = [
     { key: "id", header: "Product #", render: (row) => <IdChip value={row.id} /> },
     { key: "title", header: "Title", render: (row) => <span className="font-semibold text-slate-900">{row.title}</span> },
     { key: "sku", header: "SKU", render: (row) => <span className="font-mono text-xs text-slate-600">{row.sku || "—"}</span> },
     { key: "barcode", header: "Barcode", render: (row) => <span className="font-mono text-xs text-slate-600">{row.barcode || "—"}</span> },
-    { key: "total_variants", header: "Total Variants", align: "center", render: (row) => (row.total_variants ? <Pill tone="indigo" dot={false}>{row.total_variants} variants</Pill> : <span className="text-slate-400">No variants</span>) },
+    { key: "total_variants", header: "Total Variants", align: "center", render: (row) => (row.total_variants ? <Pill tone="indigo" dot={false}>{row.total_variants} variants</Pill> : <span className="text-slate-400">—</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/products/${row.id}`),
+      onEdit: () => navigate(`/products/${row.id}/edit`),
+      onDelete: () => remove(`/api/v1/products/${row.id}`, `product #${row.id}`),
+    })),
   ]
   return (
     <ListPage
@@ -50,11 +74,10 @@ export function ProductsListPage() {
       title="Products"
       description="Every product of the store. Open one for its full information, variants, discounts and taxes."
       path="/api/v1/products/lists"
-      withLocation={false}
       columns={columns}
-      searchParam="q"
-      searchPlaceholder="Search title, SKU or barcode"
-      filters={[{ key: "type", label: "Type", options: [{ value: "pack", label: "Pack" }, { value: "loose", label: "Loose" }, { value: "weight", label: "By weight" }] }]}
+      search={{ param: "q", placeholder: "Title, SKU or barcode" }}
+      filters={[{ key: "categories", label: "Categories", type: "categories" }, { key: "type", label: "Type", type: "multi", options: PRODUCT_TYPES }, LOCATIONS_FILTER]}
+      exportName="products"
       to={(row) => `/products/${row.id}`}
       selection={{ selected, onChange: setSelected }}
       actions={
@@ -65,7 +88,7 @@ export function ProductsListPage() {
         </Link>
       }
       kpis={({ rows, pagination }) => [
-        { label: "Products", value: pagination?.total ?? rows.length, icon: Package },
+        { label: "Products", value: pagination?.total ?? rows.length, hint: "Matching the filters", icon: Package },
         { label: "With variants", value: rows.filter((row) => row.total_variants > 0).length, hint: "On this page", icon: Layers, tone: "indigo" },
         { label: "Active", value: rows.filter((row) => row.status === "active").length, hint: "On this page", icon: Tag, tone: "teal" },
         { label: "Selected", value: selected.length, hint: "Rows ticked", icon: Boxes, tone: "amber" },
@@ -125,7 +148,7 @@ export function ProductDetailPage() {
                       ]),
                   ["Low stock level", product.low_stock_threshold != null ? `${product.low_stock_threshold} ${product.low_stock_unit || ""}` : null],
                   ["Sold at", product.location_scope === "selected" ? `${(product.location_ids || []).length} locations` : "All locations"],
-                  ["POS / Web", `${product.is_pos_visible ? "POS" : ""}${product.is_pos_visible && product.is_web_visible ? " · " : ""}${product.is_web_visible ? "Web" : ""}` || "Hidden"],
+                  ["Shown on", [product.is_pos_visible ? "POS" : null, product.is_web_visible ? "Web" : null].filter(Boolean).join(" · ") || "Hidden"],
                 ]}
               />
             </DetailCard>
@@ -162,17 +185,44 @@ export function ProductDetailPage() {
 
 const soldAtText = (soldAt) => (soldAt?.scope === "selected" ? (soldAt.locations || []).map((loc) => loc.name).join(", ") || "Selected" : "All locations")
 
+const CATEGORY_FIELDS = [
+  { key: "name", label: "Name", required: true, span: 2 },
+  { key: "tax_name", label: "Tax name", placeholder: "e.g. GST" },
+  { key: "tax_type", label: "Tax type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
+  { key: "tax_value", label: "Tax value", type: "number" },
+  { key: "discount_name", label: "Discount name" },
+  { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
+  { key: "discount_value", label: "Discount value", type: "number" },
+  { key: "location_scope", label: "Sold at", type: "select", options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
+  { key: "location_ids", label: "Location numbers", placeholder: "e.g. 1, 2", hint: "Only with Selected locations" },
+  { key: "is_active", label: "Active", type: "switch" },
+]
+function categoryBody(values) {
+  const body = compact({ name: values.name, tax_name: values.tax_name, tax_type: values.tax_type, discount_name: values.discount_name, discount_type: values.discount_type, location_scope: values.location_scope || "all" })
+  if (values.tax_value !== undefined && values.tax_value !== "") body.tax_value = Number(values.tax_value)
+  if (values.discount_value !== undefined && values.discount_value !== "") body.discount_value = Number(values.discount_value)
+  if (body.location_scope === "selected") body.location_ids = String(values.location_ids || "").split(",").map((part) => Number(part.trim())).filter(Boolean)
+  if (values.is_active !== undefined) body.is_active = Boolean(values.is_active)
+  return body
+}
+
 export function CategoriesListPage() {
+  const navigate = useNavigate()
+  const remove = useRemove()
+  const post = usePost()
+  const patch = usePatch()
   const [selected, setSelected] = useState([])
-  const [adding, setAdding] = useState(false)
-  const client = useQueryClient()
-  const { toast } = useToast()
+  const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "Category #", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold text-slate-900">{row.name}</span> },
-    { key: "sold_at", header: "Sold At", render: (row) => (row.sold_at?.scope === "selected" ? <span className="flex flex-wrap gap-1">{row.sold_at.locations.map((loc) => <Pill key={loc.id} tone="sky" dot={false}><MapPin className="h-3 w-3" />{loc.name}</Pill>)}</span> : <Pill tone="emerald" dot={false}>All locations</Pill>) },
+    { key: "sold_at", header: "Sold At", render: (row) => (row.sold_at?.scope === "selected" ? <LocationBadges names={row.sold_at.locations.map((loc) => loc.name)} /> : <Pill tone="emerald" dot={false}>All locations</Pill>) },
     { key: "active", header: "Active", render: (row) => <Badge value={row.status} /> },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    actionsColumn((row) => ({
+      onView: () => navigate(`/categories/${row.id}`),
+      onEdit: () => setForm({ id: row.id, initial: { name: row.name, location_scope: row.sold_at?.scope || "all", location_ids: (row.sold_at?.locations || []).map((loc) => loc.id).join(", "), is_active: row.status === "active" } }),
+      onDelete: () => remove(`/api/v1/categories/${row.id}`, `category #${row.id}`),
+    })),
   ]
   return (
     <>
@@ -181,14 +231,14 @@ export function CategoriesListPage() {
         title="Categories"
         description="Group products; each category may carry its own tax and discount and be sold at chosen locations."
         path="/api/v1/categories/lists"
-        withLocation={false}
         columns={columns}
-        searchParam="q"
-        filters={[{ key: "isActive", label: "Active", options: ACTIVE_OPTIONS }]}
+        search={{ param: "q", placeholder: "Search categories" }}
+        filters={[{ key: "isActive", label: "Active", type: "select", options: ACTIVE_OPTIONS }, LOCATIONS_FILTER]}
+        exportName="categories"
         to={(row) => `/categories/${row.id}`}
         selection={{ selected, onChange: setSelected }}
         actions={
-          <Button onClick={() => setAdding(true)}>
+          <Button onClick={() => setForm({ id: null, initial: { location_scope: "all", is_active: true } })}>
             <Plus className="h-4 w-4" /> Add Category
           </Button>
         }
@@ -200,32 +250,14 @@ export function CategoriesListPage() {
         ]}
       />
       <FormModal
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Add Category"
-        description="POST /api/v1/categories"
-        submitLabel="Create category"
-        initial={{ location_scope: "all" }}
-        fields={[
-          { key: "name", label: "Name", required: true, span: 2 },
-          { key: "tax_name", label: "Tax name", placeholder: "e.g. GST" },
-          { key: "tax_type", label: "Tax type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-          { key: "tax_value", label: "Tax value", type: "number" },
-          { key: "discount_name", label: "Discount name" },
-          { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-          { key: "discount_value", label: "Discount value", type: "number" },
-          { key: "location_scope", label: "Sold at", type: "select", options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
-          { key: "location_ids", label: "Location numbers", placeholder: "e.g. 1, 2", hint: "Only with Selected locations" },
-        ]}
-        onSubmit={async (values) => {
-          const body = { name: values.name, location_scope: values.location_scope || "all" }
-          if (values.tax_type && values.tax_value !== "" && values.tax_value != null) Object.assign(body, { tax_name: values.tax_name || null, tax_type: values.tax_type, tax_value: Number(values.tax_value) })
-          if (values.discount_type && values.discount_value !== "" && values.discount_value != null) Object.assign(body, { discount_name: values.discount_name || null, discount_type: values.discount_type, discount_value: Number(values.discount_value) })
-          if (body.location_scope === "selected") body.location_ids = String(values.location_ids || "").split(",").map((part) => Number(part.trim())).filter(Boolean)
-          await apiPost("/api/v1/categories", body, { auth: true })
-          toast("Category created")
-          await client.invalidateQueries({ queryKey: ["api", "/api/v1/categories/lists"] })
-        }}
+        open={Boolean(form)}
+        onClose={() => setForm(null)}
+        title={form?.id ? `Edit category #${form.id}` : "Add Category"}
+        description={form?.id ? `PATCH /api/v1/categories/${form.id}` : "POST /api/v1/categories"}
+        submitLabel={form?.id ? "Save changes" : "Create category"}
+        initial={form?.initial || {}}
+        fields={CATEGORY_FIELDS}
+        onSubmit={(values) => (form?.id ? patch(`/api/v1/categories/${form.id}`, categoryBody(values), "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
       />
     </>
   )
@@ -274,39 +306,42 @@ export function CategoryDetailPage() {
 
 // ---------------------------------------------------------------- Stock
 
-const stockLines = (product) => (product.variants?.length ? product.variants : [{ ...product, name: null, stock: product.stock || [] }])
-const worstStatus = (lines) => {
-  const all = lines.flatMap((line) => (line.stock || []).map((stock) => stock.stock_status))
-  return all.includes("out") || all.includes("critical") ? "critical" : all.includes("low") || all.includes("warning") ? "low" : all.length ? "ok" : "none"
-}
-const totalQty = (lines) => lines.reduce((sum, line) => sum + Number(line.total_qty ?? (line.stock || []).reduce((s, x) => s + Number(x.qty || 0), 0)), 0)
-const nearestExpiry = (lines) => lines.flatMap((line) => (line.stock || []).map((stock) => stock.nearest_expiry_date)).filter(Boolean).sort()[0] || null
+const stockLines = (product) => (product.variants?.length ? product.variants : [{ ...product, id: null, name: null, stock: product.stock || [] }])
+const locationNames = (product) => stockLines(product).flatMap((line) => (line.stock || []).map((stock) => stock.location?.name))
+
+const STOCK_STATUS = [
+  { value: "ok", label: "OK" },
+  { value: "warning", label: "Low" },
+  { value: "critical", label: "Critical" },
+  { value: "out", label: "Out of stock" },
+]
 
 export function StockListPage() {
+  const navigate = useNavigate()
   const columns = [
-    { key: "product", header: "Product", render: (row) => <ProductCell product={row.product} /> },
-    { key: "variants", header: "Variants", align: "center", render: (row) => row.product.variants?.length || "—" },
-    { key: "locations", header: "Locations", render: (row) => [...new Set(stockLines(row.product).flatMap((line) => (line.stock || []).map((stock) => stock.location?.name)))].filter(Boolean).join(", ") || "—" },
-    { key: "qty", header: "In stock", align: "right", render: (row) => <span className="font-bold tabular-nums">{qty(totalQty(stockLines(row.product)))} {row.product.unit}</span> },
-    { key: "expiry", header: "Nearest expiry", render: (row) => <DateCell value={nearestExpiry(stockLines(row.product))} dateOnly /> },
-    { key: "status", header: "Status", render: (row) => <Badge value={worstStatus(stockLines(row.product))} /> },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    { key: "product", header: "Product", render: (row) => <span className="font-semibold text-slate-900">{row.product.title}</span> },
+    { key: "variants", header: "Variants", align: "center", render: (row) => (row.product.variants?.length ? <Pill tone="indigo" dot={false}>{row.product.variants.length} variants</Pill> : <span className="text-slate-400">—</span>) },
+    { key: "locations", header: "Locations", render: (row) => <LocationBadges names={locationNames(row.product)} /> },
+    actionsColumn((row) => ({ onView: () => navigate(`/stock/${row.product.id}`, { state: { row } }) })),
   ]
   return (
     <ListPage
       section="Catalog"
       title="Stock"
-      description="What is in stock at each location, per product and variant, with lots and expiry dates."
+      description="What is in stock at each location, per product and variant, with its lots."
       path="/api/v1/products/stock"
       columns={columns}
       rowKey={(row) => row.product.id}
-      searchParam="q"
+      search={{ param: "q", placeholder: "Title, SKU or barcode" }}
+      filters={[{ key: "status", label: "Stock status", type: "select", options: STOCK_STATUS }, LOCATIONS_FILTER]}
+      dateRange
+      exportName="stock"
       to={(row) => `/stock/${row.product.id}`}
       kpis={({ rows, pagination }) => [
         { label: "Products", value: pagination?.total ?? rows.length, icon: Warehouse },
-        { label: "Low / critical", value: rows.filter((row) => worstStatus(stockLines(row.product)) !== "ok").length, hint: "On this page", icon: AlertTriangle, tone: "rose" },
-        { label: "Expiring soon", value: rows.filter((row) => { const date = nearestExpiry(stockLines(row.product)); return date && new Date(date) - Date.now() < 30 * 86400000 }).length, hint: "Within 30 days", icon: AlertTriangle, tone: "amber" },
-        { label: "Variants", value: rows.reduce((sum, row) => sum + (row.product.variants?.length || 0), 0), icon: Layers, tone: "indigo" },
+        { label: "Variants", value: rows.reduce((sum, row) => sum + (row.product.variants?.length || 0), 0), hint: "On this page", icon: Layers, tone: "indigo" },
+        { label: "Locations", value: new Set(rows.flatMap((row) => locationNames(row.product)).filter(Boolean)).size, hint: "Holding stock", icon: MapPin, tone: "sky" },
+        { label: "Lots", value: rows.reduce((sum, row) => sum + stockLines(row.product).reduce((s, line) => s + (line.stock || []).reduce((n, stock) => n + (stock.lots || []).length, 0), 0), 0), hint: "On this page", icon: Boxes, tone: "amber" },
       ]}
     />
   )
@@ -315,30 +350,72 @@ export function StockListPage() {
 export function StockDetailPage() {
   const { id } = useParams()
   const { row, isPending, error, notFound } = useRowFromList("/api/v1/products/stock", id, {}, (entry) => entry.product?.id)
-  const found = row || null
   return (
-    <DetailState query={{ isPending, error: error || (notFound && !found ? new Error("Product not found in stock") : null), data: { data: found } }}>
+    <DetailState query={{ isPending, error: error || (notFound ? new Error("Product not found in stock") : null), data: { data: row } }}>
       {(data) => {
-        const product = data.product || data
+        const product = data.product
         const lines = stockLines(product)
         return (
           <section className="space-y-5">
-            <PageHeader back={<BackLink to="/stock" label="Stock" />} section={`Product #${product.id}`} title={product.title} description={`${product.sku || ""} · ${product.unit || ""}`} actions={<Badge value={worstStatus(lines)} />} />
+            <PageHeader back={<BackLink to="/stock" label="Stock" />} section={`Product #${product.id}`} title={product.title} description={[product.sku, product.unit].filter(Boolean).join(" · ")} />
             {lines.map((line) => (
-              <DetailCard key={line.id ?? "product"} title={line.name ? `${line.name}` : "Stock"} hint={line.sku} icon={Warehouse}>
-                <MiniTable
-                  rowKey={(stock) => stock.location?.id}
-                  columns={[
-                    { key: "location", header: "Location", render: (stock) => stock.location?.name },
-                    { key: "qty", header: "Qty", align: "right", render: (stock) => <span className="font-bold">{qty(stock.qty)}</span> },
-                    { key: "packs", header: "Packs + loose", render: (stock) => (stock.pack_size ? `${stock.number_of_packs} × ${stock.pack_size} + ${stock.loose_items}` : "—") },
-                    { key: "threshold", header: "Low at", render: (stock) => `${stock.low_stock_threshold ?? "—"} ${stock.low_stock_unit || ""}` },
-                    { key: "status", header: "Status", render: (stock) => <Badge value={stock.stock_status} /> },
-                    { key: "lots", header: "Lots", render: (stock) => <span className="flex flex-wrap gap-1">{(stock.lots || []).map((lot) => <Pill key={lot.id} tone={lot.expiry_status === "critical" || lot.expiry_status === "expired" ? "rose" : lot.expiry_status === "warning" ? "amber" : "zinc"} dot={false}>Lot {lot.id} · {qty(lot.qty)}{lot.expiry_date ? ` · ${lot.expiry_date}` : ""}</Pill>)}</span> },
-                  ]}
-                  rows={line.stock || []}
-                  empty="No stock held."
-                />
+              <DetailCard key={line.id ?? "product"} title={line.name || product.title} hint={line.sku} icon={Warehouse} actions={line.total_qty != null ? <Pill tone="brand" dot={false}>{qty(line.total_qty)} in stock</Pill> : null}>
+                {(line.stock || []).length ? (
+                  <div className="space-y-4">
+                    {line.stock.map((stock) => (
+                      <div key={stock.location?.id} className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
+                        <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-sky-50 to-white px-4 py-3">
+                          <span className="inline-flex items-center gap-2 font-bold text-slate-900">
+                            <MapPin className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                            {stock.location?.name}
+                          </span>
+                          <span className="flex flex-wrap items-center gap-2 text-sm">
+                            <Pill tone="brand" dot={false}>{qty(stock.qty)} {product.unit}</Pill>
+                            {stock.pack_size ? <Pill tone="indigo" dot={false}>{stock.number_of_packs} packs × {stock.pack_size} + {stock.loose_items}</Pill> : null}
+                            <Pill tone="zinc" dot={false}>Low at {stock.low_stock_threshold ?? "—"} {stock.low_stock_unit || ""}</Pill>
+                            <Badge value={stock.stock_status} />
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="ui-table w-full text-left text-sm">
+                            <thead>
+                              <tr>
+                                <th>Lot</th>
+                                <th>Received</th>
+                                <th>Supplier</th>
+                                <th className="text-right">Qty</th>
+                                <th>Expiry</th>
+                                <th>Days left</th>
+                                <th>Status</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(stock.lots || []).length ? (
+                                stock.lots.map((lot) => (
+                                  <tr key={lot.id}>
+                                    <td><IdChip value={lot.id} /></td>
+                                    <td>{lot.received_at ? new Date(lot.received_at).toLocaleDateString() : "—"}</td>
+                                    <td>{lot.supplier?.name || "—"}</td>
+                                    <td className="text-right font-bold tabular-nums">{qty(lot.qty)}</td>
+                                    <td>{lot.expiry_date || "—"}</td>
+                                    <td>{lot.days_to_expiry ?? "—"}</td>
+                                    <td><Badge value={lot.expiry_status} /></td>
+                                  </tr>
+                                ))
+                              ) : (
+                                <tr>
+                                  <td colSpan={7} className="text-center text-slate-500">No lots.</td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
+                )}
               </DetailCard>
             ))}
           </section>
@@ -351,12 +428,13 @@ export function StockDetailPage() {
 // ---------------------------------------------------------------- Weighted products
 
 export function WeightedListPage() {
+  const navigate = useNavigate()
   const columns = [
-    { key: "product", header: "Product", render: (row) => <ProductCell product={{ title: row.title, sku: row.sku, variant: row.variant }} /> },
+    { key: "product", header: "Product", render: (row) => <span className="font-semibold text-slate-900">{row.variant ? `${row.title} - ${row.variant.name}` : row.title}</span> },
     { key: "category", header: "Category", render: (row) => (row.category ? <Pill tone="teal" dot={false}>{row.category.name}</Pill> : "—") },
     { key: "price", header: "Price", align: "right", render: (row) => <span><Money value={row.price} /> <span className="text-xs text-slate-500">/ {row.unit}</span></span> },
     { key: "cost", header: "Cost", align: "right", render: (row) => (row.cost_price == null ? "—" : <span>{money(row.cost_price)} <span className="text-xs text-slate-500">/ {row.unit}</span></span>) },
-    { key: "actions", header: "Actions", align: "right", render: () => <span className="text-sm font-semibold text-brand-700">View →</span> },
+    actionsColumn((row) => ({ onView: () => navigate(`/products/${row.id}`), onEdit: () => navigate(`/products/${row.id}/edit`) })),
   ]
   return (
     <ListPage
@@ -366,6 +444,7 @@ export function WeightedListPage() {
       path="/api/v1/products/weighted"
       columns={columns}
       rowKey={(row) => `${row.id}-${row.variant?.id ?? 0}`}
+      exportName="weighted-products"
       to={(row) => `/products/${row.id}`}
       kpis={({ rows, pagination }) => [
         { label: "Weighted items", value: pagination?.total ?? rows.length, icon: Scale },
