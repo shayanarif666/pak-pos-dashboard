@@ -53,6 +53,13 @@ import { BatchesPage } from "./pages/store/BatchesPage.jsx"
 import { CurrencySettingsPage, TaxSettingsPage } from "./pages/store/SettingsSectionPages.jsx"
 
 /** Shared paths: pick platform vs store page by role (avoids duplicate-route redirect). */
+import * as Sales from "./pages/store2/SalesPages.jsx"
+import * as Catalog from "./pages/store2/CatalogPages.jsx"
+import * as DI from "./pages/store2/DiscountInventoryPages.jsx"
+import * as People from "./pages/store2/PeoplePages.jsx"
+import * as Account from "./pages/store2/AccountPages.jsx"
+import * as Reports from "./pages/store2/ReportingPages.jsx"
+
 function AuditRoute() {
   const { user } = useAuth()
   if (user?.role === "superadmin") return <AuditPage />
@@ -63,7 +70,7 @@ function AuditRoute() {
 function DevicesRoute() {
   const { user } = useAuth()
   if (user?.role === "superadmin") return <DevicesPage />
-  if (isStoreStaff(user?.role)) return <StoreDevicesPage />
+  if (isStoreStaff(user?.role)) return <People.DevicesListPage />
   return <Navigate to="/" replace />
 }
 
@@ -111,57 +118,69 @@ export default function App() {
           </Route>
 
           <Route element={<RequireStoreStaff />}>
-            <Route path="staff" element={<StaffPage />} />
-            <Route path="reports" element={<ReportingPage />} />
+            <Route path="reports/:section" element={<Reports.ReportSectionPage />} />
+            <Route path="reports" element={<Reports.ReportsHomePage />} />
+            {/* Sales */}
+            <Route path="orders/:id" element={<Sales.OrderDetailPage />} />
+            <Route path="orders" element={<Sales.OrdersListPage />} />
+            <Route path="orders/history" element={<Navigate to="/orders" replace />} />
+            <Route path="refunds/:id" element={<Sales.RefundDetailPage />} />
+            <Route path="refunds" element={<Sales.RefundsListPage />} />
+            <Route path="transactions/:id" element={<Sales.TransactionDetailPage />} />
+            <Route path="transactions" element={<Sales.TransactionsListPage />} />
+            {/* Catalog */}
             <Route path="products/new" element={<ProductFormPage />} />
             <Route path="products/:id/edit" element={<ProductFormPage />} />
-            <Route path="products/:id" element={<ProductDetailPage />} />
-            <Route path="products" element={<ProductsPage />} />
-            <Route path="categories/:id" element={<CategoryDetailPage />} />
-            <Route path="categories" element={<CategoriesPage />} />
-            <Route path="inventory" element={<InventoryPage />} />
-            <Route path="movements" element={<MovementsPage />} />
-            <Route path="movements/new" element={<StockMovementFormPage />} />
-            <Route path="stock" element={<ExpiryPage />} />
+            <Route path="products/:id" element={<Catalog.ProductDetailPage />} />
+            <Route path="products" element={<Catalog.ProductsListPage />} />
+            <Route path="categories/:id" element={<Catalog.CategoryDetailPage />} />
+            <Route path="categories" element={<Catalog.CategoriesListPage />} />
+            <Route path="stock/:id" element={<Catalog.StockDetailPage />} />
+            <Route path="stock" element={<Catalog.StockListPage />} />
             <Route path="expiry" element={<Navigate to="/stock" replace />} />
-            <Route path="weight" element={<WeightPage />} />
-            <Route path="suppliers/:id" element={<SupplierDetailPage />} />
-            <Route path="suppliers" element={<SuppliersPage />} />
-            <Route path="customers" element={<CustomersPage />} />
-            <Route path="orders/custom" element={<Navigate to="/orders?tab=custom" replace />} />
-            <Route path="orders/history" element={<Navigate to="/orders" replace />} />
-            <Route path="orders/cancelled" element={<Navigate to="/orders?tab=cancelled" replace />} />
-            <Route path="orders/:id" element={<OrderDetailPage />} />
-            <Route path="orders" element={<OrdersTablePage />} />
-            <Route path="refunds" element={<RefundsTablePage />} />
-            <Route path="transactions" element={<TransactionsTablePage />} />
-            <Route path="sessions" element={<SessionsPage />} />
-            <Route path="transfers" element={<TransfersPage />} />
+            <Route path="weight" element={<Catalog.WeightedListPage />} />
+            {/* Discounts */}
+            <Route path="discounts/:type/:id" element={<DI.DiscountDetailPage />} />
+            <Route path="discounts" element={<DI.DiscountsPage />} />
+            <Route path="bulk-discounts" element={<Navigate to="/discounts?tab=bulk" replace />} />
+            <Route path="bundle-discounts" element={<Navigate to="/discounts?tab=bundle" replace />} />
+            <Route path="offers" element={<Navigate to="/discounts" replace />} />
+            {/* Inventories */}
+            <Route path="movements/new" element={<StockMovementFormPage />} />
+            <Route path="movements/:id" element={<DI.MovementDetailPage />} />
+            <Route path="movements" element={<DI.MovementsListPage />} />
             <Route path="transfers/new" element={<TransferFormPage />} />
             <Route path="transfers/:transferNumber/edit" element={<TransferFormPage />} />
-            <Route path="batches" element={<BatchesPage />} />
+            <Route path="transfers/:id" element={<DI.TransferDetailPage />} />
+            <Route path="transfers" element={<DI.TransfersListPage />} />
+            {/* People */}
+            <Route path="suppliers/:id" element={<People.SupplierDetailPage />} />
+            <Route path="suppliers" element={<People.SuppliersListPage />} />
+            <Route path="customers/:id" element={<People.CustomerDetailPage />} />
+            <Route path="customers" element={<People.CustomersListPage />} />
+            <Route path="locations/:id" element={<People.LocationDetailPage />} />
+            <Route path="locations" element={<People.LocationsListPage />} />
+            <Route path="staff/:id" element={<People.StaffDetailPage />} />
+            <Route path="staff" element={<People.StaffListPage />} />
+            <Route path="sessions/:id" element={<People.SessionDetailPage />} />
+            <Route path="sessions" element={<People.SessionsListPage />} />
+            <Route path="batches/:id" element={<People.BatchDetailPage />} />
+            <Route path="batches" element={<People.BatchesListPage />} />
             <Route path="shifts" element={<Navigate to="/batches" replace />} />
-            <Route path="discounts" element={<DiscountsPage />} />
+            {/* Settings */}
+            <Route path="settings/taxes" element={<Account.TaxesPage />} />
+            <Route path="settings/surcharges" element={<Account.SurchargesPage />} />
+            <Route path="settings/currency" element={<Account.CurrencyPage />} />
             <Route path="taxes" element={<Navigate to="/settings/taxes" replace />} />
-            <Route path="bulk-discounts" element={<BulkDiscountsPage />} />
-            <Route path="bulk-discounts/new" element={<BulkDiscountFormPage />} />
-            <Route path="bulk-discounts/:id/edit" element={<BulkDiscountFormPage />} />
-            <Route path="bundle-discounts" element={<BundleDiscountsPage />} />
-            <Route path="offers" element={<Navigate to="/discounts" replace />} />
-            <Route path="locations" element={<LocationsPage />} />
-            <Route path="website" element={<Navigate to="/settings?tab=website" replace />} />
             <Route path="tax" element={<Navigate to="/settings/taxes" replace />} />
-            <Route path="settings/taxes" element={<TaxSettingsPage />} />
-            <Route path="settings/surcharges" element={<SurchargesPage />} />
-            <Route path="settings/currency" element={<CurrencySettingsPage />} />
             <Route path="settings/account" element={<Navigate to="/profile" replace />} />
             <Route path="settings" element={<Navigate to="/settings/taxes" replace />} />
           </Route>
 
           <Route element={<RequireRole roles={["store_admin"]} />}>
             <Route path="backup" element={<BackupPage />} />
-            <Route path="billing" element={<StoreBillingPage />} />
-            <Route path="settings/store" element={<Navigate to="/profile" replace />} />
+            <Route path="billing" element={<Account.BillingsPage />} />
+            <Route path="settings/store" element={<Account.StoreInfoPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
