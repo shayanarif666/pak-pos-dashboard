@@ -16,8 +16,8 @@ const selectClass = (active) =>
 
 const pageBase = "inline-flex h-9 items-center justify-center rounded-xl border text-sm font-semibold transition"
 // Colours are picked per state (two bg-* classes on one element would fight).
-const pageButton = `${pageBase} border-slate-200 bg-white hover:border-brand-700 hover:text-brand-700 disabled:cursor-not-allowed disabled:border-slate-100 disabled:text-slate-300 disabled:hover:border-slate-100`
-const pageButtonActive = `${pageBase} border-brand-700 bg-brand-700 text-white shadow-[0_6px_14px_-6px_rgba(19,92,76,0.6)]`
+const pageButton = `${pageBase} border-slate-200 bg-white hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800 disabled:cursor-not-allowed disabled:border-slate-100 disabled:text-slate-300 disabled:hover:border-slate-100`
+const pageButtonActive = `${pageBase} border-brand-700 bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-[0_6px_14px_-6px_rgba(4,120,87,0.7)]`
 
 /** Page numbers to show: first, last and the ones around the current page, gaps as "…". */
 function pageList(current, pages) {
@@ -323,7 +323,7 @@ export function DataTable({
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => event.key === "Escape" && (setQuery(""), setSearchOpen(false))}
         placeholder={search?.placeholder || "Search…"}
-        className="h-11 w-full rounded-xl border border-brand-700 bg-white pl-10 pr-9 text-sm font-medium text-slate-900 shadow-sm outline-none focus:ring-4 focus:ring-brand-700/10"
+        className="h-11 w-full rounded-xl border border-brand-600 bg-white pl-10 pr-9 text-sm font-medium text-slate-900 shadow-sm outline-none focus:ring-4 focus:ring-brand-500/15"
       />
       <button
         type="button"
@@ -387,7 +387,7 @@ export function DataTable({
       {error ? <p className="mx-5 mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{error.message || String(error)}</p> : null}
 
       <div className={ui.scroll}>
-        <table className={`${ui.table} min-w-[720px]`}>
+        <table className={`${ui.table} min-w-[760px]`}>
           <thead className={ui.thead}>
             <tr>
               {shownColumns.map((column) => {
@@ -417,7 +417,7 @@ export function DataTable({
           <tbody>
             {loading ? (
               Array.from({ length: 5 }, (_, index) => (
-                <tr key={`skeleton-${index}`} className="border-b border-slate-100 last:border-0">
+                <tr key={`skeleton-${index}`} className="">
                   {shownColumns.map((column) => (
                     <td key={column.key} className={ui.td}>
                       <div className="h-3.5 animate-pulse rounded-full bg-slate-100" style={{ width: `${45 + ((index * 17 + column.key.length * 7) % 45)}%` }} />
@@ -434,7 +434,7 @@ export function DataTable({
                   <tr
                     key={key}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={`${ui.tr} ${onRowClick ? "cursor-pointer" : ""} ${open ? "bg-slate-50/70" : ""}`}
+                    className={`${ui.tr} ${onRowClick ? "cursor-pointer" : ""} ${open ? "!bg-brand-50/70" : ""}`}
                   >
                     {shownColumns.map((column) => (
                       <td key={column.key} className={[ui.td, alignClass(column.align), column.className || ""].join(" ")}>
@@ -535,7 +535,7 @@ export function DataTable({
               <button
                 type="button"
                 onClick={applyDraft}
-                className="h-11 flex-1 rounded-xl bg-brand-700 text-sm font-semibold text-white transition hover:bg-brand-800"
+                className="h-11 flex-1 rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-brand-800"
               >
                 Apply filters
               </button>

@@ -5,10 +5,8 @@ import { isStoreStaff } from "./auth/roles.js"
 import { AppShell } from "./layouts/AppShell.jsx"
 import { LoginPage } from "./pages/LoginPage.jsx"
 import { OverviewPage } from "./pages/OverviewPage.jsx"
-import { ApprovalsPage } from "./pages/store/ApprovalsPage.jsx"
 import { CategoriesPage } from "./pages/store/CategoriesPage.jsx"
 import { CategoryDetailPage } from "./pages/store/CategoryDetailPage.jsx"
-import { CouponsPage } from "./pages/store/CouponsPage.jsx"
 import { CustomersPage } from "./pages/store/CustomersPage.jsx"
 import { ExpiryPage } from "./pages/store/ExpiryPage.jsx"
 import { InventoryPage } from "./pages/store/InventoryPage.jsx"
@@ -28,7 +26,6 @@ import { ProductDetailPage } from "./pages/store/ProductDetailPage.jsx"
 import { ProductFormPage } from "./pages/store/ProductFormPage.jsx"
 import { ProductsPage } from "./pages/store/ProductsPage.jsx"
 import { ReportingPage } from "./pages/store/ReportingPage.jsx"
-import { ReviewsPage } from "./pages/store/ReviewsPage.jsx"
 import { StoreAuditPage } from "./pages/store/StoreAuditPage.jsx"
 import { StoreBillingPage } from "./pages/store/StoreBillingPage.jsx"
 import { StoreDevicesPage } from "./pages/store/StoreDevicesPage.jsx"
@@ -50,6 +47,7 @@ import { AuditPage } from "./pages/superadmin/AuditPage.jsx"
 import { DevicesPage } from "./pages/superadmin/DevicesPage.jsx"
 import { OrdersTablePage } from "./pages/store/OrdersTablePage.jsx"
 import { TransactionsTablePage } from "./pages/store/TransactionsTablePage.jsx"
+import { RefundsTablePage } from "./pages/store/RefundsTablePage.jsx"
 import { SessionsPage } from "./pages/store/SessionsPage.jsx"
 import { BatchesPage } from "./pages/store/BatchesPage.jsx"
 import { CurrencySettingsPage, TaxSettingsPage } from "./pages/store/SettingsSectionPages.jsx"
@@ -124,7 +122,8 @@ export default function App() {
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="movements" element={<MovementsPage />} />
             <Route path="movements/new" element={<StockMovementFormPage />} />
-            <Route path="expiry" element={<ExpiryPage />} />
+            <Route path="stock" element={<ExpiryPage />} />
+            <Route path="expiry" element={<Navigate to="/stock" replace />} />
             <Route path="weight" element={<WeightPage />} />
             <Route path="suppliers/:id" element={<SupplierDetailPage />} />
             <Route path="suppliers" element={<SuppliersPage />} />
@@ -134,7 +133,7 @@ export default function App() {
             <Route path="orders/cancelled" element={<Navigate to="/orders?tab=cancelled" replace />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="orders" element={<OrdersTablePage />} />
-            <Route path="refunds" element={<Navigate to="/orders?tab=refunded" replace />} />
+            <Route path="refunds" element={<RefundsTablePage />} />
             <Route path="transactions" element={<TransactionsTablePage />} />
             <Route path="sessions" element={<SessionsPage />} />
             <Route path="transfers" element={<TransfersPage />} />
@@ -149,8 +148,6 @@ export default function App() {
             <Route path="bulk-discounts/:id/edit" element={<BulkDiscountFormPage />} />
             <Route path="bundle-discounts" element={<BundleDiscountsPage />} />
             <Route path="offers" element={<Navigate to="/discounts" replace />} />
-            <Route path="coupons" element={<CouponsPage />} />
-            <Route path="reviews" element={<ReviewsPage />} />
             <Route path="locations" element={<LocationsPage />} />
             <Route path="website" element={<Navigate to="/settings?tab=website" replace />} />
             <Route path="tax" element={<Navigate to="/settings/taxes" replace />} />
@@ -158,7 +155,6 @@ export default function App() {
             <Route path="settings/surcharges" element={<SurchargesPage />} />
             <Route path="settings/currency" element={<CurrencySettingsPage />} />
             <Route path="settings/account" element={<Navigate to="/profile" replace />} />
-            <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="settings" element={<Navigate to="/settings/taxes" replace />} />
           </Route>
 

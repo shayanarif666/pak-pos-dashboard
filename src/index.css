@@ -1,28 +1,39 @@
 @import "tailwindcss";
 
-/* White + dark green theme: "brand" is a green scale, brand-700 (#135c4c) is the primary
-   colour of buttons, active links, tabs and filters. */
+/*
+ * Design tokens. White + emerald green theme, with teal, sky, amber, violet and rose as accents.
+ * "brand" is the emerald scale: brand-700 (#047857, 5.5:1 on white) is the primary colour of buttons,
+ * active links, tabs and filters, so white text on it stays readable.
+ */
 @theme {
-  --color-brand-50: #eef8f5;
-  --color-brand-100: #d6efe7;
-  --color-brand-200: #afdecf;
-  --color-brand-300: #7cc5b0;
-  --color-brand-400: #47a68d;
-  --color-brand-500: #288a72;
-  --color-brand-600: #1b705d;
-  --color-brand-700: #135c4c;
-  --color-brand-800: #0f4a3e;
-  --color-brand-900: #0c3d33;
-  --color-brand-950: #06221d;
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+  --color-brand-900: #064e3b;
+  --color-brand-950: #022c22;
+
+  /* The page behind the cards: a whisper of green so white cards stand out. */
+  --color-canvas: #f4f8f6;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.25s ease-out both;
 }
 
-/* Solid dark green panel (login side panel). */
+/* Solid green panel (login side panel). */
 .brand-pattern {
-  background-color: #135c4c;
+  background: radial-gradient(120% 80% at 0% 0%, #059669 0%, #047857 45%, #064e3b 100%);
 }
 
-/* Root font is 18px (was the browser default 16px), so every
-   rem-based Tailwind size (text-sm, text-xs, padding, gaps) scales up together. */
+/* Root font is 18px (was the browser default 16px), so every rem-based size scales up together. */
 html {
   font-size: 18px;
 }
@@ -35,19 +46,77 @@ body,
 
 body {
   margin: 0;
-  background: #ffffff;
+  background: var(--color-canvas);
   color: #0f172a;
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
+  text-rendering: optimizeLegibility;
 }
 
-/* Dropdowns: no native arrow, a thin chevron instead (a filled black select gets a white one). */
+/* Headings in the display face; numbers line up in tables and cards. */
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+table,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A clear, consistent keyboard focus ring everywhere. */
+:focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-brand-950);
+}
+
+/* ---- Scrollbars: thin, rounded, green-tinted (tables, sidebar, drawers, the page) ---- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #b6d8cb transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: #c5e3d7;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #6fc4a5;
+}
+/* The dark sidebar gets a light-on-dark thumb. */
+.scroll-dark {
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+.scroll-dark::-webkit-scrollbar-thumb {
+  background-color: rgb(255 255 255 / 0.18);
+}
+.scroll-dark::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(255 255 255 / 0.32);
+}
+
+/* Dropdowns: no native arrow, a thin chevron instead (a filled select gets a white one). */
 @layer components {
   .select-ui {
     appearance: none;
     -webkit-appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%2364748b%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27m6 9 6 6 6-6%27/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23047857%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27m6 9 6 6 6-6%27/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.7rem center;
     background-size: 1rem;
@@ -57,6 +126,13 @@ body {
   .select-ui.is-active {
     background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23ffffff%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27m6 9 6 6 6-6%27/%3E%3C/svg%3E");
   }
+  /* A white card on the canvas. */
+  .card {
+    border-radius: 1.25rem;
+    border: 1px solid rgb(226 232 240 / 0.8);
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -24px rgb(6 78 59 / 0.25);
+  }
 }
 
 /* Unlayered rules beat Tailwind utilities: only the options are set here. */
@@ -65,11 +141,7 @@ select option {
   color: #0f172a;
 }
 
-::selection {
-  background: #dcdcdc;
-  color: #0f172a;
-}
-
+/* ---- Motion: short and calm; nothing moves for people who ask for less motion ---- */
 @keyframes toast-enter {
   from {
     opacity: 0;
@@ -80,7 +152,6 @@ select option {
     transform: none;
   }
 }
-
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -89,50 +160,89 @@ select option {
     opacity: 1;
   }
 }
-
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 .fade-in {
   animation: fade-in 0.25s ease-out;
 }
-
+.fade-up {
+  animation: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .toast-enter {
   animation: toast-enter 0.28s ease-out;
 }
+/* Children of .stagger come in one after another. */
+.stagger > * {
+  animation: fade-up 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 200ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 /*
- * Hand-built tables (<table className="ui-table">) get the DataTable look: tinted header,
- * roomy cells, soft row lines and hover. Unlayered, so they win over the cells' own padding.
+ * Hand-built tables (<table className="ui-table">) get the DataTable look: a green-tinted sticky header,
+ * roomy cells, soft row lines, zebra rows and a hover tint. Unlayered, so they win over the cells' own padding.
  */
-.ui-table thead {
-  background: rgb(248 250 252 / 0.8);
+.ui-table {
+  border-collapse: separate;
+  border-spacing: 0;
 }
 .ui-table thead th {
-  padding: 0.75rem 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.8rem 1.25rem;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: #64748b;
-  border-top: 1px solid rgb(226 232 240 / 0.8);
-  border-bottom: 1px solid rgb(226 232 240 / 0.8);
+  color: #3f5f55;
+  background: #f1f8f5;
+  border-bottom: 1px solid #dcebe5;
 }
 .ui-table tbody tr {
-  border-bottom: 1px solid #f1f5f9;
   transition: background-color 150ms;
 }
-.ui-table tbody tr:last-child {
-  border-bottom: 0;
+.ui-table tbody tr:nth-child(even) {
+  background: #fbfdfc;
 }
 .ui-table tbody tr:hover {
-  background: rgb(238 248 245 / 0.45);
+  background: #ecfdf5;
 }
 .ui-table tbody td {
-  padding: 0.875rem 1.25rem;
+  padding: 0.9rem 1.25rem;
   vertical-align: middle;
+  border-bottom: 1px solid #eef3f1;
+  white-space: nowrap;
+}
+.ui-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 .ui-table tfoot td,
 .ui-table tfoot th {
   padding: 0.75rem 1.25rem;
-  background: rgb(248 250 252 / 0.6);
-  border-top: 1px solid rgb(226 232 240 / 0.8);
+  background: #f7fbf9;
+  border-top: 1px solid #dcebe5;
 }

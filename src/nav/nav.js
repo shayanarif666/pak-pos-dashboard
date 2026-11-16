@@ -85,6 +85,7 @@ const storeNav = [
     icon: ShoppingBag,
     items: [
       { to: "/orders", label: "Orders History", icon: History },
+      { to: "/refunds", label: "Refunds", icon: Receipt },
       { to: "/transactions", label: "Transactions", icon: Banknote },
     ],
   },
@@ -94,18 +95,15 @@ const storeNav = [
     items: [
       { to: "/products", label: "Products", icon: Package },
       { to: "/categories", label: "Categories", icon: FolderTree },
-      { to: "/expiry", label: "Product Stock & Expiry", icon: FileWarning },
-      { to: "/weight", label: "Weight Based Products", icon: Scale },
+      { to: "/stock", label: "Stock", icon: Warehouse },
+      { to: "/weight", label: "Weighted Products", icon: Scale },
     ],
   },
   {
     title: "Discounts",
     icon: BadgePercent,
-    items: [
-      { to: "/discounts", label: "Discounts", icon: BadgePercent },
-      { to: "/bulk-discounts", label: "Bulk Discounts", icon: Layers },
-      { to: "/bundle-discounts", label: "Bundle Discounts", icon: Boxes },
-    ],
+    single: true,
+    items: [{ to: "/discounts", label: "Discounts", icon: BadgePercent }],
   },
   {
     title: "Inventories",
@@ -122,6 +120,12 @@ const storeNav = [
     items: [{ to: "/suppliers", label: "Suppliers", icon: Handshake }],
   },
   {
+    title: "Customers",
+    icon: UserCircle,
+    single: true,
+    items: [{ to: "/customers", label: "Customers", icon: UserCircle }],
+  },
+  {
     title: "Locations",
     icon: MapPin,
     single: true,
@@ -132,16 +136,16 @@ const storeNav = [
     icon: Users,
     items: [
       { to: "/staff", label: "Staff", icon: UserCog },
-      { to: "/sessions", label: "Sessions History", icon: Clock },
+      { to: "/sessions", label: "Staff Sessions", icon: Clock },
       { to: "/batches", label: "Batch History", icon: Layers },
-      { to: "/devices", label: "Devices Registered", icon: Monitor },
+      { to: "/devices", label: "Devices", icon: Monitor },
     ],
   },
   {
     title: "Billings",
-    icon: KeyRound,
+    icon: CreditCard,
     single: true,
-    items: [{ to: "/billing", label: "Billings", icon: KeyRound, roles: ["store_admin"] }],
+    items: [{ to: "/billing", label: "Billings", icon: CreditCard, roles: ["store_admin"] }],
   },
   {
     title: "Audit Logs",
@@ -154,8 +158,9 @@ const storeNav = [
     icon: Settings,
     items: [
       { to: "/settings/taxes", label: "Taxes", icon: Percent },
-      { to: "/settings/surcharges", label: "Payment Method Surcharges", icon: CreditCard },
+      { to: "/settings/surcharges", label: "Payment Surcharges", icon: CreditCard },
       { to: "/settings/currency", label: "Currency", icon: Banknote },
+      { to: "/settings/store", label: "Store Information", icon: Store, roles: ["store_admin"] },
     ],
   },
 ]

@@ -42,11 +42,11 @@ function SidebarLink({ item, items, onNavigate, nested = false }) {
       end={item.end}
       onClick={onNavigate}
       className={[
-        "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-150",
-        nested ? "ml-3" : "",
+        "relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors duration-150",
+        nested ? "ml-2" : "",
         active
-          ? "bg-brand-700 text-white"
-          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+          ? "bg-white/[0.14] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] before:absolute before:-left-[11px] before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-brand-300"
+          : "text-emerald-50/70 hover:bg-white/[0.07] hover:text-white",
       ].join(" ")}
       aria-current={active ? "page" : undefined}
     >
@@ -66,7 +66,7 @@ function NavGroup({ group, items, open, onToggle, onNavigate, collapsed = false 
     const Icon = group.icon
     const box = [
       "mx-auto flex h-11 w-11 items-center justify-center rounded-xl transition-colors duration-150",
-      containsActive ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+      containsActive ? "bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_8px_20px_-8px_rgba(16,185,129,0.8)]" : "text-emerald-50/70 hover:bg-white/[0.08] hover:text-white",
     ].join(" ")
     if (group.single) {
       const item = group.items[0]
@@ -91,15 +91,15 @@ function NavGroup({ group, items, open, onToggle, onNavigate, collapsed = false 
         end={item.end}
         onClick={onNavigate}
         className={[
-          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors duration-150",
-          containsActive ? "bg-brand-700 text-white" : "text-slate-800 hover:bg-slate-100",
+          "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold transition-colors duration-150",
+          containsActive ? "bg-white/[0.12] text-white" : "text-emerald-50/85 hover:bg-white/[0.07] hover:text-white",
         ].join(" ")}
         aria-current={containsActive ? "page" : undefined}
       >
         <span
           className={[
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-            containsActive ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600",
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition",
+            containsActive ? "bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.9)]" : "bg-white/[0.08] text-emerald-100/80",
           ].join(" ")}
         >
           <group.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -116,22 +116,22 @@ function NavGroup({ group, items, open, onToggle, onNavigate, collapsed = false 
         onClick={onToggle}
         aria-expanded={open}
         className={[
-          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors duration-150",
-          containsActive ? "text-slate-950" : "text-slate-800 hover:bg-slate-100",
-          open && !containsActive ? "bg-slate-50" : "",
+          "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold transition-colors duration-150",
+          containsActive ? "text-white" : "text-emerald-50/85 hover:bg-white/[0.07] hover:text-white",
+          open && !containsActive ? "bg-white/[0.04]" : "",
         ].join(" ")}
       >
         <span
           className={[
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
-            containsActive ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-600",
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition",
+            containsActive ? "bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.9)]" : "bg-white/[0.08] text-emerald-100/80",
           ].join(" ")}
         >
           <group.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
         </span>
         <span className="flex-1 truncate text-left">{group.title}</span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-300 ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 text-emerald-100/50 transition-transform duration-300 ${open ? "rotate-180" : ""}`}
         />
       </button>
       {/* grid-rows 0fr -> 1fr animates the real content height in both directions */}
@@ -142,7 +142,7 @@ function NavGroup({ group, items, open, onToggle, onNavigate, collapsed = false 
         ].join(" ")}
       >
         <div className="overflow-hidden">
-          <div className="ml-4 mt-1 space-y-0.5 border-l border-slate-200 pb-1 pl-1">
+          <div className="ml-[22px] mt-1 space-y-0.5 border-l border-white/10 pb-1 pl-2">
             {group.items.map((item) => (
               <SidebarLink key={item.to} item={item} items={items} onNavigate={onNavigate} nested />
             ))}
@@ -165,23 +165,23 @@ function SidebarHeader({ collapsed = false }) {
       : location?.name || "Assigned location"
 
   const logo = (
-    <span title={`${name} · ${place}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white">
+    <span title={`${name} · ${place}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_8px_20px_-8px_rgba(16,185,129,0.9)] ring-1 ring-white/20">
       {isPlatform ? <ShieldCheck className="h-5 w-5" /> : <Store className="h-5 w-5" />}
     </span>
   )
   if (collapsed) {
     return (
-      <div className="flex flex-col items-center gap-3 border-b border-slate-200 px-2 py-4">
+      <div className="relative flex flex-col items-center gap-3 border-b border-white/10 px-2 py-4">
         {logo}
       </div>
     )
   }
   return (
-    <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-5">
+    <div className="relative flex items-center gap-3 border-b border-white/10 px-5 py-5">
       {logo}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-base font-bold leading-tight text-slate-950">{name}</p>
-        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-500">
+        <p className="font-display truncate text-base font-bold leading-tight text-white">{name}</p>
+        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-emerald-100/60">
           <MapPin className="h-3 w-3 shrink-0" />
           {place}
         </p>
@@ -197,41 +197,41 @@ function SidebarUser({ onNavigate, onSignOut, collapsed = false }) {
   const active = pathname === "/profile"
   if (collapsed) {
     return (
-      <div className="flex flex-col items-center gap-2 border-t border-slate-200 p-3">
+      <div className="relative flex flex-col items-center gap-2 border-t border-white/10 p-3">
         <NavLink
           to="/profile"
           onClick={onNavigate}
           title={`${user.name} · ${ROLE_LABEL[user.role]}`}
           aria-label="Profile"
-          className={["flex h-10 w-10 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white", active ? "ring-2 ring-brand-700 ring-offset-2" : ""].join(" ")}
+          className={["flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-brand-950", active ? "ring-2 ring-white ring-offset-2 ring-offset-brand-900" : ""].join(" ")}
         >
           {initialsOf(user.name)}
         </NavLink>
-        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-xl p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700">
+        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-xl p-2 text-emerald-100/70 transition hover:bg-rose-500/15 hover:text-rose-200">
           <LogOut className="h-[18px] w-[18px]" />
         </button>
       </div>
     )
   }
   return (
-    <div className="border-t border-slate-200 p-3">
-      <div className={["flex items-center gap-2 rounded-2xl p-2 transition", active ? "bg-slate-100" : "hover:bg-slate-50"].join(" ")}>
+    <div className="relative border-t border-white/10 p-3">
+      <div className={["flex items-center gap-2 rounded-2xl p-2 transition", active ? "bg-white/[0.12]" : "bg-white/[0.04] hover:bg-white/[0.08]"].join(" ")}>
         <NavLink to="/profile" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-brand-950">
             {initialsOf(user.name)}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-slate-950">{user.name}</span>
-            <span className="block truncate text-xs text-slate-500">{ROLE_LABEL[user.role]} · {user.email}</span>
+            <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
+            <span className="block truncate text-xs text-emerald-100/60">{ROLE_LABEL[user.role]} · {user.email}</span>
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-100/50" />
         </NavLink>
         <button
           type="button"
           onClick={onSignOut}
           aria-label="Sign out"
           title="Sign out"
-          className="rounded-xl p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+          className="rounded-xl p-2 text-emerald-100/70 transition hover:bg-rose-500/15 hover:text-rose-200"
         >
           <LogOut className="h-[18px] w-[18px]" />
         </button>
@@ -255,10 +255,13 @@ function Sidebar({ onNavigate, onSignOut, collapsed = false, onExpand = null }) 
   }, [pathname])
 
   return (
-    <div className="flex h-full flex-col bg-white">
+    <div className="relative flex h-full flex-col overflow-hidden bg-gradient-to-b from-brand-900 via-brand-950 to-[#011a14] text-white">
+      {/* Soft light in the top corner and a fine dotted texture. */}
+      <div className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-brand-500/25 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(rgba(255,255,255,0.9)_1px,transparent_1px)] [background-size:18px_18px]" aria-hidden="true" />
       <SidebarHeader collapsed={collapsed} />
 
-      <nav className={["flex-1 overflow-y-auto px-3 py-4", collapsed ? "space-y-2" : "space-y-1"].join(" ")}>
+      <nav className={["scroll-dark relative flex-1 overflow-y-auto px-3 py-4", collapsed ? "space-y-2" : "space-y-1"].join(" ")}>
         {groups.map((group) => (
           <NavGroup
             key={group.title}
@@ -305,8 +308,11 @@ function StoreTopBar() {
   const { pathname } = useLocation()
   if (!isStoreStaff(user?.role)) return null
   return (
-    <div className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-8 py-3 backdrop-blur lg:flex">
-      <span className="text-base font-semibold text-slate-950">{labelForPath(user.role, pathname)}</span>
+    <div className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-slate-200/70 bg-white/85 px-8 py-3 backdrop-blur-md lg:flex">
+      <span className="font-display inline-flex items-center gap-2 text-base font-bold text-slate-950">
+        <span className="h-2 w-2 rounded-full bg-brand-500 shadow-[0_0_0_4px_rgba(16,185,129,0.18)]" aria-hidden="true" />
+        {labelForPath(user.role, pathname)}
+      </span>
       <LocationScopeSwitcher />
     </div>
   )
@@ -339,8 +345,8 @@ export function AppShell() {
 
   return (
     <DashboardLocationProvider>
-    <div className="min-h-screen bg-white text-slate-900">
-      <aside className={["fixed inset-y-0 left-0 z-30 hidden border-r border-slate-200 transition-[width] duration-200 lg:block", collapsed ? "w-20" : "w-72"].join(" ")}>
+    <div className="min-h-screen bg-canvas text-slate-900">
+      <aside className={["fixed inset-y-0 left-0 z-30 hidden shadow-[8px_0_30px_-20px_rgba(2,44,34,0.6)] transition-[width] duration-200 lg:block", collapsed ? "w-20" : "w-72"].join(" ")}>
         <Sidebar onSignOut={handleSignOut} collapsed={collapsed} onExpand={() => setFolded(false)} />
         {/* Fold / unfold: a round button on the edge between the sidebar and the page. */}
         <button
@@ -348,7 +354,7 @@ export function AppShell() {
           onClick={() => setFolded(!collapsed)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute -right-3.5 top-9 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-brand-700 text-white shadow-md ring-2 ring-white transition hover:bg-brand-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-700/30"
+          className="absolute -right-3.5 top-9 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-md ring-2 ring-white transition hover:from-brand-500 hover:to-brand-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/30"
         >
           {collapsed ? <ChevronRight className="h-4 w-4" strokeWidth={2.5} /> : <ChevronLeft className="h-4 w-4" strokeWidth={2.5} />}
         </button>
@@ -358,14 +364,14 @@ export function AppShell() {
         <div className="fixed inset-0 z-40 lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-slate-900/40"
+            className="fade-in absolute inset-0 bg-slate-950/50 backdrop-blur-[2px]"
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
-          <aside className="relative h-full w-72 border-r border-slate-200 bg-white">
+          <aside className="fade-in relative h-full w-72 max-w-[85vw]">
             <button
               type="button"
-              className="absolute right-3 top-5 z-10 rounded-lg p-1 text-slate-500 hover:text-slate-900"
+              className="absolute right-3 top-5 z-10 rounded-lg p-1 text-emerald-100/80 hover:bg-white/10 hover:text-white"
               onClick={() => setOpen(false)}
               aria-label="Close sidebar"
             >
@@ -377,7 +383,7 @@ export function AppShell() {
       ) : null}
 
       <div className={["transition-[padding] duration-200", collapsed ? "lg:pl-20" : "lg:pl-72"].join(" ")}>
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
           <button
             type="button"
             className="rounded-lg p-2 text-slate-700 hover:bg-slate-100"
@@ -386,7 +392,7 @@ export function AppShell() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="shrink-0 text-base font-semibold text-slate-950">Dashboard</span>
+          <span className="font-display min-w-0 truncate text-base font-bold text-slate-950">{labelForPath(user?.role, pathname)}</span>
           {isStoreStaff(user?.role) ? <LocationScopeSwitcher className="ml-auto" /> : null}
         </header>
         <StoreTopBar />
