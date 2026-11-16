@@ -9,7 +9,7 @@ import { useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty, useRowFromList } from "../../ui/cells.jsx"
-import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, usePatch, usePost, useRemove } from "./common.jsx"
+import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRemove } from "./common.jsx"
 
 const levelBadges = (list = [], tone = "emerald") =>
   list.length ? (
@@ -202,7 +202,7 @@ function categoryBody(values) {
   if (values.tax_value !== undefined && values.tax_value !== "") body.tax_value = Number(values.tax_value)
   if (values.discount_value !== undefined && values.discount_value !== "") body.discount_value = Number(values.discount_value)
   if (body.location_scope === "selected") body.location_ids = String(values.location_ids || "").split(",").map((part) => Number(part.trim())).filter(Boolean)
-  if (values.is_active !== undefined) body.is_active = Boolean(values.is_active)
+  if (values.is_active !== undefined) body.isActive = Boolean(values.is_active)
   return body
 }
 
@@ -210,7 +210,7 @@ export function CategoriesListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const [selected, setSelected] = useState([])
   const [form, setForm] = useState(null)
   const columns = [
@@ -257,7 +257,7 @@ export function CategoriesListPage() {
         submitLabel={form?.id ? "Save changes" : "Create category"}
         initial={form?.initial || {}}
         fields={CATEGORY_FIELDS}
-        onSubmit={(values) => (form?.id ? patch(`/api/v1/categories/${form.id}`, categoryBody(values), "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
+        onSubmit={(values) => (form?.id ? patch("/api/v1/categories/bulk", { id: form.id, ...categoryBody(values) }, "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
       />
     </>
   )

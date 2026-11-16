@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "./config.js"
-import { clearSession, getAccessToken, getRefreshToken, writeSession } from "./session.js"
+import { clearSession, getAccessToken, getRefreshToken, readSession, writeSession } from "./session.js"
 
 export function apiUrl(path) {
   const next = path.startsWith("/") ? path : `/${path}`
@@ -140,6 +140,29 @@ export function apiPost(path, body, options) {
 
 export function apiPatch(path, body, options) {
   return apiRequest(path, { ...options, method: "PATCH", body })
+}
+
+/** The signed-in store's number (the storeId every POST / PATCH body starts with), when known. */
+export function sessionStoreId() {
+  const session = readSession()
+  return session?.user?.store_number ?? session?.store?.store_number ?? session?.store?.id ?? session?.user?.store_id ?? undefined
+}
+
+/**
+ * PATCH /<resource>/bulk with the body of its POST, as the endpoint docs give it:
+ * { storeId, ...top, items: [{ id, ...the POST fields }] } (orders: listKey "orders").
+ */
+export function apiBulkPatch(path, items, { top = {}, listKey = "items", ...options } = {}) {
+  const storeId = sessionStoreId()
+  return apiPatch(path, { ...(storeId != null ? { storeId } : {}), ...top, [listKey]: items }, { auth: true, ...options })
+}
+
+/** A row in the field names its POST uses (is_active → isActive, …); rename adds this resource's own. */
+export function postNames(row, rename = {}) {
+  const names = { is_active: "isActive", ...rename }
+  const out = {}
+  for (const [key, value] of Object.entries(row || {})) out[names[key] || key] = value
+  return out
 }
 
 export function apiDelete(path, options) {

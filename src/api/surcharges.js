@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/http.js"
+import { apiBulkPatch, apiDelete, apiGet, apiPost, postNames } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -13,7 +13,7 @@ export function createSurcharge(body) {
 
 // id: the surcharge number or UUID.
 export function updateSurcharge(id, body) {
-  return apiPatch(`/api/v1/payment-surcharges/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/payment-surcharges/bulk", [{ id, ...postNames(body) }])
 }
 
 export function deleteSurcharge(id) {

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { apiDelete, apiPatch, apiPost } from "../../lib/http.js"
+import { apiBulkPatch, apiDelete, apiPatch, apiPost, sessionStoreId } from "../../lib/http.js"
 import { useToast } from "../../ui/Toast.jsx"
 
 const auth = { auth: true }
@@ -40,12 +40,29 @@ export function usePatch() {
   }
 }
 
-/** POST and refresh; a bulk row the API refused throws its message. */
+/**
+ * PATCH /<resource>/bulk with the body the endpoint docs give it — the body of its POST:
+ * { storeId, items: [{ id, ...the POST fields }] }. rows: one row or several. Refreshes; a refused row throws.
+ */
+export function useBulkPatch() {
+  const refresh = useRefreshAll()
+  const { toast } = useToast()
+  return async (path, rows, message = "Saved") => {
+    const json = await apiBulkPatch(path, Array.isArray(rows) ? rows : [rows])
+    if (json?.failed?.length) throw new Error(json.failed[0].message)
+    toast(message)
+    await refresh()
+    return json
+  }
+}
+
+/** POST and refresh; a bulk body gets the storeId the docs start it with; a refused row throws. */
 export function usePost() {
   const refresh = useRefreshAll()
   const { toast } = useToast()
   return async (path, body, message = "Created") => {
-    const json = await apiPost(path, body, auth)
+    const storeId = sessionStoreId()
+    const json = await apiPost(path, Array.isArray(body?.items) && storeId != null && body.storeId === undefined ? { storeId, ...body } : body, auth)
     if (json?.failed?.length) throw new Error(json.failed[0].message)
     toast(message)
     await refresh()

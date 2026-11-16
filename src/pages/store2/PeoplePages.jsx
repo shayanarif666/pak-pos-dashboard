@@ -11,7 +11,7 @@ import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, useRowFromList } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
-import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, compact, usePatch, usePost, useRemove } from "./common.jsx"
+import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
 
 function useOptions(path, label = (row) => row.name) {
   const query = useApiList(path, { limit: 200 })
@@ -35,7 +35,7 @@ export function SuppliersListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -76,13 +76,13 @@ export function SuppliersListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit supplier #${form.id}` : "Add Supplier"}
-        description={form?.id ? `PATCH /api/v1/suppliers/${form.id}` : "POST /api/v1/suppliers/bulk"}
+        description={form?.id ? "PATCH /api/v1/suppliers/bulk" : "POST /api/v1/suppliers/bulk"}
         submitLabel={form?.id ? "Save changes" : "Create supplier"}
         initial={form?.initial || {}}
         fields={SUPPLIER_FIELDS}
         onSubmit={(values) => {
-          const body = { ...compact({ name: values.name, phone: values.phone, email: values.email, payment_terms: values.payment_terms, address: values.address }), is_active: Boolean(values.is_active) }
-          return form.id ? patch(`/api/v1/suppliers/${form.id}`, body, "Supplier updated") : post("/api/v1/suppliers/bulk", { items: [{ ...body, location_scope: "all" }] }, "Supplier created")
+          const body = { ...compact({ name: values.name, phone: values.phone, email: values.email, payment_terms: values.payment_terms, address: values.address }), isActive: Boolean(values.is_active) }
+          return form.id ? patch("/api/v1/suppliers/bulk", { id: form.id, ...body }, "Supplier updated") : post("/api/v1/suppliers/bulk", { items: [{ ...body, location_scope: "all" }] }, "Supplier created")
         }}
       />
     </>
@@ -120,7 +120,7 @@ const CUSTOMER_FIELDS = [
 export function CustomersListPage() {
   const navigate = useNavigate()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -156,13 +156,13 @@ export function CustomersListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit customer #${form.id}` : "Add Customer"}
-        description={form?.id ? `PATCH /api/v1/customers/${form.id}` : "POST /api/v1/customers/bulk"}
+        description={form?.id ? "PATCH /api/v1/customers/bulk" : "POST /api/v1/customers/bulk"}
         submitLabel={form?.id ? "Save changes" : "Create customer"}
         initial={form?.initial || {}}
         fields={CUSTOMER_FIELDS}
         onSubmit={(values) => {
           const body = compact({ name: values.name, phone: values.phone, email: values.email, debt_notes: values.debt_notes, total_debt: values.total_debt, remaining_debt: values.remaining_debt }, ["total_debt", "remaining_debt"])
-          return form.id ? patch(`/api/v1/customers/${form.id}`, body, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
+          return form.id ? patch("/api/v1/customers/bulk", { id: form.id, ...body }, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
         }}
       />
     </>
@@ -210,7 +210,7 @@ export function LocationsListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const { user } = useAuth()
   const admin = user?.role === "store_admin"
   const [form, setForm] = useState(null)
@@ -248,15 +248,16 @@ export function LocationsListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit location #${form.id}` : "Add Location"}
-        description={form?.id ? `PATCH /api/v1/locations/${form.id}` : "POST /api/v1/locations — the manager is optional"}
+        description={form?.id ? "PATCH /api/v1/locations/bulk" : "POST /api/v1/locations — the manager is optional"}
         submitLabel={form?.id ? "Save changes" : "Create location"}
         initial={form?.initial || {}}
         fields={LOCATION_FIELDS(!form?.id)}
         onSubmit={(values) => {
           const body = compact(values)
           if (form.id) {
-            body.is_active = Boolean(values.is_active)
-            return patch(`/api/v1/locations/${form.id}`, body, "Location updated")
+            body.isActive = Boolean(values.is_active)
+            delete body.is_active
+            return patch("/api/v1/locations/bulk", { id: form.id, ...body }, "Location updated")
           }
           return post("/api/v1/locations", body, "Location created")
         }}
@@ -303,7 +304,7 @@ export function StaffListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const [form, setForm] = useState(null)
   const locations = useLocationOptions()
   const columns = [
@@ -345,7 +346,7 @@ export function StaffListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit staff member #${form.id}` : "Add Staff"}
-        description={form?.id ? `PATCH /api/v1/staff/${form.id}` : "POST /api/v1/staff/bulk"}
+        description={form?.id ? "PATCH /api/v1/staff/bulk" : "POST /api/v1/staff/bulk"}
         submitLabel={form?.id ? "Save changes" : "Create staff member"}
         initial={form?.initial || {}}
         fields={[
@@ -360,8 +361,8 @@ export function StaffListPage() {
         ]}
         onSubmit={(values) => {
           if (form.id) {
-            const body = { ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), location_id: Number(values.locationId), is_active: Boolean(values.is_active) }
-            return patch(`/api/v1/staff/${form.id}`, body, "Staff member updated")
+            const body = { ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), locationId: Number(values.locationId), isActive: Boolean(values.is_active) }
+            return patch("/api/v1/staff/bulk", { id: form.id, ...body }, "Staff member updated")
           }
           return post("/api/v1/staff/bulk", { items: [{ ...compact(values), locationId: Number(values.locationId) }] }, "Staff member created")
         }}

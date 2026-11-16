@@ -10,7 +10,7 @@ import { Badge, DateCell, IdChip, Money, Pill, dateTime, money } from "../../ui/
 import { PAYMENT_METHODS } from "../../ui/format.js"
 
 import { actionsColumn } from "../../ui/RowActions.jsx"
-import { usePatch, usePost, useRemove } from "./common.jsx"
+import { useBulkPatch, usePost, useRemove } from "./common.jsx"
 
 // ---------------------------------------------------------------- Billings
 
@@ -72,7 +72,7 @@ export function TaxesPage() {
   const [form, setForm] = useState(null)
   const remove = useRemove()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
@@ -106,7 +106,7 @@ export function TaxesPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit tax #${form.id}` : "Add Tax"}
-        description={form?.id ? `PATCH /api/v1/taxes/${form.id}` : "POST /api/v1/taxes/bulk — on every product"}
+        description={form?.id ? "PATCH /api/v1/taxes/bulk" : "POST /api/v1/taxes/bulk — on every product"}
         submitLabel={form?.id ? "Save changes" : "Create tax"}
         initial={form?.initial || {}}
         fields={[
@@ -116,8 +116,8 @@ export function TaxesPage() {
           { key: "is_active", label: "Active", type: "switch" },
         ]}
         onSubmit={(values) => {
-          const body = { name: values.name, type: values.type, value: Number(values.value), is_active: Boolean(values.is_active) }
-          return form.id ? patch(`/api/v1/taxes/${form.id}`, body, "Tax updated") : post("/api/v1/taxes/bulk", { items: [{ ...body, product_scope: "all" }] }, "Tax created")
+          const body = { name: values.name, type: values.type, value: Number(values.value), isActive: Boolean(values.is_active) }
+          return form.id ? patch("/api/v1/taxes/bulk", { id: form.id, ...body }, "Tax updated") : post("/api/v1/taxes/bulk", { items: [{ ...body, product_scope: "all" }] }, "Tax created")
         }}
       />
     </>
@@ -130,7 +130,7 @@ export function SurchargesPage() {
   const [form, setForm] = useState(null)
   const remove = useRemove()
   const post = usePost()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "method", header: "Method", render: (row) => <Badge value={row.method} /> },
@@ -163,7 +163,7 @@ export function SurchargesPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit surcharge #${form.id}` : "Add Payment Surcharge"}
-        description={form?.id ? `PATCH /api/v1/payment-surcharges/${form.id}` : "POST /api/v1/payment-surcharges/bulk"}
+        description={form?.id ? "PATCH /api/v1/payment-surcharges/bulk" : "POST /api/v1/payment-surcharges/bulk"}
         submitLabel={form?.id ? "Save changes" : "Create surcharge"}
         initial={form?.initial || {}}
         fields={[
@@ -173,8 +173,8 @@ export function SurchargesPage() {
           { key: "is_active", label: "Active", type: "switch" },
         ]}
         onSubmit={(values) => {
-          const body = { method: values.method, type: values.type, charges: Number(values.charges), is_active: Boolean(values.is_active) }
-          return form.id ? patch(`/api/v1/payment-surcharges/${form.id}`, body, "Surcharge updated") : post("/api/v1/payment-surcharges/bulk", { items: [body] }, "Surcharge created")
+          const body = { method: values.method, type: values.type, charges: Number(values.charges), isActive: Boolean(values.is_active) }
+          return form.id ? patch("/api/v1/payment-surcharges/bulk", { id: form.id, ...body }, "Surcharge updated") : post("/api/v1/payment-surcharges/bulk", { items: [body] }, "Surcharge created")
         }}
       />
     </>

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "../lib/http.js"
+import { apiBulkPatch, apiDelete, apiGet, apiPost, postNames, withQuery } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -10,9 +10,12 @@ export function createStockMovement(body) {
   return apiPost("/api/v1/stock-movements", body, auth)
 }
 
-/** Fix wrong movements: items = [{ id (movement number), movement_type?, reason?, qty?, reason_note? }]. */
+/** Fix wrong movements: items = [{ id (movement number), movement_type?, reason?, qty?, reason_note? }] → the POST row shape (stock: [{ qty }]). */
 export function updateStockMovements(items) {
-  return apiPatch("/api/v1/stock-movements/bulk", { items }, auth)
+  return apiBulkPatch(
+    "/api/v1/stock-movements/bulk",
+    items.map(({ qty, ...row }) => ({ ...row, ...(qty !== undefined ? { stock: [{ qty }] } : {}) }))
+  )
 }
 
 /** Soft delete a wrong movement; its qty is taken back off the stock. */
@@ -25,7 +28,7 @@ export function deleteStockMovement(id) {
  * (+ loose_units), expiry_date?, low_stock_threshold?, reason?, reason_note? }].
  */
 export function updateStocks(items) {
-  return apiPatch("/api/v1/product-stocks/bulk", { items }, auth)
+  return apiBulkPatch("/api/v1/product-stocks/bulk", items)
 }
 
 /** Soft delete a stock entry (its qty goes to 0 through an adjustment movement). */
@@ -53,7 +56,7 @@ export function completeStockTransfer(id) {
 
 /** Update transfers: items = [{ id (transfer number), from_location_id?, note?, destinations? }] — the create shape. */
 export function updateStockTransfers(items) {
-  return apiPatch("/api/v1/stock-transfers/bulk", { items }, auth)
+  return apiBulkPatch("/api/v1/stock-transfers/bulk", items)
 }
 
 /** Soft delete a transfer nothing of which was received yet (id = transfer number). */
@@ -79,7 +82,7 @@ export function createSupplier(body) {
 }
 
 export function updateSupplier(id, body) {
-  return apiPatch(`/api/v1/suppliers/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/suppliers/bulk", [{ id, ...postNames(body) }])
 }
 
 export function deleteSupplier(id) {

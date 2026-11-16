@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "../lib/http.js"
+import { apiBulkPatch, apiDelete, apiGet, apiPost, withQuery, postNames } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -13,7 +13,7 @@ export function createTax(body) {
 
 // id: the tax number or UUID.
 export function updateTax(id, body) {
-  return apiPatch(`/api/v1/taxes/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/taxes/bulk", [{ id, ...postNames(body) }])
 }
 
 export function deleteTax(id) {

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut, withQuery } from "../lib/http.js"
+import { apiBulkPatch, apiDelete, apiGet, apiPatch, apiPost, apiPut, postNames, withQuery } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -26,12 +26,12 @@ export function updateCategory(id, body, imageFile) {
     form.append("image", imageFile)
     return apiPatch(`/api/v1/categories/${id}`, form, auth)
   }
-  return apiPatch(`/api/v1/categories/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/categories/bulk", [{ id, ...postNames(body) }])
 }
 
-/** Where several categories are sold: { category_ids, location_scope, location_ids }. */
-export function updateCategoryLocations(body) {
-  return apiPatch("/api/v1/categories/locations", body, auth)
+/** Where several categories are sold: { category_ids, location_scope, location_ids } → one PATCH /categories/bulk row each. */
+export function updateCategoryLocations({ category_ids = [], location_scope, location_ids }) {
+  return apiBulkPatch("/api/v1/categories/bulk", category_ids.map((id) => ({ id, location_scope, ...(location_scope === "selected" ? { location_ids } : {}) })))
 }
 
 export function deleteCategory(id) {
@@ -77,12 +77,12 @@ export function updateProduct(id, body, { featuredFile, imageFiles, existingImag
     for (const file of imageFiles || []) form.append("images", file)
     return apiPatch(`/api/v1/products/${id}`, form, auth)
   }
-  return apiPatch(`/api/v1/products/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/products/bulk", [{ id, ...postNames(body) }])
 }
 
-/** Several products on / off sale: items = [{ id (product number), is_active }]. */
+/** Several products on / off sale: items = [{ id (product number), is_active }] → PATCH /products/bulk with isActive. */
 export function bulkUpdateProductStatus(items) {
-  return apiPatch("/api/v1/products/bulk/status", { items }, auth)
+  return apiBulkPatch("/api/v1/products/bulk", items.map((row) => postNames(row)))
 }
 
 export function deleteProduct(id) {
@@ -150,7 +150,7 @@ export function listWeightProducts() {
 }
 
 export function patchProductWeight(id, is_weight_based) {
-  return apiPatch(`/api/v1/products/${id}/weight`, { is_weight_based }, auth)
+  return apiBulkPatch("/api/v1/products/bulk", [{ id, is_weight_based }])
 }
 
 export function objectToForm(body) {

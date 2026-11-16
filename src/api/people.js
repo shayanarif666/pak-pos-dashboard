@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "../lib/http.js"
+import { apiBulkPatch, apiDelete, apiGet, apiPatch, apiPost, withQuery, postNames } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -15,7 +15,7 @@ export function createLocation(body) {
 }
 
 export function updateLocation(id, body) {
-  return apiPatch(`/api/v1/locations/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/locations/bulk", [{ id, ...postNames(body) }])
 }
 
 /** Soft delete a branch (not the default one, nor one holding stock or with transfers on the way). */

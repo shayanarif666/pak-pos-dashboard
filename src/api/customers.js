@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost, withQuery } from "../lib/http.js"
+import { apiBulkPatch, apiGet, apiPost, withQuery, postNames } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -15,5 +15,5 @@ export function createCustomer(body) {
 }
 
 export function updateCustomer(id, body) {
-  return apiPatch(`/api/v1/customers/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/customers/bulk", [{ id, ...postNames(body, { location_id: "locationId" }) }])
 }

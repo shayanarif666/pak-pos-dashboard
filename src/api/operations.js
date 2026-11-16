@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "../lib/http.js"
+import { apiBulkPatch, apiDelete, apiGet, apiPost, withQuery, postNames } from "../lib/http.js"
 
 const auth = { auth: true }
 
@@ -17,7 +17,7 @@ export function createStaff(body) {
 }
 
 export function updateStaff(id, body) {
-  return apiPatch(`/api/v1/staff/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/staff/bulk", [{ id, ...postNames(body, { location_id: "locationId" }) }])
 }
 
 // Soft delete: the staff member leaves the list; the row and history stay.
@@ -37,7 +37,7 @@ export function listStaffSessions(params = {}) {
 
 // One session (number or UUID): { clock_in_at?, clock_out_at? }; delete = soft delete.
 export function updateStaffSession(id, body) {
-  return apiPatch(`/api/v1/staff-sessions/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/staff-sessions/bulk", [{ id, ...body }])
 }
 
 export function deleteStaffSession(id) {
@@ -46,7 +46,7 @@ export function deleteStaffSession(id) {
 
 // One batch (number or UUID): { opening_cash?, cash_in?, cash_out?, counted_cash?, opened_at?, closed_at?, note? }.
 export function updateBatch(id, body) {
-  return apiPatch(`/api/v1/batches/${id}`, body, auth)
+  return apiBulkPatch("/api/v1/batches/bulk", [{ id, ...postNames(body, { opening_cash: "opening_amount", opened_at: "opening_at", counted_cash: "total_cash", closed_at: "closing_at" }) }])
 }
 
 export function deleteBatch(id) {

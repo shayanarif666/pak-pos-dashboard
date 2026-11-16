@@ -13,7 +13,7 @@ import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
-import { LOCATIONS_FILTER, usePatch, useRemove } from "./common.jsx"
+import { LOCATIONS_FILTER, useBulkPatch, useRemove } from "./common.jsx"
 
 // ---------------------------------------------------------------- Discounts (one tab: order, bulk, bundle)
 
@@ -26,7 +26,7 @@ const API_OF = { order: "/api/v1/discounts", bulk: "/api/v1/bulk-discounts", bun
 export function DiscountsPage() {
   const navigate = useNavigate()
   const remove = useRemove()
-  const patch = usePatch()
+  const patch = useBulkPatch()
   const [active, setActive] = useState("")
   const [editing, setEditing] = useState(null)
   const query = useApiOne("/api/v1/discounts/lists", active ? { active } : {})
@@ -128,7 +128,7 @@ export function DiscountsPage() {
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title={`Edit ${editing?.type} discount #${editing?.row.id ?? ""}`}
-        description={editing ? `PATCH ${API_OF[editing.type]}/${editing.row.id}` : ""}
+        description={editing ? `PATCH ${API_OF[editing.type]}/bulk` : ""}
         submitLabel="Save changes"
         initial={editing ? { name: editing.row.name, discount_type: editing.row.discount_type, discount_value: editing.row.discount_value, is_active: Boolean(editing.row.is_active) } : {}}
         fields={[
@@ -144,7 +144,7 @@ export function DiscountsPage() {
         onSubmit={(values) => {
           const body = { name: values.name, is_active: Boolean(values.is_active) }
           if (editing.type === "order") Object.assign(body, { discount_type: values.discount_type, discount_value: Number(values.discount_value) })
-          return patch(`${API_OF[editing.type]}/${editing.row.id}`, body, "Discount updated")
+          return patch(`${API_OF[editing.type]}/bulk`, { id: editing.row.id, ...body }, "Discount updated")
         }}
       />
     </section>
