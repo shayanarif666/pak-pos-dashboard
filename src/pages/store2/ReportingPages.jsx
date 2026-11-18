@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
-  BadgePercent, Banknote, BarChart3, Boxes, CalendarRange, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, TrendingUp, Users,
+  BadgePercent, BarChart3, Boxes, CalendarRange, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, TrendingUp, Users,
 } from "lucide-react"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { apiGet, withQuery } from "../../lib/http.js"
@@ -20,7 +20,7 @@ export const REPORT_SECTIONS = [
   { id: "sales", label: "Sales Summary", icon: TrendingUp, tone: "emerald" },
   { id: "profit", label: "Profit & Margin", icon: BarChart3, tone: "teal" },
   { id: "payments", label: "Payments", icon: CreditCard, tone: "indigo" },
-  { id: "batches", label: "Z-Reports (Batches)", icon: Layers, tone: "amber" },
+  { id: "batches", label: "Z-Reports", icon: Layers, tone: "amber" },
   { id: "sessions", label: "Sessions History", icon: Clock, tone: "sky" },
   { id: "top_products", label: "By Products", icon: Package, tone: "violet" },
   { id: "top_categories", label: "By Categories", icon: FolderTree, tone: "rose" },
@@ -62,32 +62,78 @@ function useReportParams() {
     for (const [key, value] of Object.entries(next)) value ? copy.set(key, value) : copy.delete(key)
     setSearch(copy, { replace: true })
   }
-  const location = search.get("location") || "all"
-  const query = { from, to, location }
-  return { from, to, location, setDates, query, search: `?from=${from}&to=${to}${location !== "all" ? `&location=${location}` : ""}` }
+  const locations = search.get("locations") || "all"
+  const query = { from, to, locations }
+  return { from, to, locations, setDates, query, search: `?from=${from}&to=${to}${locations !== "all" ? `&locations=${locations}` : ""}` }
 }
 
-/** The report API takes one location (or all): a store admin picks it here; a manager sees their own. */
+/** Locations: all, or one or several (locations=1,2). A store admin picks them here; a manager sees their own. */
 function LocationPicker({ value, setDates }) {
   const { user } = useAuth()
   const admin = user?.role === "store_admin"
   const list = useApiList("/api/v1/locations/lists", { limit: 200 }, { enabled: admin })
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const close = (event) => {
+      if (!ref.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event) => event.key === "Escape" && setOpen(false)
+    document.addEventListener("mousedown", close)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", close)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
   if (!admin) return null
+  const rows = list.data?.rows || []
+  const picked = value === "all" ? [] : String(value).split(",").filter(Boolean)
+  const save = (next) => setDates({ locations: next.length ? next.join(",") : null })
+  const toggle = (id) => save(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id])
+  const label = !picked.length ? "All locations" : picked.length === 1 ? rows.find((row) => String(row.id) === picked[0])?.name || `Location ${picked[0]}` : `${picked.length} locations`
   return (
-    <span className="relative inline-flex items-center">
-      <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-brand-600" aria-hidden="true" />
-      <select
-        value={value}
-        onChange={(event) => setDates({ location: event.target.value === "all" ? null : event.target.value })}
-        className="h-10 appearance-none rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-sm font-semibold text-slate-700 shadow-sm outline-none transition hover:border-brand-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
-        aria-label="Location"
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-brand-300"
       >
-        <option value="all">All locations</option>
-        {(list.data?.rows || []).map((row) => <option key={row.id} value={String(row.id)}>{row.name}</option>)}
-      </select>
-    </span>
+        <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
+        <span className="max-w-[12rem] truncate">{label}</span>
+        <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+      </button>
+      {open ? (
+        <div className="absolute right-0 z-30 mt-2 w-64 overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_48px_-20px_rgba(6,78,59,0.45)] ring-1 ring-slate-200">
+          <button type="button" onClick={() => save([])} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-brand-50">
+            All locations
+            {!picked.length ? <Check className="h-4 w-4 text-brand-600" aria-hidden="true" /> : null}
+          </button>
+          <div className="my-1 h-px bg-slate-100" />
+          <div className="max-h-64 overflow-y-auto">
+            {rows.map((row) => {
+              const id = String(row.id)
+              const on = picked.includes(id)
+              return (
+                <button key={id} type="button" onClick={() => toggle(id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-700 hover:bg-brand-50">
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white"}`}>
+                    {on ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                  <span className="text-xs font-semibold text-slate-400">#{row.id}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }
+
+const locationText = (location) => (location === "all" || !location ? "All locations" : Array.isArray(location) ? location.map((row) => row.name).join(", ") : location.name || "Location")
 
 /** Every list of a section in full (limit=all) as export tables: the summary first. */
 async function sectionExport(section, label, query) {
@@ -133,7 +179,7 @@ function DateBar({ from, to, setDates }) {
 // ---------------------------------------------------------------- the section cards
 
 export function ReportsHomePage() {
-  const { from, to, location, setDates, query, search } = useReportParams()
+  const { from, to, locations, setDates, query, search } = useReportParams()
   const overview = useApiOne("/api/v1/reporting", query)
   const cards = new Map((overview.data?.data?.cards || []).map((card) => [card.id, card]))
   const plan = overview.data?.data?.plan
@@ -143,7 +189,7 @@ export function ReportsHomePage() {
         section="Reporting"
         title="Reports"
         description={`Pick a report. ${plan?.name ? `Your plan: ${plan.name} (${plan.reporting_level} reporting).` : ""}`}
-        actions={<><LocationPicker value={location} setDates={setDates} /><DateBar from={from} to={to} setDates={setDates} /></>}
+        actions={<><LocationPicker value={locations} setDates={setDates} /><DateBar from={from} to={to} setDates={setDates} /></>}
       />
       <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {REPORT_SECTIONS.map((section) => {
@@ -185,8 +231,22 @@ const NOT_MONEY = /(orders|items|units|count|qty|quantity|days|hours|number|perc
 const DATE_KEY = /(_at$|date|^day$|opened|closed)/i
 const prettyKey = (key) => String(key).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
 
-function formatValue(key, value) {
+/** The single values of a section that are counts (never money), by section. */
+const COUNT_KEYS = {
+  refunds_cancelled: ["refunds", "complete_refunds", "partial_refunds", "voided_orders", "cancelled_orders"],
+  offers: ["discounts", "orders_discounted"],
+  payments: ["methods", "transactions"],
+  sessions: ["sessions", "on_duty_now"],
+}
+
+function formatValue(key, value, row = null, counts = []) {
   if (value === null || value === undefined || value === "") return <span className="text-slate-400">—</span>
+  if (typeof value === "number" && counts.includes(key)) return formatNumber(value)
+  // A discount / surcharge value is a % when its type is percentage.
+  if (typeof value === "number" && row && (key === "value" || key === "surcharge_value")) {
+    const type = key === "value" ? row.type : row.surcharge_type
+    return type === "percentage" ? `${formatNumber(value)}%` : money(value)
+  }
   if (typeof value === "boolean") return <Badge value={value ? "yes" : "no"} />
   if (Array.isArray(value)) return value.map((entry) => (typeof entry === "object" ? Object.values(entry).join(" ") : entry)).join(", ")
   if (typeof value === "object") return Object.entries(value).map(([k, v]) => `${prettyKey(k)}: ${typeof v === "number" ? formatNumber(v) : v ?? "—"}`).join(" · ")
@@ -201,7 +261,7 @@ function formatValue(key, value) {
 }
 
 /** The summary: every number as a KPI card; a nested group (e.g. taxes) as its own small card. */
-function Summary({ summary }) {
+function Summary({ summary, counts = [] }) {
   const tones = ["emerald", "sky", "amber", "violet", "rose", "teal", "indigo"]
   const flat = Object.entries(summary || {}).filter(([, value]) => typeof value !== "object" || value === null)
   const groups = Object.entries(summary || {}).filter(([, value]) => value && typeof value === "object" && !Array.isArray(value))
@@ -210,7 +270,7 @@ function Summary({ summary }) {
       {flat.length ? (
         <div className="stagger grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
           {flat.map(([key, value], index) => (
-            <KpiCard key={key} label={prettyKey(key)} value={typeof value === "number" ? formatValue(key, value) : String(value ?? "—")} tone={tones[index % tones.length]} />
+            <KpiCard key={key} label={prettyKey(key)} value={typeof value === "number" ? formatValue(key, value, null, counts) : String(value ?? "—")} tone={tones[index % tones.length]} />
           ))}
         </div>
       ) : null}
@@ -234,12 +294,12 @@ function Summary({ summary }) {
   )
 }
 
-function ReportTable({ name, table, onPage }) {
+function ReportTable({ name, table, onPage, titled = false }) {
   const rows = table?.rows || []
   const keys = useMemo(() => [...new Set(rows.flatMap((row) => Object.keys(row)))], [rows])
   const pagination = table?.pagination
   return (
-    <DetailCard title={prettyKey(name)} hint={pagination ? `${pagination.total} rows` : null} bodyClassName="p-0">
+    <DetailCard title={titled ? prettyKey(name) : null} bodyClassName="p-0">
       {rows.length ? (
         <div className="max-h-[65vh] overflow-auto">
           <table className="ui-table w-full text-left text-sm">
@@ -254,7 +314,7 @@ function ReportTable({ name, table, onPage }) {
               {rows.map((row, index) => (
                 <tr key={index}>
                   {keys.map((key) => (
-                    <td key={key} className={typeof row[key] === "number" ? "text-right font-medium tabular-nums text-slate-900" : "text-slate-700"}>{formatValue(key, row[key])}</td>
+                    <td key={key} className={typeof row[key] === "number" ? "text-right font-medium tabular-nums text-slate-900" : "text-slate-700"}>{formatValue(key, row[key], row)}</td>
                   ))}
                 </tr>
               ))}
@@ -266,7 +326,7 @@ function ReportTable({ name, table, onPage }) {
       )}
       {pagination && pagination.total_pages > 1 ? (
         <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-[#f7fbf9] px-5 py-3 text-sm">
-          <span className="text-slate-600">Page {pagination.page} of {pagination.total_pages}</span>
+          <span className="text-slate-600">Page {pagination.page} of {pagination.total_pages} · {pagination.total} in all</span>
           <span className="flex gap-2">
             <button type="button" disabled={pagination.page <= 1} onClick={() => onPage(name, pagination.page - 1)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold disabled:opacity-40">Previous</button>
             <button type="button" disabled={pagination.page >= pagination.total_pages} onClick={() => onPage(name, pagination.page + 1)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold disabled:opacity-40">Next</button>
@@ -280,7 +340,7 @@ function ReportTable({ name, table, onPage }) {
 export function ReportSectionPage() {
   const { section } = useParams()
   const navigate = useNavigate()
-  const { from, to, location, setDates, query, search } = useReportParams()
+  const { from, to, locations, setDates, query, search } = useReportParams()
   const [paging, setPaging] = useState({ table: null, page: 1 })
   const meta = REPORT_SECTIONS.find((row) => row.id === section)
   const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
@@ -299,10 +359,10 @@ export function ReportSectionPage() {
             {meta?.label || data?.label || section}
           </span>
         }
-        description={data ? `${data.from} → ${data.to} · ${data.location === "all" ? "All locations" : data.location?.name || "Location"}` : null}
+        description={data ? `${data.from} → ${data.to} · ${locationText(data.location)}` : null}
         actions={
           <>
-            <LocationPicker value={location} setDates={setDates} />
+            <LocationPicker value={locations} setDates={setDates} />
             <DateBar from={from} to={to} setDates={setDates} />
             <ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />
           </>
@@ -324,9 +384,9 @@ export function ReportSectionPage() {
         </div>
       ) : (
         <>
-          <Summary summary={data?.summary} />
-          {Object.entries(data?.tables || {}).map(([name, table]) => (
-            <ReportTable key={name} name={name} table={table} onPage={(tableName, page) => setPaging({ table: tableName, page })} />
+          <Summary summary={data?.summary} counts={COUNT_KEYS[section] || []} />
+          {Object.entries(data?.tables || {}).map(([name, table], _index, all) => (
+            <ReportTable key={name} name={name} table={table} titled={all.length > 1} onPage={(tableName, page) => setPaging({ table: tableName, page })} />
           ))}
         </>
       )}
