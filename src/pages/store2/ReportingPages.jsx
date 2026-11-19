@@ -296,7 +296,7 @@ export function ReportsHomePage() {
           subtitle={`Total sales per day · ${longDate(from)} – ${longDate(to)}`}
           action={<span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">PKR</span>}
           footer={
-            trend.length ? (
+            trend.some((row) => row.value > 0) ? (
               <span className="flex flex-wrap justify-between gap-2">
                 <span>Peak: <span className="font-medium text-slate-900">{peak?.hint} ({money(peak?.value || 0)})</span></span>
                 <span>Average: <span className="font-medium text-slate-900">{money(average)} / day</span></span>

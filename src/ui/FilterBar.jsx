@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { CalendarRange, Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react"
 
 /*
@@ -10,7 +10,8 @@ import { CalendarRange, Check, ChevronDown, Search, SlidersHorizontal, X } from 
  * | staff (one) | text | number. values = { [key]: string | string[] } plus from / to.
  */
 
-const ymd = (date) => date.toISOString().slice(0, 10)
+// The local calendar day (not UTC: just after midnight in Pakistan UTC would still be yesterday).
+const ymd = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 function presetRange(id) {
   const now = new Date()
   const today = ymd(now)
@@ -40,10 +41,39 @@ export { presetRange }
 const MULTI = new Set(["multi", "locations", "categories"])
 const asList = (value) => (Array.isArray(value) ? value : value ? String(value).split(",") : [])
 
-/** A button that opens a small panel under itself; closes on an outside click or Escape. */
+/**
+ * A button that opens a small panel under itself; closes on an outside click or Escape.
+ * The panel stays on screen: it opens from the button's left edge, or from its right edge when there
+ * is no room on the right, and is pushed in from the screen edge when neither fits.
+ */
 export function Popover({ button, children, width = "w-64", align = "left" }) {
   const [open, setOpen] = useState(false)
+  const [shift, setShift] = useState(null)
   const ref = useRef(null)
+  const panelRef = useRef(null)
+  useLayoutEffect(() => {
+    if (!open) {
+      setShift(null)
+      return
+    }
+    const place = () => {
+      const anchor = ref.current?.getBoundingClientRect()
+      const panel = panelRef.current
+      if (!anchor || !panel) return
+      const margin = 8
+      const room = window.innerWidth - margin
+      const panelWidth = panel.offsetWidth
+      // Left edge of the panel, relative to the button.
+      let left = align === "right" ? anchor.width - panelWidth : 0
+      if (anchor.left + left + panelWidth > room) left = anchor.width - panelWidth
+      if (anchor.left + left + panelWidth > room) left = room - panelWidth - anchor.left
+      if (anchor.left + left < margin) left = margin - anchor.left
+      setShift(left)
+    }
+    place()
+    window.addEventListener("resize", place)
+    return () => window.removeEventListener("resize", place)
+  }, [open, align])
   useEffect(() => {
     if (!open) return undefined
     const close = (event) => {
@@ -61,7 +91,11 @@ export function Popover({ button, children, width = "w-64", align = "left" }) {
     <div ref={ref} className="relative">
       {button({ open, toggle: () => setOpen((value) => !value) })}
       {open ? (
-        <div className={`absolute top-full z-30 mt-1.5 ${align === "right" ? "right-0" : "left-0"} ${width} max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-1.5 shadow-[0_16px_32px_-12px_rgba(16,24,40,0.22)]`}>
+        <div
+          ref={panelRef}
+          style={{ left: shift ?? 0, visibility: shift === null ? "hidden" : "visible" }}
+          className={`absolute top-full z-30 mt-1.5 ${width} max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white p-1.5 shadow-[0_16px_32px_-12px_rgba(16,24,40,0.22)]`}
+        >
           {children({ close: () => setOpen(false) })}
         </div>
       ) : null}
