@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { Boxes, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Warehouse } from "lucide-react"
+import { Ban, Boxes, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
@@ -51,16 +51,36 @@ const PRODUCT_TYPES = [
   { value: "weight", label: "By weight" },
 ]
 
+/** Bulk Activate / Deactivate for the ticked rows: PATCH /<resource>/bulk with isActive (the docs body). */
+export function BulkStatusActions({ path, keys, noun, onDone }) {
+  const patch = useBulkPatch()
+  const run = async (isActive) => {
+    await patch(path, keys.map((id) => ({ id, isActive })), `${keys.length} ${noun} ${isActive ? "activated" : "deactivated"}`)
+    onDone()
+  }
+  const button = "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition"
+  return (
+    <>
+      <button type="button" onClick={() => run(true)} className={`${button} text-brand-700 hover:bg-brand-100`}>
+        <CheckCircle2 className="h-4 w-4" /> Activate
+      </button>
+      <button type="button" onClick={() => run(false)} className={`${button} text-slate-600 hover:bg-slate-200/60`}>
+        <Ban className="h-4 w-4" /> Deactivate
+      </button>
+    </>
+  )
+}
+
 export function ProductsListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
   const [selected, setSelected] = useState([])
   const columns = [
-    { key: "id", header: "Product #", render: (row) => <IdChip value={row.id} /> },
-    { key: "title", header: "Title", render: (row) => <span className="font-semibold text-slate-900">{row.title}</span> },
-    { key: "sku", header: "SKU", render: (row) => <span className="font-mono text-xs text-slate-600">{row.sku || "—"}</span> },
+    { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
+    { key: "title", header: "Product", render: (row) => <ProductCell product={row} /> },
     { key: "barcode", header: "Barcode", render: (row) => <span className="font-mono text-xs text-slate-600">{row.barcode || "—"}</span> },
-    { key: "total_variants", header: "Total Variants", align: "center", render: (row) => (row.total_variants ? <Pill tone="indigo" dot={false}>{row.total_variants} variants</Pill> : <span className="text-slate-400">—</span>) },
+    { key: "category", header: "Category", render: (row) => (row.category?.name || row.category || <span className="text-slate-400">—</span>) },
+    { key: "total_variants", header: "Variants", render: (row) => (row.total_variants ? <span className="text-slate-700">{row.total_variants} {row.total_variants === 1 ? "variant" : "variants"}</span> : <span className="text-slate-400">Single item</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/products/${row.id}`),
@@ -72,14 +92,14 @@ export function ProductsListPage() {
     <ListPage
       section="Catalog"
       title="Products"
-      description="Every product of the store. Open one for its full information, variants, discounts and taxes."
+      description="Manage items, variants, barcodes and where each product is sold."
       path="/api/v1/products/lists"
       columns={columns}
       search={{ param: "q", placeholder: "Title, SKU or barcode" }}
       filters={[{ key: "categories", label: "Categories", type: "categories" }, { key: "type", label: "Type", type: "multi", options: PRODUCT_TYPES }, LOCATIONS_FILTER]}
       exportName="products"
       to={(row) => `/products/${row.id}`}
-      selection={{ selected, onChange: setSelected }}
+      selection={{ selected, onChange: setSelected, actions: (keys) => <BulkStatusActions path="/api/v1/products/bulk" keys={keys} noun="products" onDone={() => setSelected([])} /> }}
       actions={
         <Link to="/products/new">
           <Button>
@@ -157,7 +177,7 @@ export function ProductDetailPage() {
               <DetailCard title="Taxes" icon={Percent}>{levelBadges(product.taxes, "indigo")}</DetailCard>
             </div>
             {variants.length ? (
-              <DetailCard title="Variants" icon={Layers} hint={`${variants.length} variants`}>
+              <DetailCard title="Variants" icon={Layers} hint={`${variants.length} ${variants.length === 1 ? "variant" : "variants"}`}>
                 <MiniTable
                   columns={[
                     { key: "id", header: "#", render: (row) => <IdChip value={row.id} prefix="" /> },
@@ -236,7 +256,7 @@ export function CategoriesListPage() {
         filters={[{ key: "isActive", label: "Active", type: "select", options: ACTIVE_OPTIONS }, LOCATIONS_FILTER]}
         exportName="categories"
         to={(row) => `/categories/${row.id}`}
-        selection={{ selected, onChange: setSelected }}
+        selection={{ selected, onChange: setSelected, actions: (keys) => <BulkStatusActions path="/api/v1/categories/bulk" keys={keys} noun="categories" onDone={() => setSelected([])} /> }}
         actions={
           <Button onClick={() => setForm({ id: null, initial: { location_scope: "all", is_active: true } })}>
             <Plus className="h-4 w-4" /> Add Category
@@ -320,7 +340,7 @@ export function StockListPage() {
   const navigate = useNavigate()
   const columns = [
     { key: "product", header: "Product", render: (row) => <span className="font-semibold text-slate-900">{row.product.title}</span> },
-    { key: "variants", header: "Variants", align: "center", render: (row) => (row.product.variants?.length ? <Pill tone="indigo" dot={false}>{row.product.variants.length} variants</Pill> : <span className="text-slate-400">—</span>) },
+    { key: "variants", header: "Variants", align: "center", render: (row) => (row.product.variants?.length ? <Pill tone="indigo" dot={false}>{row.product.variants.length} {row.product.variants.length === 1 ? "variant" : "variants"}</Pill> : <span className="text-slate-400">—</span>) },
     { key: "locations", header: "Locations", render: (row) => <LocationBadges names={locationNames(row.product)} /> },
     actionsColumn((row) => ({ onView: () => navigate(`/stock/${row.product.id}`, { state: { row } }) })),
   ]
@@ -364,7 +384,7 @@ export function StockDetailPage() {
                   <div className="space-y-4">
                     {line.stock.map((stock) => (
                       <div key={stock.location?.id} className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
-                        <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-sky-50 to-white px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3">
                           <span className="inline-flex items-center gap-2 font-bold text-slate-900">
                             <MapPin className="h-4 w-4 text-sky-600" aria-hidden="true" />
                             {stock.location?.name}

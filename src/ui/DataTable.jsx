@@ -8,16 +8,16 @@ import { alignClass, table as ui } from "./tableStyles.js"
 const PAGE_SIZES = [10, 20, 50, 100]
 
 const fieldBase =
-  "h-11 w-full rounded-xl border px-3.5 text-sm font-medium outline-none transition focus:ring-4 focus:ring-slate-900/10"
-const inputClass = `${fieldBase} border-slate-200 bg-white text-slate-900 hover:border-slate-400 focus:border-brand-700`
+  "h-10 w-full rounded-lg border px-3 text-sm outline-none transition focus:ring-4 focus:ring-brand-500/15"
+const inputClass = `${fieldBase} border-slate-300 bg-white text-slate-900 hover:border-slate-400 focus:border-brand-600`
 // A dropdown with a value turns green, so the active filters stand out.
 const selectClass = (active) =>
   active ? `select-ui is-active ${fieldBase} border-brand-700 bg-brand-700 text-white` : `select-ui ${inputClass}`
 
-const pageBase = "inline-flex h-9 items-center justify-center rounded-xl border text-sm font-semibold transition"
+const pageBase = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm font-medium transition"
 // Colours are picked per state (two bg-* classes on one element would fight).
-const pageButton = `${pageBase} border-slate-200 bg-white hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800 disabled:cursor-not-allowed disabled:border-slate-100 disabled:text-slate-300 disabled:hover:border-slate-100`
-const pageButtonActive = `${pageBase} border-brand-700 bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-[0_6px_14px_-6px_rgba(4,120,87,0.7)]`
+const pageButton = `${pageBase} text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent`
+const pageButtonActive = `${pageBase} bg-brand-700 text-white`
 
 /** Page numbers to show: first, last and the ones around the current page, gaps as "…". */
 function pageList(current, pages) {
@@ -315,15 +315,15 @@ export function DataTable({
   }
 
   const searchBox = searchOpen || query ? (
-    <label className="relative inline-flex h-11 w-full items-center sm:w-64">
-      <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-brand-700" />
+    <label className="relative inline-flex h-9 w-full items-center sm:w-64">
+      <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
       <input
         ref={searchRef}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => event.key === "Escape" && (setQuery(""), setSearchOpen(false))}
         placeholder={search?.placeholder || "Search…"}
-        className="h-11 w-full rounded-xl border border-brand-600 bg-white pl-10 pr-9 text-sm font-medium text-slate-900 shadow-sm outline-none focus:ring-4 focus:ring-brand-500/15"
+        className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
       />
       <button
         type="button"
@@ -369,9 +369,9 @@ export function DataTable({
       {canFilter && slot ? createPortal(filterButton, slot) : null}
 
       {hasFilters ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
           {chips.map((chip) => (
-            <span key={chip.id} className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 py-1 pl-3 pr-1.5 text-xs font-semibold text-brand-800">
+            <span key={chip.id} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 py-1 pl-2.5 pr-1 text-xs font-medium text-slate-700">
               {chip.label}
               <button type="button" onClick={chip.clear} aria-label={`Remove ${chip.label}`} className="rounded-full p-0.5 hover:bg-brand-100">
                 <X className="h-3.5 w-3.5" />
@@ -384,7 +384,20 @@ export function DataTable({
         </div>
       ) : null}
 
-      {error ? <p className="mx-5 mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{error.message || String(error)}</p> : null}
+      {selection && selectedKeys.length ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-brand-100 bg-brand-50/60 px-4 py-2.5 text-sm">
+          <span className="inline-flex items-center gap-2 font-semibold text-brand-800">
+            <span className="h-2 w-2 rounded-full bg-brand-600" aria-hidden="true" />
+            {selectedKeys.length} {selectedKeys.length === 1 ? "item" : "items"} selected
+          </span>
+          {selection.actions ? <span className="flex flex-wrap items-center gap-1.5">{selection.actions(selectedKeys)}</span> : null}
+          <button type="button" onClick={() => selection.onChange([])} className="ml-auto text-sm font-medium text-slate-500 hover:text-slate-900">
+            Clear selection
+          </button>
+        </div>
+      ) : null}
+
+      {error ? <p className="mx-4 my-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{error.message || String(error)}</p> : null}
 
       <div className={ui.scroll}>
         <table className={`${ui.table} min-w-[760px]`}>
@@ -434,7 +447,7 @@ export function DataTable({
                   <tr
                     key={key}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={`${ui.tr} ${onRowClick ? "cursor-pointer" : ""} ${open ? "!bg-brand-50/70" : ""}`}
+                    className={`${ui.tr} ${onRowClick ? "cursor-pointer" : ""} ${open ? "!bg-slate-50" : ""} ${selection && selectedSet.has(key) ? "!bg-brand-50/50" : ""}`}
                   >
                     {shownColumns.map((column) => (
                       <td key={column.key} className={[ui.td, alignClass(column.align), column.className || ""].join(" ")}>
@@ -454,7 +467,7 @@ export function DataTable({
             ) : (
               <tr>
                 <td colSpan={shownColumns.length} className={ui.empty}>
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                  <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
                     <Inbox className="h-6 w-6" />
                   </span>
                   <p className="mt-3 text-sm font-medium text-slate-700">{filtering ? "No rows match these filters." : emptyText}</p>
@@ -471,15 +484,33 @@ export function DataTable({
       </div>
 
       <div className={ui.footer}>
-        <p>
-          Showing <span className="font-semibold text-slate-950">{firstShown}–{lastShown}</span> of{" "}
-          <span className="font-semibold text-slate-950">{total}</span> {total === 1 ? "result" : "results"}
-        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <p>
+            Showing <span className="font-medium text-slate-900">{firstShown}–{lastShown}</span> of{" "}
+            <span className="font-medium text-slate-900">{total.toLocaleString()}</span>
+          </p>
+          <label className="flex items-center gap-2">
+            <span>Rows:</span>
+            <select
+              className="select-ui h-8 rounded-md border border-slate-300 bg-white pl-2.5 text-sm font-medium text-slate-900 outline-none hover:border-slate-400 focus:border-brand-600"
+              value={limit}
+              onChange={(event) => setLimit(Number(event.target.value))}
+            >
+              {PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
-        <nav className="flex items-center gap-1" aria-label="Pagination">
-          <button type="button" disabled={current <= 1} onClick={() => setPage(current - 1)} className={`${pageButton} gap-1 px-3 text-slate-700`}>
+        <nav className="flex items-center gap-0.5" aria-label="Pagination">
+          <button type="button" disabled={current <= 1} onClick={() => setPage(1)} className={pageButton}>
+            First
+          </button>
+          <button type="button" disabled={current <= 1} onClick={() => setPage(current - 1)} className={pageButton} aria-label="Previous page">
             <ChevronLeft className="h-4 w-4" />
-            Prev
           </button>
           {pageList(current, pages).map((item, index) =>
             item === "…" ? (
@@ -490,32 +521,19 @@ export function DataTable({
                 type="button"
                 onClick={() => setPage(item)}
                 aria-current={item === current ? "page" : undefined}
-                className={item === current ? `${pageButtonActive} w-9` : `${pageButton} w-9 text-slate-700`}
+                className={item === current ? pageButtonActive : pageButton}
               >
                 {item}
               </button>
             )
           )}
-          <button type="button" disabled={current >= pages} onClick={() => setPage(current + 1)} className={`${pageButton} gap-1 px-3 text-slate-700`}>
-            Next
+          <button type="button" disabled={current >= pages} onClick={() => setPage(current + 1)} className={pageButton} aria-label="Next page">
             <ChevronRight className="h-4 w-4" />
           </button>
+          <button type="button" disabled={current >= pages} onClick={() => setPage(pages)} className={pageButton}>
+            Last
+          </button>
         </nav>
-
-        <label className="flex items-center gap-2">
-          <span>Rows per page</span>
-          <select
-            className="select-ui h-9 rounded-xl border border-slate-200 bg-white pl-3 text-sm font-semibold text-slate-900 outline-none hover:border-slate-400 focus:border-brand-700"
-            value={limit}
-            onChange={(event) => setLimit(Number(event.target.value))}
-          >
-            {PAGE_SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
 
       {canFilter ? (
@@ -528,14 +546,14 @@ export function DataTable({
               <button
                 type="button"
                 onClick={() => setDraft({ query: "", filters: {}, from: "", to: "" })}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 transition hover:border-brand-700 hover:text-brand-700"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 <RotateCcw className="h-4 w-4" /> Reset
               </button>
               <button
                 type="button"
                 onClick={applyDraft}
-                className="h-11 flex-1 rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-brand-800"
+                className="h-10 flex-1 rounded-lg bg-brand-700 text-sm font-semibold text-white transition hover:bg-brand-800"
               >
                 Apply filters
               </button>
@@ -606,7 +624,7 @@ export function optionsFrom(rows, valueOf, labelOf = (value) => value) {
 /** The selection column's checkbox: clicking it never opens the row or sorts the column. */
 function SelectBox({ label, checked, indeterminate = false, onChange }) {
   return (
-    <span className="relative flex h-5 w-5 items-center justify-center" onClick={(event) => event.stopPropagation()}>
+    <span className="relative flex h-4 w-4 items-center justify-center" onClick={(event) => event.stopPropagation()}>
       <input
         type="checkbox"
         aria-label={label}
@@ -615,12 +633,12 @@ function SelectBox({ label, checked, indeterminate = false, onChange }) {
           if (node) node.indeterminate = indeterminate
         }}
         onChange={(event) => onChange(event.target.checked)}
-        className="peer h-5 w-5 cursor-pointer appearance-none rounded-md border border-slate-300 bg-white checked:border-brand-300 checked:bg-brand-700 indeterminate:border-brand-300 indeterminate:bg-brand-700"
+        className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-slate-300 bg-white checked:border-brand-700 checked:bg-brand-700 indeterminate:border-brand-700 indeterminate:bg-brand-700"
       />
-      <svg viewBox="0 0 16 16" className="pointer-events-none absolute h-3 w-3 text-white opacity-0 peer-checked:opacity-100" fill="none" stroke="currentColor" strokeWidth="2.2">
+      <svg viewBox="0 0 16 16" className="pointer-events-none absolute h-2.5 w-2.5 text-white opacity-0 peer-checked:opacity-100" fill="none" stroke="currentColor" strokeWidth="2.2">
         <path d="M3 8.5 6.2 12 13 4.5" />
       </svg>
-      {indeterminate ? <span className="pointer-events-none absolute h-0.5 w-2.5 rounded bg-white" /> : null}
+      {indeterminate ? <span className="pointer-events-none absolute h-0.5 w-2 rounded bg-white" /> : null}
     </span>
   )
 }

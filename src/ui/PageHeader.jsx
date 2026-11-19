@@ -1,87 +1,93 @@
-/** The look of the header's round icon buttons (search, filters…). */
+import { ArrowDownRight, ArrowUpRight } from "lucide-react"
+
+/** The look of the round-cornered icon buttons in a header or toolbar (search, filters…). */
 export const headerIconButton = (active = false) =>
   [
-    "relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition",
-    active
-      ? "border-brand-700 bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-[0_8px_18px_-8px_rgba(4,120,87,0.7)]"
-      : "border-slate-200 bg-white text-slate-700 shadow-sm hover:border-brand-500 hover:text-brand-700",
+    "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition",
+    active ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900",
   ].join(" ")
 
 /**
- * The page's header panel, the same on every module: section eyebrow, title, description on the
- * left; on the right the tools — Search and Filters (placed here by the page's table, through the
- * data-table-search / data-table-filters slots), then the page's own actions (Export, Add…).
+ * The top of a page: an optional back link, the title (with an optional badge next to it) and one line
+ * on what the page is for; the page's tools on the right (Export, the primary action…). No card: the
+ * title sits on the canvas, the cards below carry the content.
+ * `section` is kept for older pages (the top bar shows where the page is).
  */
-export function PageHeader({ section, title, description, actions = null, children = null, back = null, className = "" }) {
+export function PageHeader({ section: _section, title, description, actions = null, children = null, back = null, badge = null, className = "" }) {
   return (
-    <div className={`fade-up relative z-[3] rounded-[24px] border border-brand-100 bg-white px-5 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-30px_rgba(4,120,87,0.45)] sm:px-6 ${className}`}>
-      {/* A soft green wash and two glows in the corners — clipped on their own, so a menu in the header (Export…) is not. */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]" aria-hidden="true">
-        <div className="absolute inset-0 bg-gradient-to-br from-brand-50/90 via-white to-white" />
-        <div className="absolute -right-20 -top-24 h-56 w-56 rounded-full bg-brand-200/40 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/3 h-40 w-40 rounded-full bg-teal-100/50 blur-3xl" />
+    <div className={`flex flex-wrap items-start justify-between gap-4 ${className}`}>
+      <div className="min-w-[14rem] flex-1">
+        {back ? <div className="mb-1.5">{back}</div> : null}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
+          {badge}
+        </div>
+        {description ? <p className="mt-1 max-w-3xl text-sm text-slate-500">{description}</p> : null}
+        {children}
       </div>
-      <div className="relative flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-[14rem] flex-1">
-          {back ? <div className="mb-2">{back}</div> : null}
-          {section ? (
-            <p className="inline-flex items-center gap-2 rounded-full bg-brand-100/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-brand-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
-              {section}
-            </p>
-          ) : null}
-          <h1 className="mt-2 text-2xl font-extrabold text-slate-950 sm:text-[1.65rem]">{title}</h1>
-          {description ? <p className="mt-1 max-w-3xl text-sm text-slate-600">{description}</p> : null}
-          {children}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span data-table-search className="contents" />
-          <span data-table-filters className="contents" />
-          {actions}
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span data-table-search className="contents" />
+        <span data-table-filters className="contents" />
+        {actions}
       </div>
     </div>
   )
 }
 
-/*
- * KPI cards: each one has its own colour (emerald, sky, amber, violet, rose, teal… in turn, or item.tone),
- * an icon chip, the value and a hint.
- */
+/* A KPI's icon sits in a soft tint of its tone; the card itself stays white. */
 const KPI_TONES = {
-  emerald: { card: "from-emerald-50 to-white ring-emerald-100", chip: "from-emerald-500 to-emerald-600", value: "text-emerald-950", bar: "bg-emerald-500" },
-  sky: { card: "from-sky-50 to-white ring-sky-100", chip: "from-sky-500 to-sky-600", value: "text-sky-950", bar: "bg-sky-500" },
-  amber: { card: "from-amber-50 to-white ring-amber-100", chip: "from-amber-400 to-amber-500", value: "text-amber-950", bar: "bg-amber-500" },
-  violet: { card: "from-violet-50 to-white ring-violet-100", chip: "from-violet-500 to-violet-600", value: "text-violet-950", bar: "bg-violet-500" },
-  rose: { card: "from-rose-50 to-white ring-rose-100", chip: "from-rose-500 to-rose-600", value: "text-rose-950", bar: "bg-rose-500" },
-  teal: { card: "from-teal-50 to-white ring-teal-100", chip: "from-teal-500 to-teal-600", value: "text-teal-950", bar: "bg-teal-500" },
-  indigo: { card: "from-indigo-50 to-white ring-indigo-100", chip: "from-indigo-500 to-indigo-600", value: "text-indigo-950", bar: "bg-indigo-500" },
+  emerald: "bg-emerald-50 text-emerald-700",
+  sky: "bg-sky-50 text-sky-700",
+  amber: "bg-amber-50 text-amber-700",
+  violet: "bg-violet-50 text-violet-700",
+  rose: "bg-rose-50 text-rose-700",
+  teal: "bg-teal-50 text-teal-700",
+  indigo: "bg-indigo-50 text-indigo-700",
 }
 const KPI_ORDER = ["emerald", "sky", "amber", "violet", "rose", "teal", "indigo"]
 
-export function KpiCard({ label, value, hint, icon: Icon, tone = "emerald", className = "" }) {
-  const style = KPI_TONES[tone] || KPI_TONES.emerald
+/**
+ * A KPI card: a small uppercase label, the value, and under it either a change against the previous
+ * period (change = { value: 12.4, label: "vs prev period", invert? } → green up / red down; invert = a rise
+ * is bad, e.g. refunds) or a plain hint. badge: a small tag next to the label (e.g. "Adv").
+ */
+export function KpiCard({ label, value, hint, change = null, icon: Icon, tone = "emerald", badge = null, className = "" }) {
+  const up = change ? Number(change.value) >= 0 : false
+  const good = change ? (change.invert ? !up : up) : false
   return (
-    <div className={`relative min-w-0 overflow-hidden rounded-2xl bg-gradient-to-br px-4 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgba(15,23,42,0.35)] sm:px-5 ${style.card} ${className}`}>
-      <span className={`absolute inset-x-0 top-0 h-1 ${style.bar} opacity-80`} aria-hidden="true" />
+    <div className={`min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${className}`}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-600">{label}</p>
+        <p className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold uppercase tracking-[0.05em] text-slate-500">
+          {label}
+          {badge ? <span className="rounded bg-brand-50 px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal text-brand-700 ring-1 ring-inset ring-brand-200">{badge}</span> : null}
+        </p>
         {Icon ? (
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${style.chip}`}>
-            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${KPI_TONES[tone] || KPI_TONES.emerald}`}>
+            <Icon className="h-4 w-4" aria-hidden="true" />
           </span>
         ) : null}
       </div>
-      <p className={`font-display mt-2 truncate text-2xl font-extrabold tabular-nums ${style.value}`}>{value}</p>
-      {hint ? <p className="mt-1 truncate text-xs text-slate-500">{hint}</p> : null}
+      <p className="mt-1.5 truncate text-[22px] font-semibold leading-7 tabular-nums text-slate-900">{value}</p>
+      {change ? (
+        <p className="mt-1 flex items-center gap-1 truncate text-xs">
+          <span className={`inline-flex items-center gap-0.5 font-semibold ${good ? "text-brand-700" : "text-red-600"}`}>
+            {up ? <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
+            {Math.abs(Number(change.value)).toFixed(1)}%
+          </span>
+          <span className="text-slate-500">{change.label || "vs prev period"}</span>
+        </p>
+      ) : hint ? (
+        <p className="mt-1 truncate text-xs text-slate-500">{hint}</p>
+      ) : null}
     </div>
   )
 }
 
-/** A row of KPI cards above a table: { label, value, hint?, icon?, tone? }. */
-export function StatCards({ items }) {
+/** A row of KPI cards above a table: { label, value, hint?, change?, icon?, tone? }. */
+export function StatCards({ items, columns = 4 }) {
+  const grid = columns === 5 ? "lg:grid-cols-3 xl:grid-cols-5" : columns === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
   return (
-    <div className="stagger grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+    <div className={`grid grid-cols-2 gap-3 ${grid}`}>
       {items.map((item, index) => (
         <KpiCard key={item.label} {...item} tone={item.tone || KPI_ORDER[index % KPI_ORDER.length]} />
       ))}

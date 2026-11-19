@@ -5,7 +5,7 @@ import { Spinner } from "./Spinner.jsx"
 /** The "← Back to …" link above a detail page's title. */
 export function BackLink({ to, label }) {
   return (
-    <Link to={to} className="inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-brand-700 transition hover:text-brand-900">
+    <Link to={to} className="inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-slate-500 transition hover:text-brand-700">
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       {label}
     </Link>
@@ -15,17 +15,17 @@ export function BackLink({ to, label }) {
 /** A white card with a titled header (an icon chip, the title, a hint and actions on the right). */
 export function DetailCard({ title, icon: Icon, hint, actions = null, children, className = "", bodyClassName = "p-5" }) {
   return (
-    <div className={`card fade-up overflow-hidden ${className}`}>
+    <div className={`card overflow-hidden ${className}`}>
       {title ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-brand-50/60 to-white px-5 py-3.5">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             {Icon ? (
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
-                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
+                <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
             ) : null}
             <div className="min-w-0">
-              <h2 className="truncate text-base font-bold text-slate-950">{title}</h2>
+              <h2 className="truncate text-sm font-semibold text-slate-900">{title}</h2>
               {hint ? <p className="truncate text-xs text-slate-500">{hint}</p> : null}
             </div>
           </div>
@@ -45,9 +45,9 @@ export function KeyValues({ items, columns = 3 }) {
       {items
         .filter(Boolean)
         .map(([label, value]) => (
-          <div key={label} className="min-w-0 rounded-xl bg-slate-50/70 px-3.5 py-2.5 ring-1 ring-inset ring-slate-100">
-            <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">{label}</dt>
-            <dd className="mt-1 break-words text-sm font-semibold text-slate-900">{value === null || value === undefined || value === "" ? "—" : value}</dd>
+          <div key={label} className="min-w-0">
+            <dt className="text-xs font-medium text-slate-500">{label}</dt>
+            <dd className="mt-0.5 break-words text-sm font-medium text-slate-900">{value === null || value === undefined || value === "" ? "—" : value}</dd>
           </div>
         ))}
     </dl>
@@ -112,7 +112,7 @@ export function DetailState({ query, children }) {
 /** A big total line: label on the left, amount on the right. */
 export function TotalRow({ label, value, strong = false, tone = "" }) {
   return (
-    <div className={["flex items-center justify-between gap-4 py-1.5", strong ? "border-t border-dashed border-slate-200 pt-3 text-base font-extrabold text-slate-950" : "text-sm text-slate-600", tone].join(" ")}>
+    <div className={["flex items-center justify-between gap-4 py-1.5", strong ? "border-t border-dashed border-slate-200 pt-3 text-base font-semibold text-slate-950" : "text-sm text-slate-600", tone].join(" ")}>
       <span>{label}</span>
       <span className="tabular-nums">{value}</span>
     </div>

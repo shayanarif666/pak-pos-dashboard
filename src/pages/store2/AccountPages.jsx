@@ -192,12 +192,11 @@ export function CurrencyPage() {
         {(currency) => (
           <>
             <div className="card fade-up relative overflow-hidden p-6">
-              <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand-100 blur-2xl" aria-hidden="true" />
               <div className="relative flex items-center gap-5">
-                <span className="font-display flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-brand-500 to-teal-600 text-3xl font-extrabold text-white shadow-lg">{currency.symbol}</span>
+                <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-brand-700 text-2xl font-semibold text-white">{currency.symbol}</span>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-700">{currency.code}</p>
-                  <p className="font-display text-2xl font-extrabold text-slate-950">{currency.name}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.06em] text-slate-500">{currency.code}</p>
+                  <p className="text-xl font-semibold text-slate-900">{currency.name}</p>
                   <p className="text-sm text-slate-500">Example: {currency.symbol_position === "after" ? `1,250.00 ${currency.symbol}` : `${currency.symbol} 1,250.00`}</p>
                 </div>
               </div>

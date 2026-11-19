@@ -35,21 +35,17 @@ import {
 } from "lucide-react"
 
 /*
- * Sidebar groups. A group with `single: true` renders as one link (no dropdown).
- * Item `roles` limits who sees it; groups left empty for a role are dropped.
+ * Sidebar sections: a small uppercase heading and its pages, always listed (no folding).
+ * Item `roles` limits who sees it; a section left empty for a role is dropped.
  */
 const superAdminNav = [
-  {
-    title: "Dashboard",
-    icon: LayoutDashboard,
-    items: [{ to: "/", label: "Overview", icon: LayoutDashboard, end: true }],
-  },
+  { title: "Overview", icon: LayoutDashboard, items: [{ to: "/", label: "Overview", icon: LayoutDashboard, end: true }] },
   {
     title: "Stores",
     icon: Store,
     items: [
-      { to: "/stores/register", label: "Register store", icon: Store },
       { to: "/stores", label: "All stores", icon: ShoppingBag },
+      { to: "/stores/register", label: "Register store", icon: Store },
     ],
   },
   {
@@ -58,15 +54,15 @@ const superAdminNav = [
     items: [
       { to: "/plans", label: "Plans", icon: Tags },
       { to: "/licenses", label: "Licenses", icon: KeyRound },
-      { to: "/billings", label: "Billings", icon: Receipt },
+      { to: "/billings", label: "Billing", icon: Receipt },
     ],
   },
   {
-    title: "Others",
+    title: "Platform",
     icon: Layers,
     items: [
       { to: "/devices", label: "Devices", icon: Monitor },
-      { to: "/audit", label: "Audit", icon: ClipboardList },
+      { to: "/audit", label: "Audit log", icon: ClipboardList },
       { to: "/data", label: "Data tools", icon: Database },
     ],
   },
@@ -74,17 +70,12 @@ const superAdminNav = [
 
 // Store admin / manager sidebar. Items with roles: ["store_admin"] are hidden from managers.
 const storeNav = [
-  {
-    title: "Reporting",
-    icon: BarChart3,
-    single: true,
-    items: [{ to: "/reports", label: "Reporting", icon: BarChart3 }],
-  },
+  { title: "Overview", icon: BarChart3, items: [{ to: "/reports", label: "Reports", icon: BarChart3 }] },
   {
     title: "Sales",
     icon: ShoppingBag,
     items: [
-      { to: "/orders", label: "Orders History", icon: History },
+      { to: "/orders", label: "Orders", icon: History },
       { to: "/refunds", label: "Refunds", icon: Receipt },
       { to: "/transactions", label: "Transactions", icon: Banknote },
     ],
@@ -96,71 +87,53 @@ const storeNav = [
       { to: "/products", label: "Products", icon: Package },
       { to: "/categories", label: "Categories", icon: FolderTree },
       { to: "/stock", label: "Stock", icon: Warehouse },
-      { to: "/weight", label: "Weighted Products", icon: Scale },
+      { to: "/weight", label: "Weighted products", icon: Scale },
     ],
   },
+  { title: "Marketing", icon: BadgePercent, items: [{ to: "/discounts", label: "Discounts", icon: BadgePercent }] },
   {
-    title: "Discounts",
-    icon: BadgePercent,
-    single: true,
-    items: [{ to: "/discounts", label: "Discounts", icon: BadgePercent }],
-  },
-  {
-    title: "Inventories",
+    title: "Inventory",
     icon: Boxes,
     items: [
-      { to: "/movements", label: "Stock Movements", icon: ArrowLeftRight },
-      { to: "/transfers", label: "Stock Transfers", icon: Truck },
+      { to: "/movements", label: "Stock movements", icon: ArrowLeftRight },
+      { to: "/transfers", label: "Stock transfers", icon: Truck },
     ],
   },
   {
-    title: "Suppliers",
-    icon: Handshake,
-    single: true,
-    items: [{ to: "/suppliers", label: "Suppliers", icon: Handshake }],
-  },
-  {
-    title: "Customers",
-    icon: UserCircle,
-    single: true,
-    items: [{ to: "/customers", label: "Customers", icon: UserCircle }],
-  },
-  {
-    title: "Locations",
-    icon: MapPin,
-    single: true,
-    items: [{ to: "/locations", label: "Locations", icon: MapPin }],
-  },
-  {
-    title: "Staff",
+    title: "Contacts",
     icon: Users,
     items: [
+      { to: "/suppliers", label: "Suppliers", icon: Handshake },
+      { to: "/customers", label: "Customers", icon: UserCircle },
+    ],
+  },
+  {
+    title: "Organisation",
+    icon: MapPin,
+    items: [
+      { to: "/locations", label: "Locations", icon: MapPin },
       { to: "/staff", label: "Staff", icon: UserCog },
-      { to: "/sessions", label: "Staff Sessions", icon: Clock },
-      { to: "/batches", label: "Batch History", icon: Layers },
+      { to: "/sessions", label: "Staff sessions", icon: Clock },
+      { to: "/batches", label: "Batches", icon: Layers },
       { to: "/devices", label: "Devices", icon: Monitor },
     ],
   },
   {
-    title: "Billings",
+    title: "Account",
     icon: CreditCard,
-    single: true,
-    items: [{ to: "/billing", label: "Billings", icon: CreditCard, roles: ["store_admin"] }],
-  },
-  {
-    title: "Audit Logs",
-    icon: ClipboardList,
-    single: true,
-    items: [{ to: "/audit", label: "Audit Logs", icon: ClipboardList }],
+    items: [
+      { to: "/billing", label: "Billing", icon: CreditCard, roles: ["store_admin"] },
+      { to: "/audit", label: "Audit log", icon: ClipboardList },
+    ],
   },
   {
     title: "Settings",
     icon: Settings,
     items: [
       { to: "/settings/taxes", label: "Taxes", icon: Percent },
-      { to: "/settings/surcharges", label: "Payment Surcharges", icon: CreditCard },
+      { to: "/settings/surcharges", label: "Payment surcharges", icon: CreditCard },
       { to: "/settings/currency", label: "Currency", icon: Banknote },
-      { to: "/settings/store", label: "Store Information", icon: Store, roles: ["store_admin"] },
+      { to: "/settings/store", label: "Store information", icon: Store, roles: ["store_admin"] },
     ],
   },
 ]
@@ -197,6 +170,17 @@ export function activeGroupTitle(pathname, groups) {
   const items = flattenNavItems(groups)
   const group = groups.find((row) => row.items.some((item) => isNavItemActive(pathname, item, items)))
   return group?.title || null
+}
+
+/** Where a path is: { group (section title), label (page) } — for the top bar's breadcrumbs. */
+export function placeOfPath(role, pathname) {
+  const groups = navForRole(role)
+  for (const group of groups) {
+    const best = group.items.filter((item) => matchesNavItem(pathname, item)).sort((a, b) => b.to.length - a.to.length)[0]
+    if (best) return { group: group.title, label: best.label, to: best.to, exact: pathname === best.to }
+  }
+  if (pathname === "/profile" || pathname === "/account") return { group: "Account", label: "Profile", to: "/profile", exact: true }
+  return { group: null, label: "Dashboard", to: "/", exact: true }
 }
 
 export function labelForPath(role, pathname) {

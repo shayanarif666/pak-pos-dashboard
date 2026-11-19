@@ -19,7 +19,7 @@ export class ErrorBoundary extends Component {
   render() {
     if (!this.state.error) return this.props.children
     return (
-      <div className="max-w-xl rounded-3xl border border-rose-200 bg-rose-50 p-6">
+      <div className="max-w-xl rounded-xl border border-red-200 bg-red-50 p-6">
         <p className="text-lg font-semibold text-rose-800">This page failed to load</p>
         <p className="mt-2 text-sm text-rose-700">{this.state.error.message}</p>
         <button

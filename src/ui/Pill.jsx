@@ -1,5 +1,5 @@
 /*
- * Badges: soft colour, a matching ring and a dot. Each tone is readable on white (the text is the 800 shade).
+ * Badges: a small rounded label in a soft tint with its 700 / 800 text (readable on white). No dot unless asked.
  */
 const TONES = {
   emerald: { wrap: "bg-emerald-50 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500" },
@@ -23,12 +23,12 @@ export function prettyStatus(value) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : ""
 }
 
-export function Pill({ tone = "zinc", label, children, className = "", dot = true }) {
+export function Pill({ tone = "zinc", label, children, className = "", dot = false }) {
   const style = TONES[tone] || TONES.zinc
   return (
     <span
       className={[
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold leading-none ring-1 ring-inset",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-[3px] text-xs font-medium leading-4 ring-1 ring-inset",
         style.wrap,
         className,
       ].join(" ")}

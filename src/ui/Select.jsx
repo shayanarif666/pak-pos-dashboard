@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react"
 
 const fieldClass =
-  "h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3.5 pr-10 text-sm font-medium text-slate-900 shadow-[inset_0_1px_1px_rgba(15,23,42,0.03)] outline-none transition hover:border-slate-300 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60"
+  "h-10 w-full cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-10 text-sm text-slate-900 shadow-[0_1px_2px_rgba(16,24,40,0.04)] outline-none transition hover:border-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60"
 
 export function Select({ label, error, hint, children, className = "", ...props }) {
   return (

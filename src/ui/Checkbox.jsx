@@ -5,7 +5,7 @@ export function Checkbox({ label, className = "", ...props }) {
       <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center">
         <input
           type="checkbox"
-          className="peer h-5 w-5 cursor-pointer appearance-none rounded-md border-2 border-slate-300 bg-white transition hover:border-brand-500 checked:border-brand-600 checked:bg-brand-600 focus-visible:ring-4 focus-visible:ring-brand-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+          className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-slate-300 bg-white transition hover:border-slate-400 checked:border-brand-700 checked:bg-brand-700 focus-visible:ring-4 focus-visible:ring-brand-500/25 disabled:cursor-not-allowed disabled:opacity-50"
           {...props}
         />
         <svg

@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react"
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { ChevronDown, ChevronLeft, ChevronRight, LogOut, MapPin, Menu, ShieldCheck, Store, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
+import { ChevronRight, CornerDownLeft, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, ShieldCheck, Store, X } from "lucide-react"
 import { useAuth } from "../auth/AuthContext.jsx"
-import { ROLE_LABEL } from "../auth/roles.js"
+import { ROLE_LABEL, isStoreStaff } from "../auth/roles.js"
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx"
-import { activeGroupTitle, flattenNavItems, isNavItemActive, labelForPath, navForRole } from "../nav/nav.js"
-import { isStoreStaff } from "../auth/roles.js"
+import { useApiOne } from "../lib/apiList.js"
+import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../nav/nav.js"
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
 
 const SIGN_OUT_DELAY_MS = 900
+const PRODUCT = "Bazar360"
 // Laptop / desktop: the sidebar can fold to icons only. The choice is remembered in this browser.
 const COLLAPSE_KEY = "dashboard.sidebarCollapsed"
 function readCollapsed() {
@@ -32,287 +33,268 @@ function initialsOf(name) {
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase()
 }
 
-function SidebarLink({ item, items, onNavigate, nested = false }) {
-  const { pathname } = useLocation()
-  const active = isNavItemActive(pathname, item, items)
-
-  return (
-    <NavLink
-      to={item.to}
-      end={item.end}
-      onClick={onNavigate}
-      className={[
-        "relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors duration-150",
-        nested ? "ml-2" : "",
-        active
-          ? "bg-white/[0.14] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] before:absolute before:-left-[11px] before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-brand-300"
-          : "text-emerald-50/70 hover:bg-white/[0.07] hover:text-white",
-      ].join(" ")}
-      aria-current={active ? "page" : undefined}
-    >
-      {item.icon ? <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} /> : null}
-      <span className="truncate">{item.label}</span>
-    </NavLink>
-  )
+function Avatar({ name, size = "h-8 w-8 text-xs" }) {
+  return <span className={`flex shrink-0 items-center justify-center rounded-full bg-brand-700 font-semibold text-white ${size}`}>{initialsOf(name)}</span>
 }
 
-function NavGroup({ group, items, open, onToggle, onNavigate, collapsed = false }) {
-  const { pathname } = useLocation()
-  const containsActive = group.items.some((item) => isNavItemActive(pathname, item, items))
+/** The store's plan name (store staff only): from GET /reporting, which every store page can read. */
+function usePlanName() {
+  const { user } = useAuth()
+  const overview = useApiOne("/api/v1/reporting", {}, { enabled: isStoreStaff(user?.role) })
+  return overview.data?.data?.plan?.name || null
+}
 
-  // Folded sidebar: just the icon. A single page opens right away; a group unfolds the sidebar
-  // (and opens that group) so its pages can be picked.
-  if (collapsed) {
-    const Icon = group.icon
-    const box = [
-      "mx-auto flex h-11 w-11 items-center justify-center rounded-xl transition-colors duration-150",
-      containsActive ? "bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_8px_20px_-8px_rgba(16,185,129,0.8)]" : "text-emerald-50/70 hover:bg-white/[0.08] hover:text-white",
-    ].join(" ")
-    if (group.single) {
-      const item = group.items[0]
-      return (
-        <NavLink to={item.to} end={item.end} onClick={onNavigate} title={group.title} aria-label={group.title} aria-current={containsActive ? "page" : undefined} className={box}>
-          <Icon className="h-[20px] w-[20px]" strokeWidth={1.9} />
-        </NavLink>
-      )
-    }
-    return (
-      <button type="button" onClick={onToggle} title={group.title} aria-label={group.title} className={box}>
-        <Icon className="h-[20px] w-[20px]" strokeWidth={1.9} />
-      </button>
-    )
-  }
-
-  if (group.single) {
-    const item = group.items[0]
-    return (
-      <NavLink
-        to={item.to}
-        end={item.end}
-        onClick={onNavigate}
-        className={[
-          "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold transition-colors duration-150",
-          containsActive ? "bg-white/[0.12] text-white" : "text-emerald-50/85 hover:bg-white/[0.07] hover:text-white",
-        ].join(" ")}
-        aria-current={containsActive ? "page" : undefined}
-      >
-        <span
-          className={[
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition",
-            containsActive ? "bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.9)]" : "bg-white/[0.08] text-emerald-100/80",
-          ].join(" ")}
-        >
-          <group.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
-        </span>
-        <span className="flex-1 truncate">{group.title}</span>
-      </NavLink>
-    )
-  }
-
+/** Top of the sidebar: the store (or the platform), its plan and the location the user works at. */
+function StoreCard({ collapsed }) {
+  const { user, store, location } = useAuth()
+  const plan = usePlanName()
+  const isPlatform = user.role === "superadmin"
+  const name = isPlatform ? PRODUCT : store?.name || "Store"
+  const place = isPlatform ? "Platform admin" : user.role === "store_admin" ? "All locations" : location?.name || "Assigned location"
+  const logo = (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white">
+      {isPlatform ? <ShieldCheck className="h-[18px] w-[18px]" /> : <Store className="h-[18px] w-[18px]" />}
+    </span>
+  )
+  if (collapsed) return <div className="flex justify-center px-2 py-4" title={`${name} · ${place}`}>{logo}</div>
   return (
-    <div>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className={[
-          "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-semibold transition-colors duration-150",
-          containsActive ? "text-white" : "text-emerald-50/85 hover:bg-white/[0.07] hover:text-white",
-          open && !containsActive ? "bg-white/[0.04]" : "",
-        ].join(" ")}
-      >
-        <span
-          className={[
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition",
-            containsActive ? "bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.9)]" : "bg-white/[0.08] text-emerald-100/80",
-          ].join(" ")}
-        >
-          <group.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
-        </span>
-        <span className="flex-1 truncate text-left">{group.title}</span>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-emerald-100/50 transition-transform duration-300 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {/* grid-rows 0fr -> 1fr animates the real content height in both directions */}
-      <div
-        className={[
-          "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
-          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-        ].join(" ")}
-      >
-        <div className="overflow-hidden">
-          <div className="ml-[22px] mt-1 space-y-0.5 border-l border-white/10 pb-1 pl-2">
-            {group.items.map((item) => (
-              <SidebarLink key={item.to} item={item} items={items} onNavigate={onNavigate} nested />
-            ))}
+    <div className="px-3 pb-2 pt-4">
+      <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-2">
+        {logo}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
+            {plan ? <span className="shrink-0 rounded bg-brand-50 px-1.5 py-px text-[10px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-200">{plan}</span> : null}
           </div>
+          <p className="truncate text-xs text-slate-500">{place}</p>
         </div>
       </div>
     </div>
   )
 }
 
-/** Top of the sidebar: the store (or platform) and the location the user works at. */
-function SidebarHeader({ collapsed = false }) {
-  const { user, store, location } = useAuth()
-  const isPlatform = user.role === "superadmin"
-  const name = isPlatform ? "Platform" : store?.name || "Store"
-  const place = isPlatform
-    ? "All stores"
-    : user.role === "store_admin"
-      ? "All locations"
-      : location?.name || "Assigned location"
-
-  const logo = (
-    <span title={`${name} · ${place}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-teal-500 text-white shadow-[0_8px_20px_-8px_rgba(16,185,129,0.9)] ring-1 ring-white/20">
-      {isPlatform ? <ShieldCheck className="h-5 w-5" /> : <Store className="h-5 w-5" />}
-    </span>
-  )
-  if (collapsed) {
-    return (
-      <div className="relative flex flex-col items-center gap-3 border-b border-white/10 px-2 py-4">
-        {logo}
-      </div>
-    )
-  }
+function NavItem({ item, items, collapsed, onNavigate }) {
+  const { pathname } = useLocation()
+  const active = isNavItemActive(pathname, item, items)
+  const Icon = item.icon
   return (
-    <div className="relative flex items-center gap-3 border-b border-white/10 px-5 py-5">
-      {logo}
-      <div className="min-w-0 flex-1">
-        <p className="font-display truncate text-base font-bold leading-tight text-white">{name}</p>
-        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-emerald-100/60">
-          <MapPin className="h-3 w-3 shrink-0" />
-          {place}
-        </p>
-      </div>
-    </div>
+    <NavLink
+      to={item.to}
+      end={item.end}
+      onClick={onNavigate}
+      title={collapsed ? item.label : undefined}
+      aria-label={collapsed ? item.label : undefined}
+      aria-current={active ? "page" : undefined}
+      className={[
+        "group flex items-center rounded-md text-sm transition-colors duration-150",
+        collapsed ? "mx-auto h-9 w-9 justify-center" : "gap-2.5 px-2.5 py-[7px]",
+        active ? "bg-brand-50 font-medium text-brand-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+      ].join(" ")}
+    >
+      {Icon ? <Icon className={`h-4 w-4 shrink-0 ${active ? "text-brand-700" : "text-slate-400 group-hover:text-slate-600"}`} strokeWidth={1.9} /> : null}
+      {collapsed ? null : <span className="truncate">{item.label}</span>}
+    </NavLink>
   )
 }
 
 /** Bottom of the sidebar: the signed-in user (opens the profile) and sign out. */
-function SidebarUser({ onNavigate, onSignOut, collapsed = false }) {
+function UserCard({ collapsed, onNavigate, onSignOut }) {
   const { user } = useAuth()
-  const { pathname } = useLocation()
-  const active = pathname === "/profile"
   if (collapsed) {
     return (
-      <div className="relative flex flex-col items-center gap-2 border-t border-white/10 p-3">
-        <NavLink
-          to="/profile"
-          onClick={onNavigate}
-          title={`${user.name} · ${ROLE_LABEL[user.role]}`}
-          aria-label="Profile"
-          className={["flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-brand-950", active ? "ring-2 ring-white ring-offset-2 ring-offset-brand-900" : ""].join(" ")}
-        >
-          {initialsOf(user.name)}
+      <div className="flex flex-col items-center gap-1 border-t border-slate-200 py-3">
+        <NavLink to="/profile" onClick={onNavigate} title={user.name} aria-label="Profile">
+          <Avatar name={user.name} />
         </NavLink>
-        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-xl p-2 text-emerald-100/70 transition hover:bg-rose-500/15 hover:text-rose-200">
-          <LogOut className="h-[18px] w-[18px]" />
+        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600">
+          <LogOut className="h-4 w-4" />
         </button>
       </div>
     )
   }
   return (
-    <div className="relative border-t border-white/10 p-3">
-      <div className={["flex items-center gap-2 rounded-2xl p-2 transition", active ? "bg-white/[0.12]" : "bg-white/[0.04] hover:bg-white/[0.08]"].join(" ")}>
-        <NavLink to="/profile" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-brand-950">
-            {initialsOf(user.name)}
-          </span>
+    <div className="border-t border-slate-200 p-3">
+      <div className="flex items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50">
+        <NavLink to="/profile" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Avatar name={user.name} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
-            <span className="block truncate text-xs text-emerald-100/60">{ROLE_LABEL[user.role]} · {user.email}</span>
+            <span className="block truncate text-sm font-semibold text-slate-900">{user.name}</span>
+            <span className="block truncate text-xs text-slate-500">{ROLE_LABEL[user.role]}</span>
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-100/50" />
         </NavLink>
-        <button
-          type="button"
-          onClick={onSignOut}
-          aria-label="Sign out"
-          title="Sign out"
-          className="rounded-xl p-2 text-emerald-100/70 transition hover:bg-rose-500/15 hover:text-rose-200"
-        >
-          <LogOut className="h-[18px] w-[18px]" />
+        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600">
+          <LogOut className="h-4 w-4" />
         </button>
       </div>
     </div>
   )
 }
 
-function Sidebar({ onNavigate, onSignOut, collapsed = false, onExpand = null }) {
+function Sidebar({ collapsed = false, onNavigate, onSignOut }) {
   const { user } = useAuth()
-  const { pathname } = useLocation()
   const groups = navForRole(user.role)
   const items = flattenNavItems(groups)
-  const [openGroup, setOpenGroup] = useState(() => activeGroupTitle(pathname, groups))
-
-  // Follow navigation: the group of the current page opens, the others fold away.
-  useEffect(() => {
-    const active = activeGroupTitle(pathname, groups)
-    if (active) setOpenGroup(active)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname])
-
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-gradient-to-b from-brand-900 via-brand-950 to-[#011a14] text-white">
-      {/* Soft light in the top corner and a fine dotted texture. */}
-      <div className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-brand-500/25 blur-3xl" aria-hidden="true" />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(rgba(255,255,255,0.9)_1px,transparent_1px)] [background-size:18px_18px]" aria-hidden="true" />
-      <SidebarHeader collapsed={collapsed} />
-
-      <nav className={["scroll-dark relative flex-1 overflow-y-auto px-3 py-4", collapsed ? "space-y-2" : "space-y-1"].join(" ")}>
-        {groups.map((group) => (
-          <NavGroup
-            key={group.title}
-            group={group}
-            items={items}
-            open={openGroup === group.title}
-            collapsed={collapsed}
-            onToggle={() => {
-              // Folded: the click unfolds the sidebar and opens this group.
-              if (collapsed) {
-                setOpenGroup(group.title)
-                onExpand?.()
-              } else {
-                setOpenGroup((current) => (current === group.title ? null : group.title))
-              }
-            }}
-            onNavigate={onNavigate}
-          />
+    <div className="flex h-full flex-col border-r border-slate-200 bg-white">
+      <StoreCard collapsed={collapsed} />
+      <nav className={["flex-1 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3"].join(" ")} aria-label="Main">
+        {groups.map((group, index) => (
+          <div key={group.title} className={index ? (collapsed ? "mt-2 border-t border-slate-100 pt-2" : "mt-4") : "mt-2"}>
+            {collapsed ? null : <p className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">{group.title}</p>}
+            <div className="space-y-0.5">
+              {group.items.map((item) => (
+                <NavItem key={item.to} item={item} items={items} collapsed={collapsed} onNavigate={onNavigate} />
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
+      <UserCard collapsed={collapsed} onNavigate={onNavigate} onSignOut={onSignOut} />
+    </div>
+  )
+}
 
-      <SidebarUser onNavigate={onNavigate} onSignOut={onSignOut} collapsed={collapsed} />
+/** ⌘K / Ctrl K: jump to any page of the menu by typing its name. */
+function CommandPalette({ open, onClose }) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [text, setText] = useState("")
+  const [index, setIndex] = useState(0)
+  const inputRef = useRef(null)
+  const pages = useMemo(
+    () => navForRole(user.role).flatMap((group) => group.items.map((item) => ({ ...item, group: group.title }))),
+    [user.role]
+  )
+  const shown = pages.filter((page) => `${page.label} ${page.group}`.toLowerCase().includes(text.trim().toLowerCase()))
+  useEffect(() => {
+    if (!open) return
+    setText("")
+    setIndex(0)
+    window.requestAnimationFrame(() => inputRef.current?.focus())
+  }, [open])
+  if (!open) return null
+  const go = (page) => {
+    if (!page) return
+    onClose()
+    navigate(page.to)
+  }
+  return (
+    <div className="fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search pages">
+      <button type="button" aria-label="Close" onClick={onClose} className="fade-in absolute inset-0 bg-slate-900/30" />
+      <div className="fade-in relative w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_24px_48px_-12px_rgba(16,24,40,0.25)]">
+        <div className="flex items-center gap-2.5 border-b border-slate-200 px-4">
+          <Search className="h-4 w-4 text-slate-400" />
+          <input
+            ref={inputRef}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              setIndex(0)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") onClose()
+              if (event.key === "ArrowDown") {
+                event.preventDefault()
+                setIndex((current) => Math.min(current + 1, shown.length - 1))
+              }
+              if (event.key === "ArrowUp") {
+                event.preventDefault()
+                setIndex((current) => Math.max(current - 1, 0))
+              }
+              if (event.key === "Enter") go(shown[index])
+            }}
+            placeholder="Go to a page…"
+            className="h-12 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+          />
+          <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Esc</kbd>
+        </div>
+        <ul className="max-h-80 overflow-y-auto p-1.5">
+          {shown.length ? (
+            shown.map((page, position) => {
+              const Icon = page.icon
+              return (
+                <li key={page.to}>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setIndex(position)}
+                    onClick={() => go(page)}
+                    className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm ${position === index ? "bg-brand-50 text-brand-800" : "text-slate-700"}`}
+                  >
+                    {Icon ? <Icon className={`h-4 w-4 ${position === index ? "text-brand-700" : "text-slate-400"}`} /> : null}
+                    <span className="flex-1">{page.label}</span>
+                    <span className="text-xs text-slate-400">{page.group}</span>
+                    {position === index ? <CornerDownLeft className="h-3.5 w-3.5 text-brand-700" /> : null}
+                  </button>
+                </li>
+              )
+            })
+          ) : (
+            <li className="px-3 py-6 text-center text-sm text-slate-500">No page matches “{text}”.</li>
+          )}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+/** Desktop top bar: fold the menu, where the page is (breadcrumbs), page search (⌘K) and the user. */
+function TopBar({ collapsed, onToggle, onSearch }) {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const place = placeOfPath(user.role, pathname)
+  const crumbs = [PRODUCT, place.group, place.exact ? place.label : null].filter(Boolean)
+  return (
+    <div className="sticky top-0 z-20 hidden h-14 items-center gap-4 border-b border-slate-200 bg-white/95 px-6 backdrop-blur lg:flex">
+      <button type="button" onClick={onToggle} aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"} className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
+        {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
+      </button>
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+        {crumbs.map((crumb, index) => (
+          <span key={`${crumb}-${index}`} className="flex min-w-0 items-center gap-1.5">
+            {index ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" /> : null}
+            {index === crumbs.length - 1 ? (
+              <span className="truncate font-medium text-slate-900">{crumb}</span>
+            ) : index === 1 && place.to ? (
+              <Link to={place.to} className="truncate text-slate-500 hover:text-slate-900">{crumb}</Link>
+            ) : (
+              <span className="truncate text-slate-500">{crumb}</span>
+            )}
+          </span>
+        ))}
+        {!place.exact ? (
+          <span className="flex items-center gap-1.5">
+            <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+            <Link to={place.to} className="text-slate-500 hover:text-slate-900">{place.label}</Link>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+            <span className="font-medium text-slate-900">Details</span>
+          </span>
+        ) : null}
+      </nav>
+      <button
+        type="button"
+        onClick={onSearch}
+        className="ml-auto flex h-9 w-72 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-400 transition hover:border-slate-300 hover:bg-white"
+      >
+        <Search className="h-4 w-4" />
+        <span className="flex-1 text-left">Search pages…</span>
+        <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Ctrl K</kbd>
+      </button>
+      <Link to="/profile" title={`${user.name} · ${ROLE_LABEL[user.role]}`} aria-label="Profile">
+        <Avatar name={user.name} />
+      </Link>
     </div>
   )
 }
 
 function SigningOutOverlay() {
   return (
-    <div className="fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white/85 backdrop-blur-sm">
-      <div className="relative h-16 w-16">
+    <div className="fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm">
+      <div className="relative h-12 w-12">
         <div className="absolute inset-0 rounded-full border-4 border-brand-100" />
         <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-brand-700" />
-        <LogOut className="absolute inset-0 m-auto h-6 w-6 text-brand-700" />
       </div>
-      <p className="mt-5 text-lg font-semibold text-slate-900">Signing out…</p>
+      <p className="mt-4 text-base font-semibold text-slate-900">Signing out…</p>
       <p className="mt-1 text-sm text-slate-500">Ending your session securely</p>
-    </div>
-  )
-}
-
-/** Desktop top bar of store pages: the page name and the location the data is for. */
-function StoreTopBar() {
-  const { user } = useAuth()
-  const { pathname } = useLocation()
-  if (!isStoreStaff(user?.role)) return null
-  return (
-    <div className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-slate-200/70 bg-white/85 px-8 py-3 backdrop-blur-md lg:flex">
-      <span className="font-display inline-flex items-center gap-2 text-base font-bold text-slate-950">
-        <span className="h-2 w-2 rounded-full bg-brand-500 shadow-[0_0_0_4px_rgba(16,185,129,0.18)]" aria-hidden="true" />
-        {labelForPath(user.role, pathname)}
-      </span>
     </div>
   )
 }
@@ -322,13 +304,25 @@ export function AppShell() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  const [palette, setPalette] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-  // Laptop / desktop only: the sidebar folded to icons.
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const setFolded = (value) => {
     setCollapsed(value)
     saveCollapsed(value)
   }
+
+  // Ctrl K / ⌘K opens the page search anywhere.
+  useEffect(() => {
+    const onKey = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault()
+        setPalette(true)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
 
   async function handleSignOut() {
     if (signingOut) return
@@ -344,65 +338,44 @@ export function AppShell() {
 
   return (
     <DashboardLocationProvider>
-    <div className="min-h-screen bg-canvas text-slate-900">
-      <aside className={["fixed inset-y-0 left-0 z-30 hidden shadow-[8px_0_30px_-20px_rgba(2,44,34,0.6)] transition-[width] duration-200 lg:block", collapsed ? "w-20" : "w-72"].join(" ")}>
-        <Sidebar onSignOut={handleSignOut} collapsed={collapsed} onExpand={() => setFolded(false)} />
-        {/* Fold / unfold: a round button on the edge between the sidebar and the page. */}
-        <button
-          type="button"
-          onClick={() => setFolded(!collapsed)}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute -right-3.5 top-9 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-md ring-2 ring-white transition hover:from-brand-500 hover:to-brand-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/30"
-        >
-          {collapsed ? <ChevronRight className="h-4 w-4" strokeWidth={2.5} /> : <ChevronLeft className="h-4 w-4" strokeWidth={2.5} />}
-        </button>
-      </aside>
+      <div className="min-h-screen bg-canvas text-slate-900">
+        <aside className={["fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-200 lg:block", collapsed ? "w-[68px]" : "w-60"].join(" ")}>
+          <Sidebar collapsed={collapsed} onSignOut={handleSignOut} />
+        </aside>
 
-      {open ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            type="button"
-            className="fade-in absolute inset-0 bg-slate-950/50 backdrop-blur-[2px]"
-            aria-label="Close menu"
-            onClick={() => setOpen(false)}
-          />
-          <aside className="fade-in relative h-full w-72 max-w-[85vw]">
-            <button
-              type="button"
-              className="absolute right-3 top-5 z-10 rounded-lg p-1 text-emerald-100/80 hover:bg-white/10 hover:text-white"
-              onClick={() => setOpen(false)}
-              aria-label="Close sidebar"
-            >
-              <X className="h-5 w-5" />
+        {open ? (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <button type="button" className="fade-in absolute inset-0 bg-slate-900/40" aria-label="Close menu" onClick={() => setOpen(false)} />
+            <aside className="fade-in relative h-full w-64 max-w-[85vw]">
+              <button type="button" className="absolute right-2 top-3 z-10 rounded-md p-1.5 text-slate-500 hover:bg-slate-100" onClick={() => setOpen(false)} aria-label="Close menu">
+                <X className="h-5 w-5" />
+              </button>
+              <Sidebar onNavigate={() => setOpen(false)} onSignOut={handleSignOut} />
+            </aside>
+          </div>
+        ) : null}
+
+        <div className={["transition-[padding] duration-200", collapsed ? "lg:pl-[68px]" : "lg:pl-60"].join(" ")}>
+          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:hidden">
+            <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setOpen(true)} aria-label="Open menu">
+              <Menu className="h-5 w-5" />
             </button>
-            <Sidebar onNavigate={() => setOpen(false)} onSignOut={handleSignOut} />
-          </aside>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{placeOfPath(user?.role, pathname).label}</span>
+            <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setPalette(true)} aria-label="Search pages">
+              <Search className="h-5 w-5" />
+            </button>
+          </header>
+          <TopBar collapsed={collapsed} onToggle={() => setFolded(!collapsed)} onSearch={() => setPalette(true)} />
+          <main className="min-h-[calc(100vh-3.5rem)] min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+            <ErrorBoundary resetKey={pathname}>
+              <Outlet />
+            </ErrorBoundary>
+          </main>
         </div>
-      ) : null}
 
-      <div className={["transition-[padding] duration-200", collapsed ? "lg:pl-20" : "lg:pl-72"].join(" ")}>
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
-          <button
-            type="button"
-            className="rounded-lg p-2 text-slate-700 hover:bg-slate-100"
-            onClick={() => setOpen(true)}
-            aria-label="Open sidebar"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <span className="font-display min-w-0 truncate text-base font-bold text-slate-950">{labelForPath(user?.role, pathname)}</span>
-        </header>
-        <StoreTopBar />
-        <main className="min-h-screen min-w-0 p-4 sm:p-6 lg:p-8">
-          <ErrorBoundary resetKey={pathname}>
-            <Outlet />
-          </ErrorBoundary>
-        </main>
+        <CommandPalette open={palette} onClose={() => setPalette(false)} />
+        {signingOut ? <SigningOutOverlay /> : null}
       </div>
-
-      {signingOut ? <SigningOutOverlay /> : null}
-    </div>
     </DashboardLocationProvider>
   )
 }

@@ -21,7 +21,7 @@ function initialsOf(name) {
 
 function Panel({ title, description, action = null, children }) {
   return (
-    <div className="rounded-[24px] border border-slate-200 bg-white p-5">
+    <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-950">{title}</h2>
@@ -136,7 +136,7 @@ export function ProfilePage() {
     <section className="space-y-6">
       <PageHeader title="Profile" description="Your details and sign-in. Changes here apply on the POS too." />
 
-      <div className="flex flex-wrap items-center gap-5 rounded-[24px] border border-slate-200 bg-slate-50/70 p-5">
+      <div className="flex flex-wrap items-center gap-5 rounded-xl border border-slate-200 bg-white p-5">
         <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-700 text-xl font-bold text-white">
           {initialsOf(user.name)}
         </span>

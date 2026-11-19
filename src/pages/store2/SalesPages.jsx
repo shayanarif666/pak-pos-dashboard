@@ -98,7 +98,7 @@ function RefundCards({ refunds }) {
   return (
     <div className="space-y-4">
       {refunds.map((refund) => (
-        <div key={refund.id} className="rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/60 to-white p-4">
+        <div key={refund.id} className="rounded-lg border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <IdChip value={refund.id} prefix="Refund #" />

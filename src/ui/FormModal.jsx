@@ -47,13 +47,13 @@ export function FormModal({ open, onClose, title, description, fields, initial =
 
   return (
     <Modal open={open} onClose={onClose} size="lg">
-      <form onSubmit={submit} className="max-h-[88vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.2)]">
-        <div className="sticky top-0 z-[1] flex items-start justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-brand-50 to-white px-6 py-4">
+      <form onSubmit={submit} className="max-h-[88vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-[0_24px_48px_-12px_rgba(16,24,40,0.25)]">
+        <div className="sticky top-0 z-[1] flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
           <div>
-            <h2 className="text-lg font-extrabold text-slate-950">{title}</h2>
+            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
             {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-xl p-2 text-slate-500 transition hover:bg-white hover:text-slate-900">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -76,9 +76,9 @@ export function FormModal({ open, onClose, title, description, fields, initial =
             }
             if (field.type === "switch") {
               return (
-                <div key={field.key} className={`flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 ${span}`}>
+                <div key={field.key} className={`flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3 ${span}`}>
                   <span>
-                    <span className="block text-sm font-semibold text-slate-700">{field.label}</span>
+                    <span className="block text-sm font-medium text-slate-700">{field.label}</span>
                     {field.hint ? <span className="block text-xs text-slate-500">{field.hint}</span> : null}
                   </span>
                   <Switch checked={Boolean(values[field.key])} onChange={(next) => set(field.key, next)} label={field.label} />
@@ -101,8 +101,8 @@ export function FormModal({ open, onClose, title, description, fields, initial =
             )
           })}
         </div>
-        {error ? <p className="mx-6 mb-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">{error}</p> : null}
-        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4">
+        {error ? <p className="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">{error}</p> : null}
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-white px-6 py-4">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>

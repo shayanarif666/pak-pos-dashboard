@@ -25,22 +25,31 @@ export const dateTime = formatDateTime
 
 /** A "#12" number chip. */
 export const IdChip = ({ value, prefix = "#" }) => (
-  <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200">
+  <span className="font-mono text-xs font-medium tabular-nums text-slate-500">
     {prefix}
     {value ?? "—"}
   </span>
 )
 
-/** A product (and its variant) with the SKU under it. */
-export function ProductCell({ product, name = null, sku = undefined }) {
+/** A product (and its variant): an initials tile (or its image), the name and the SKU under it. */
+export function ProductCell({ product, name = null, sku = undefined, image = undefined }) {
   if (!product) return <span className="font-medium text-slate-900">{name || "—"}</span>
   const variant = product.variant
   const title = variant && !String(product.title).includes(variant.name) ? `${product.title} - ${variant.name}` : product.title
   const code = sku === undefined ? product.sku : sku
+  const picture = image === undefined ? product.image_url || product.image : image
+  const initials = String(title || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase()
   return (
-    <span className="flex min-w-0 flex-col leading-tight">
-      <span className="truncate font-semibold text-slate-900">{title}</span>
-      {code ? <span className="truncate font-mono text-[11px] text-slate-500">{code}</span> : null}
+    <span className="flex min-w-0 items-center gap-2.5">
+      {picture ? (
+        <img src={picture} alt="" className="h-8 w-8 shrink-0 rounded-md border border-slate-200 object-cover" />
+      ) : (
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">{initials}</span>
+      )}
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="truncate font-medium text-slate-900">{title}</span>
+        {code ? <span className="truncate font-mono text-[11px] text-slate-500">{code}</span> : null}
+      </span>
     </span>
   )
 }
@@ -51,7 +60,7 @@ export function PersonCell({ person }) {
   const initials = String(person.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase()
   return (
     <span className="inline-flex items-center gap-2.5">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-100 to-teal-100 text-[11px] font-bold text-brand-800 ring-1 ring-inset ring-brand-200">{initials}</span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-800 ring-1 ring-inset ring-brand-100">{initials}</span>
       <span className="flex flex-col leading-tight">
         <span className="font-semibold text-slate-900">{person.name}</span>
         {person.role ? <span className="text-xs capitalize text-slate-500">{String(person.role).replaceAll("_", " ")}</span> : null}

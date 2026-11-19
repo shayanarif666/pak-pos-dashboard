@@ -74,7 +74,7 @@ export function Modal({ open, onClose, size = "lg", children, labelledBy }) {
 export function ModalCard({ title, onClose, children, as: Tag = "div", className = "", ...props }) {
   return (
     <Tag
-      className={`max-h-[85vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_24px_80px_rgba(15,23,42,0.18)] ${className}`}
+      className={`max-h-[85vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-[0_24px_48px_-12px_rgba(16,24,40,0.25)] ${className}`}
       {...props}
     >
       <div className="mb-5 flex items-center justify-between gap-4">
@@ -84,7 +84,7 @@ export function ModalCard({ title, onClose, children, as: Tag = "div", className
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-xl p-1.5 text-slate-500 transition hover:bg-brand-50 hover:text-brand-700"
+            className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M6 6l12 12M18 6 6 18" />

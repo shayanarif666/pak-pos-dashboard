@@ -42,7 +42,7 @@ export function ConfirmToastNotification({
     >
       <div
         className={[
-          "w-full max-w-md rounded-3xl border border-slate-300 bg-white p-6 shadow-2xl backdrop-blur-2xl transition-all duration-200",
+          "w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-[0_24px_48px_-12px_rgba(16,24,40,0.25)] transition-all duration-200",
           active ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-95 opacity-0",
         ].join(" ")}
       >

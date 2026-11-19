@@ -55,7 +55,7 @@ export function DiscountsPage() {
           <>
             <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
               {[["", "All"], ["true", "Live"], ["false", "Not live"]].map(([value, label]) => (
-                <button key={label} type="button" onClick={() => setActive(value)} className={["rounded-lg px-3 py-1.5 text-sm font-semibold transition", active === value ? "bg-gradient-to-b from-brand-600 to-brand-700 text-white" : "text-slate-600 hover:bg-brand-50"].join(" ")}>
+                <button key={label} type="button" onClick={() => setActive(value)} className={["rounded-md px-3 py-1.5 text-sm font-medium transition", active === value ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"].join(" ")}>
                   {label}
                 </button>
               ))}

@@ -13,7 +13,7 @@ export function Switch({ checked, onChange, disabled = false, label, className =
       }}
       className={[
         "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:ring-4 focus-visible:ring-brand-500/25",
-        checked ? "bg-gradient-to-r from-brand-500 to-brand-700" : "bg-slate-300",
+        checked ? "bg-brand-700" : "bg-slate-300",
         disabled ? "cursor-wait opacity-60" : "cursor-pointer",
         className,
       ].join(" ")}

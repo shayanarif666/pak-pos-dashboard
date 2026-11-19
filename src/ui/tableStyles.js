@@ -1,20 +1,20 @@
 /*
  * The look every table in the dashboard shares (DataTable and the hand-built ones): a white card with a
- * soft shadow, a label row on top, a green-tinted sticky header, zebra rows and a hover tint. Cells do not
- * wrap, so every column stays readable; a wide table scrolls sideways inside its card (custom scrollbar).
+ * 1 px border, a light grey sticky header with small uppercase titles, white rows with thin dividers and a
+ * grey hover. Cells do not wrap; a wide table scrolls sideways inside its card.
  */
 export const table = {
-  card: "fade-up overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-26px_rgba(6,78,59,0.3)]",
-  header: "flex flex-wrap items-center justify-between gap-3 px-5 py-4",
-  title: "font-display text-base font-bold text-slate-950",
-  count: "rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-brand-800 ring-1 ring-inset ring-brand-100",
+  card: "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
+  header: "flex flex-wrap items-center justify-between gap-3 px-4 py-3",
+  title: "text-sm font-semibold text-slate-900",
+  count: "rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-600",
   scroll: "max-h-[70vh] overflow-auto",
   table: "w-full border-separate border-spacing-0 text-left text-sm",
   thead: "",
-  th: "sticky top-0 z-[1] whitespace-nowrap border-b border-[#dcebe5] bg-[#f1f8f5] px-5 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#3f5f55]",
-  tr: "transition-colors even:bg-[#fbfdfc] hover:bg-brand-50",
-  td: "whitespace-nowrap border-b border-[#eef3f1] px-5 py-3.5 align-middle text-slate-700",
-  footer: "flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-[#f7fbf9] px-5 py-3 text-sm text-slate-600",
+  th: "sticky top-0 z-[1] whitespace-nowrap border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-slate-500",
+  tr: "transition-colors hover:bg-slate-50",
+  td: "whitespace-nowrap border-b border-slate-100 px-4 py-3 align-middle text-slate-900",
+  footer: "flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-500",
   empty: "px-5 py-14 text-center",
 }
 
