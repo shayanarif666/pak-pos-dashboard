@@ -14,11 +14,13 @@ export const headerIconButton = (active = false) =>
  */
 export function PageHeader({ section, title, description, actions = null, children = null, back = null, className = "" }) {
   return (
-    <div className={`fade-up relative overflow-hidden rounded-[24px] border border-brand-100 bg-white px-5 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-30px_rgba(4,120,87,0.45)] sm:px-6 ${className}`}>
-      {/* A soft green wash and two glows in the corners. */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-brand-50/90 via-white to-white" aria-hidden="true" />
-      <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-brand-200/40 blur-3xl" aria-hidden="true" />
-      <div className="pointer-events-none absolute -bottom-24 left-1/3 h-40 w-40 rounded-full bg-teal-100/50 blur-3xl" aria-hidden="true" />
+    <div className={`fade-up relative z-[3] rounded-[24px] border border-brand-100 bg-white px-5 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-30px_rgba(4,120,87,0.45)] sm:px-6 ${className}`}>
+      {/* A soft green wash and two glows in the corners — clipped on their own, so a menu in the header (Export…) is not. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]" aria-hidden="true">
+        <div className="absolute inset-0 bg-gradient-to-br from-brand-50/90 via-white to-white" />
+        <div className="absolute -right-20 -top-24 h-56 w-56 rounded-full bg-brand-200/40 blur-3xl" />
+        <div className="absolute -bottom-24 left-1/3 h-40 w-40 rounded-full bg-teal-100/50 blur-3xl" />
+      </div>
       <div className="relative flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-[14rem] flex-1">
           {back ? <div className="mb-2">{back}</div> : null}

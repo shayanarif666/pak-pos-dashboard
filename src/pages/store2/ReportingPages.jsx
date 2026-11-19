@@ -86,7 +86,7 @@ const LOOKUP_LABEL = {
   batch: (row) => `Batch #${row.id}${row.staff?.name ? ` · ${row.staff.name}` : ""}${row.status ? ` · ${row.status}` : ""}`,
   device: (row) => `${row.name || row.device_id || "Device"} #${row.id}`,
 }
-const optionLabel = (value) => ({ pos: "POS", web: "Web", cod: "COD", true: "Yes", false: "No" })[value] || String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
+const optionLabel = (value) => ({ pos: "POS", web: "Web", cod: "COD", ok: "OK", true: "Yes", false: "No" })[value] || String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
 
 /** The lists a section's filters pick from (staff, categories, suppliers, batches, devices), loaded only when needed. */
 function useLookups(kinds) {
@@ -144,14 +144,14 @@ function LocationPicker({ value, setDates }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-brand-300"
+        className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-brand-300"
       >
         <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
         <span className="max-w-[12rem] truncate">{label}</span>
         <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-2 w-64 overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_48px_-20px_rgba(6,78,59,0.45)] ring-1 ring-slate-200">
+        <div className="absolute left-0 top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_48px_-20px_rgba(6,78,59,0.45)] ring-1 ring-slate-200">
           <button type="button" onClick={() => save([])} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-brand-50">
             All locations
             {!picked.length ? <Check className="h-4 w-4 text-brand-600" aria-hidden="true" /> : null}
@@ -178,6 +178,16 @@ function LocationPicker({ value, setDates }) {
   )
 }
 
+/** The report tools under the header: locations and dates on the left, filters and export on the right. */
+function ReportToolbar({ left, right = null }) {
+  return (
+    <div className="relative z-[2] flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-sm">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">{left}</div>
+      {right ? <div className="flex flex-wrap items-center gap-2">{right}</div> : null}
+    </div>
+  )
+}
+
 const locationText = (location) => (location === "all" || !location ? "All locations" : Array.isArray(location) ? location.map((row) => row.name).join(", ") : location.name || "Location")
 
 /** Every list of a section in full (limit=all) as export tables: the summary first. */
@@ -198,24 +208,24 @@ function DateBar({ from, to, setDates }) {
   ]
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+      <div className="flex h-11 w-full items-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto">
         {presets.map(([label, days]) => {
           const start = new Date()
           start.setDate(start.getDate() - days)
           const value = { from: ymd(start), to: ymd(new Date()) }
           const active = value.from === from && value.to === to
           return (
-            <button key={label} type="button" onClick={() => setDates(value)} className={["rounded-lg px-3 py-1.5 text-sm font-semibold transition", active ? "bg-gradient-to-b from-brand-600 to-brand-700 text-white" : "text-slate-600 hover:bg-brand-50"].join(" ")}>
+            <button key={label} type="button" onClick={() => setDates(value)} className={["flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition sm:flex-none", active ? "bg-gradient-to-b from-brand-600 to-brand-700 text-white" : "text-slate-600 hover:bg-brand-50"].join(" ")}>
               {label}
             </button>
           )
         })}
       </div>
-      <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm shadow-sm">
+      <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm shadow-sm sm:inline-flex sm:w-auto">
         <CalendarRange className="h-4 w-4 text-brand-700" aria-hidden="true" />
-        <input type="date" value={from} max={to} onChange={(event) => setDates({ from: event.target.value })} className="bg-transparent text-sm font-medium text-slate-800 outline-none" aria-label="From" />
+        <input type="date" value={from} max={to} onChange={(event) => setDates({ from: event.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none sm:w-[8.5rem] sm:flex-none" aria-label="From" />
         <span className="text-slate-400">→</span>
-        <input type="date" value={to} min={from} onChange={(event) => setDates({ to: event.target.value })} className="bg-transparent text-sm font-medium text-slate-800 outline-none" aria-label="To" />
+        <input type="date" value={to} min={from} onChange={(event) => setDates({ to: event.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none sm:w-[8.5rem] sm:flex-none" aria-label="To" />
       </label>
     </div>
   )
@@ -234,8 +244,8 @@ export function ReportsHomePage() {
         section="Reporting"
         title="Reports"
         description={`Pick a report. ${plan?.name ? `Your plan: ${plan.name} (${plan.reporting_level} reporting).` : ""}`}
-        actions={<><LocationPicker value={locations} setDates={setDates} /><DateBar from={from} to={to} setDates={setDates} /></>}
       />
+      <ReportToolbar left={<><LocationPicker value={locations} setDates={setDates} /><DateBar from={from} to={to} setDates={setDates} /></>} />
       <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {REPORT_SECTIONS.map((section) => {
           const card = cards.get(section.id)
@@ -427,14 +437,12 @@ export function ReportSectionPage() {
         description={data ? `${data.from} → ${data.to} · ${locationText(data.location)}` : null}
         actions={
           <>
-            <LocationPicker value={locations} setDates={setDates} />
-            <DateBar from={from} to={to} setDates={setDates} />
             <button
               type="button"
               onClick={() => setDrawer(true)}
               disabled={!filters.length}
               className={[
-                "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold shadow-sm transition disabled:opacity-50",
+                "inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold shadow-sm transition disabled:opacity-50",
                 chips.length ? "border-brand-700 bg-gradient-to-b from-brand-600 to-brand-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-brand-300",
               ].join(" ")}
             >
@@ -443,6 +451,14 @@ export function ReportSectionPage() {
               {chips.length ? <span className="rounded-full bg-white/90 px-1.5 text-xs font-bold text-brand-800">{chips.length}</span> : null}
             </button>
             <ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />
+          </>
+        }
+      />
+      <ReportToolbar
+        left={
+          <>
+            <LocationPicker value={locations} setDates={setDates} />
+            <DateBar from={from} to={to} setDates={setDates} />
           </>
         }
       />
@@ -460,7 +476,7 @@ export function ReportSectionPage() {
           <button type="button" onClick={() => applyFilters({})} className="text-sm font-semibold text-slate-500 underline-offset-2 hover:text-brand-800 hover:underline">Clear all</button>
         </div>
       ) : null}
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-2">
         {REPORT_SECTIONS.map((row) => (
           <button key={row.id} type="button" onClick={() => { setPaging({ table: null, page: 1 }); navigate(`/reports/${row.id}${search}`) }} className={["whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition", row.id === section ? "bg-brand-700 text-white shadow" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-brand-50"].join(" ")}>
             {row.label}
