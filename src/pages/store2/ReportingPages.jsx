@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
-  BadgePercent, BarChart3, Boxes, CalendarRange, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, TrendingUp, Users,
+  BadgePercent, BarChart3, Boxes, CalendarRange, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, ListFilter, Lock, MapPin, Package, X, Percent, RotateCcw, TrendingUp, Users,
 } from "lucide-react"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { apiGet, withQuery } from "../../lib/http.js"
 import { rowsToTables, sectionToTables } from "../../lib/exportFile.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { ExportButton } from "../../ui/ExportButton.jsx"
+import { FilterDrawer, filterChips } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, KpiCard } from "../../ui/PageHeader.jsx"
 import { BackLink, DetailCard } from "../../ui/Detail.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
@@ -64,7 +65,51 @@ function useReportParams() {
   }
   const locations = search.get("locations") || "all"
   const query = { from, to, locations }
-  return { from, to, locations, setDates, query, search: `?from=${from}&to=${to}${locations !== "all" ? `&locations=${locations}` : ""}` }
+  return { from, to, locations, setDates, query, urlParams: search, search: `?from=${from}&to=${to}${locations !== "all" ? `&locations=${locations}` : ""}` }
+}
+
+// ---------------------------------------------------------------- the section filters (from the API)
+
+/** Sent with every section (endpoint docs: common parameters). */
+const COMMON_FILTERS = [{ name: "channel", label: "Channel", type: "enum", values: ["pos", "web"] }]
+const LOOKUP_PATH = {
+  staff: "/api/v1/staff",
+  category: "/api/v1/categories/lists",
+  supplier: "/api/v1/suppliers",
+  batch: "/api/v1/batches",
+  device: "/api/v1/devices",
+}
+const LOOKUP_LABEL = {
+  staff: (row) => `${row.name}${row.role ? ` (${String(row.role).replace("_", " ")})` : ""}`,
+  category: (row) => row.name,
+  supplier: (row) => row.name,
+  batch: (row) => `Batch #${row.id}${row.staff?.name ? ` · ${row.staff.name}` : ""}${row.status ? ` · ${row.status}` : ""}`,
+  device: (row) => `${row.name || row.device_id || "Device"} #${row.id}`,
+}
+const optionLabel = (value) => ({ pos: "POS", web: "Web", cod: "COD", true: "Yes", false: "No" })[value] || String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
+
+/** The lists a section's filters pick from (staff, categories, suppliers, batches, devices), loaded only when needed. */
+function useLookups(kinds) {
+  const out = {}
+  for (const kind of Object.keys(LOOKUP_PATH)) {
+    // The kinds are a fixed list, so the hooks always run in the same order.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const query = useApiList(LOOKUP_PATH[kind], { limit: 200 }, { enabled: kinds.includes(kind) })
+    out[kind] = (query.data?.rows || []).map((row) => ({ value: String(row.id), label: LOOKUP_LABEL[kind](row) }))
+  }
+  return out
+}
+
+/** An API filter ({ name, label, type, values?, kind? }) as a FilterDrawer filter. */
+function drawerFilter(spec, lookups) {
+  const base = { key: spec.name, label: spec.label }
+  const options = (values) => values.map((value) => ({ value: String(value), label: optionLabel(value) }))
+  if (spec.type === "enum") return { ...base, type: "select", options: options(spec.values || []) }
+  if (spec.type === "enums") return { ...base, type: "multi", options: options(spec.values || []) }
+  if (spec.type === "boolean") return { ...base, type: "select", options: options(["true", "false"]) }
+  if ((spec.type === "ref" || spec.type === "refs") && lookups[spec.kind]) return { ...base, type: spec.type === "refs" ? "multi" : "select", options: lookups[spec.kind] }
+  if (spec.type === "number") return { ...base, type: "number" }
+  return { ...base, type: "text", placeholder: spec.type === "ref" || spec.type === "refs" ? "Its number" : "" }
 }
 
 /** Locations: all, or one or several (locations=1,2). A store admin picks them here; a manager sees their own. */
@@ -340,9 +385,29 @@ function ReportTable({ name, table, onPage, titled = false }) {
 export function ReportSectionPage() {
   const { section } = useParams()
   const navigate = useNavigate()
-  const { from, to, locations, setDates, query, search } = useReportParams()
+  const { from, to, locations, setDates, query: baseQuery, urlParams, search } = useReportParams()
   const [paging, setPaging] = useState({ table: null, page: 1 })
+  const [drawer, setDrawer] = useState(false)
   const meta = REPORT_SECTIONS.find((row) => row.id === section)
+  // The section's filters, as the API lists them (GET /reporting → cards[].filters), plus the common ones.
+  const overview = useApiOne("/api/v1/reporting", baseQuery)
+  const specs = [...((overview.data?.data?.cards || []).find((card) => card.id === section)?.filters || []), ...COMMON_FILTERS]
+  const lookups = useLookups(specs.filter((spec) => spec.kind).map((spec) => spec.kind))
+  const filters = specs.map((spec) => drawerFilter(spec, lookups))
+  const multi = new Set(filters.filter((filter) => filter.type === "multi").map((filter) => filter.key))
+  const values = Object.fromEntries(
+    filters.map((filter) => [filter.key, urlParams.get(filter.key)]).filter(([, value]) => value).map(([key, value]) => [key, multi.has(key) ? value.split(",") : value])
+  )
+  const applied = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Array.isArray(value) ? value.join(",") : value]))
+  const query = { ...baseQuery, ...applied }
+  const chips = filterChips(filters, values)
+  const applyFilters = (next) => {
+    setPaging({ table: null, page: 1 })
+    setDates(Object.fromEntries(filters.map((filter) => {
+      const value = next[filter.key]
+      return [filter.key, Array.isArray(value) ? value.join(",") || null : value || null]
+    })))
+  }
   const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
   const data = reply.data?.data
   const Icon = meta?.icon || BarChart3
@@ -364,10 +429,37 @@ export function ReportSectionPage() {
           <>
             <LocationPicker value={locations} setDates={setDates} />
             <DateBar from={from} to={to} setDates={setDates} />
+            <button
+              type="button"
+              onClick={() => setDrawer(true)}
+              disabled={!filters.length}
+              className={[
+                "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold shadow-sm transition disabled:opacity-50",
+                chips.length ? "border-brand-700 bg-gradient-to-b from-brand-600 to-brand-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-brand-300",
+              ].join(" ")}
+            >
+              <ListFilter className="h-4 w-4" aria-hidden="true" />
+              Filters
+              {chips.length ? <span className="rounded-full bg-white/90 px-1.5 text-xs font-bold text-brand-800">{chips.length}</span> : null}
+            </button>
             <ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />
           </>
         }
       />
+      <FilterDrawer open={drawer} onClose={() => setDrawer(false)} title={`${meta?.label || "Report"} filters`} filters={filters} values={values} onApply={applyFilters} />
+      {chips.length ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <span key={chip.id} className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 py-1 pl-3 pr-1.5 text-sm font-semibold text-brand-800 ring-1 ring-inset ring-brand-200">
+              {chip.label}
+              <button type="button" onClick={() => applyFilters({ ...values, ...Object.fromEntries(chip.clear.map((key) => [key, null])) })} aria-label={`Remove ${chip.label}`} className="rounded-full p-0.5 text-brand-700 transition hover:bg-brand-100">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </span>
+          ))}
+          <button type="button" onClick={() => applyFilters({})} className="text-sm font-semibold text-slate-500 underline-offset-2 hover:text-brand-800 hover:underline">Clear all</button>
+        </div>
+      ) : null}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {REPORT_SECTIONS.map((row) => (
           <button key={row.id} type="button" onClick={() => { setPaging({ table: null, page: 1 }); navigate(`/reports/${row.id}${search}`) }} className={["whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition", row.id === section ? "bg-brand-700 text-white shadow" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-brand-50"].join(" ")}>
