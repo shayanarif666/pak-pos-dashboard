@@ -26,6 +26,12 @@ function useOptions(path, label = (row) => row.name) {
 }
 const useLocationOptions = () => useOptions("/api/v1/locations/lists")
 const useStaffOptions = () => useOptions("/api/v1/staff", (row) => `${row.name} (${row.role})`)
+// The till (device number) a staff member clocked in / out on; a dash when none was recorded.
+const deviceCell = (number) => (number == null ? <span className="text-slate-400">—</span> : <IdChip value={number} />)
+const DEVICE_COLUMNS = [
+  { key: "clock_in_device_id", header: "In device", render: (row) => deviceCell(row.clock_in_device_id) },
+  { key: "clock_out_device_id", header: "Out device", render: (row) => deviceCell(row.clock_out_device_id) },
+]
 const useDeviceOptions = () => useOptions("/api/v1/devices", (row) => `${row.name} · #${row.id}${row.location?.name ? ` · ${row.location.name}` : ""}`)
 
 // ---------------------------------------------------------------- Suppliers
@@ -415,6 +421,7 @@ export function StaffDetailPage() {
   const sessionColumns = [
     { key: "id", header: "Session #", render: (row) => <IdChip value={row.id} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
+    ...DEVICE_COLUMNS,
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">On shift</span>) },
     { key: "hours_worked", header: "Hours", align: "right", render: (row) => `${Number(row.hours_worked || 0).toFixed(1)} h` },
@@ -474,6 +481,7 @@ export function SessionsListPage() {
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
+    ...DEVICE_COLUMNS,
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => <DateCell value={row.closing_at} /> },
     { key: "hours", header: "Hours", align: "right", render: (row) => (row.opening_at ? `${(((row.closing_at ? new Date(row.closing_at) : new Date()) - new Date(row.opening_at)) / 3600000).toFixed(1)} h` : "—") },
@@ -534,14 +542,14 @@ export function SessionsListPage() {
 
 export function SessionDetailPage() {
   const { id } = useParams()
-  const { row, isPending, error, notFound } = useRowFromList("/api/v1/staff-sessions", id)
+  const query = useApiOne(`/api/v1/staff-sessions/${id}`)
   return (
-    <DetailState query={{ isPending, error: error || (notFound ? new Error("Session not found") : null), data: { data: row } }}>
+    <DetailState query={query}>
       {(session) => (
         <section className="space-y-5">
           <PageHeader back={<BackLink to="/sessions" label="Staff Sessions" />} section={`Session #${session.id}`} title={session.staff?.name} description={session.location?.name} actions={<Badge value={session.status} />} />
           <DetailCard title="Session" icon={Clock}>
-            <KeyValues items={[["Staff", session.staff?.name], ["Role", session.staff?.role], ["Location", session.location?.name], ["Clock in", dateTime(session.opening_at)], ["Clock out", session.closing_at ? dateTime(session.closing_at) : "Still on shift"]]} />
+            <KeyValues items={[["Staff", session.staff?.name], ["Role", session.staff?.role], ["Location", session.location?.name], ["Clock in", dateTime(session.opening_at)], ["Clock in device", session.clock_in_device_id == null ? "—" : `#${session.clock_in_device_id}`], ["Clock out", session.closing_at ? dateTime(session.closing_at) : "Still on shift"], ["Clock out device", session.clock_out_device_id == null ? "—" : `#${session.clock_out_device_id}`]]} />
           </DetailCard>
         </section>
       )}
