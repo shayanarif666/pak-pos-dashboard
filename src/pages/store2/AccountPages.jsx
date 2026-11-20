@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Banknote, Building2, CreditCard, Crown, Globe2, Hash, MapPin, Monitor, Percent, Plus, Receipt, Store, Users } from "lucide-react"
+import { Banknote, Building2, Copy, CreditCard, Crown, Globe2, Hash, KeyRound, MapPin, Monitor, Percent, Plus, Receipt, ShieldCheck, Store, Users } from "lucide-react"
+import { useToast } from "../../ui/Toast.jsx"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
@@ -27,12 +28,114 @@ function PlanBadge({ plan }) {
   )
 }
 
+const DAY_MS = 86400000
+const shortDay = (value) => (value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—")
+
+/** "in 18 days" / "today" / "3 days ago" for an expiry date, with its tone. */
+function expiryText(value) {
+  if (!value) return { text: "—", tone: "text-slate-500" }
+  const days = Math.ceil((new Date(value).getTime() - Date.now()) / DAY_MS)
+  if (days < 0) return { text: `Expired ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} ago`, tone: "text-red-600" }
+  if (days === 0) return { text: "Expires today", tone: "text-red-600" }
+  return { text: `${days} ${days === 1 ? "day" : "days"} left`, tone: days <= 7 ? "text-amber-700" : "text-slate-500" }
+}
+
+/** The store's current license (GET /api/v1/licenses/me): key, status, plan, dates, tills bound. */
+function LicenseCard() {
+  const { toast } = useToast()
+  const query = useApiOne("/api/v1/licenses/me")
+  const license = query.data?.data
+  if (query.isPending) {
+    return <div className="h-[132px] animate-pulse rounded-xl border border-slate-200 bg-white" />
+  }
+  if (!license) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-5 py-4 text-sm text-slate-600">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><KeyRound className="h-[18px] w-[18px]" /></span>
+        <span>
+          <span className="block font-medium text-slate-900">No license yet</span>
+          {query.error?.message && query.error.status !== 404 ? query.error.message : "Your store gets its license key when the plan is activated. Contact support to activate it."}
+        </span>
+      </div>
+    )
+  }
+  const expiry = expiryText(license.expires_at)
+  const bound = Number(license.device_count || 0)
+  const limit = Number(license.plan?.max_devices || 0)
+  const notice =
+    license.status === "suspended"
+      ? { tone: "border-red-200 bg-red-50 text-red-700", text: `License suspended${license.suspended_reason ? `: ${license.suspended_reason}` : ""}. The tills cannot sell until it is active again.` }
+      : license.status === "revoked"
+        ? { tone: "border-red-200 bg-red-50 text-red-700", text: `License revoked${license.revoked_reason ? `: ${license.revoked_reason}` : ""}.` }
+        : license.status === "expired"
+          ? { tone: "border-red-200 bg-red-50 text-red-700", text: "License expired. Renew the plan to keep the tills selling." }
+          : expiry.tone === "text-amber-700"
+            ? { tone: "border-amber-200 bg-amber-50 text-amber-800", text: `License ends on ${shortDay(license.expires_at)} — renew the plan before then.` }
+            : null
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(license.license_key)
+      toast("License key copied")
+    } catch {
+      toast("Could not copy the key", "error")
+    }
+  }
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><ShieldCheck className="h-[18px] w-[18px]" /></span>
+          <h2 className="text-sm font-semibold text-slate-900">License</h2>
+          <Badge value={license.status} />
+        </div>
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 py-1 pl-3 pr-1">
+          <KeyRound className="h-4 w-4 shrink-0 text-slate-400" />
+          <code className="truncate font-mono text-sm text-slate-900">{license.license_key}</code>
+          <button type="button" onClick={copy} title="Copy license key" aria-label="Copy license key" className="rounded-md p-1.5 text-slate-500 transition hover:bg-white hover:text-brand-700">
+            <Copy className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 md:grid-cols-3 xl:grid-cols-5">
+        <div>
+          <dt className="text-xs font-medium text-slate-500">Plan</dt>
+          <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-slate-900"><Crown className="h-3.5 w-3.5 text-amber-500" />{license.plan?.name || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-slate-500">Started</dt>
+          <dd className="mt-0.5 text-sm font-medium text-slate-900">{shortDay(license.starts_at)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-slate-500">Expires</dt>
+          <dd className="mt-0.5 text-sm font-medium text-slate-900">{shortDay(license.expires_at)}</dd>
+          <dd className={`text-xs ${expiry.tone}`}>{expiry.text}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-slate-500">Tills bound</dt>
+          <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-slate-900"><Monitor className="h-3.5 w-3.5 text-slate-400" />{limit ? `${bound} of ${limit}` : bound}</dd>
+          {limit ? (
+            <dd className="mt-1.5 h-1.5 w-full max-w-[9rem] rounded-full bg-slate-100">
+              <span className={`block h-1.5 rounded-full ${bound >= limit ? "bg-amber-500" : "bg-brand-600"}`} style={{ width: `${Math.min(100, (bound / limit) * 100)}%` }} />
+            </dd>
+          ) : null}
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-slate-500">Grace period</dt>
+          <dd className="mt-0.5 text-sm font-medium text-slate-900">{license.grace_days ? `${license.grace_days} days` : "None"}</dd>
+        </div>
+      </dl>
+      {notice ? <p className={`mx-5 mb-4 rounded-lg border px-3.5 py-2.5 text-sm ${notice.tone}`}>{notice.text}</p> : null}
+    </div>
+  )
+}
+
 export function BillingsPage() {
   const query = useApiOne("/api/v1/billings")
   const rows = query.data?.data || []
   return (
     <section className="space-y-5">
       <PageHeader section="Billings" title="Billings" description="The store's plan payments: which plan, the period it covers and how it was paid." />
+      <LicenseCard />
       <StatCards
         items={[
           { label: "Payments", value: rows.length, icon: Receipt },
