@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Check, X } from "lucide-react"
+import { X } from "lucide-react"
+import { TickChips } from "./TickChips.jsx"
 import { Modal } from "./Modal.jsx"
 import { Button } from "./Button.jsx"
 import { Input, Textarea } from "./Input.jsx"
@@ -79,29 +80,10 @@ export function FormModal({ open, onClose, title, description, fields, initial =
             }
             if (field.type === "multi") {
               const list = Array.isArray(values[field.key]) ? values[field.key].map(String) : []
-              const toggle = (value) => set(field.key, list.includes(value) ? list.filter((item) => item !== value) : [...list, value])
               return (
                 <div key={field.key} className={span}>
                   <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
-                  <div className="flex flex-wrap gap-2">
-                    {(field.options || []).map((option) => {
-                      const value = String(option.value)
-                      const on = list.includes(value)
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => toggle(value)}
-                          aria-pressed={on}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition ${on ? "bg-brand-50 font-medium text-brand-800 ring-1 ring-inset ring-brand-300" : "bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"}`}
-                        >
-                          <span className={`flex h-4 w-4 items-center justify-center rounded border ${on ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white"}`}>{on ? <Check className="h-3 w-3" /> : null}</span>
-                          {option.label}
-                        </button>
-                      )
-                    })}
-                    {!(field.options || []).length ? <span className="text-sm text-slate-400">Nothing to choose from yet.</span> : null}
-                  </div>
+                  <TickChips options={field.options || []} value={list} onChange={(next) => set(field.key, next)} />
                   {field.hint ? <span className="mt-1 block text-xs text-slate-500">{field.hint}</span> : null}
                 </div>
               )

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { Ban, Boxes, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
+import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
@@ -205,7 +206,8 @@ export function ProductDetailPage() {
 
 const soldAtText = (soldAt) => (soldAt?.scope === "selected" ? (soldAt.locations || []).map((loc) => loc.name).join(", ") || "Selected" : "All locations")
 
-const CATEGORY_FIELDS = [
+/** The category form: its details, tax, discount and where it is sold (every location, or the ones picked). */
+const categoryFields = (locations) => [
   { key: "name", label: "Name", required: true, span: 2 },
   { key: "tax_name", label: "Tax name", placeholder: "e.g. GST" },
   { key: "tax_type", label: "Tax type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
@@ -213,20 +215,21 @@ const CATEGORY_FIELDS = [
   { key: "discount_name", label: "Discount name" },
   { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
   { key: "discount_value", label: "Discount value", type: "number" },
-  { key: "location_scope", label: "Sold at", type: "select", options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
-  { key: "location_ids", label: "Location numbers", placeholder: "e.g. 1, 2", hint: "Only with Selected locations" },
+  { key: "location_scope", label: "Sold at", type: "select", required: true, options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
   { key: "is_active", label: "Active", type: "switch" },
+  { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this category is sold at." },
 ]
 function categoryBody(values) {
   const body = compact({ name: values.name, tax_name: values.tax_name, tax_type: values.tax_type, discount_name: values.discount_name, discount_type: values.discount_type, location_scope: values.location_scope || "all" })
   if (values.tax_value !== undefined && values.tax_value !== "") body.tax_value = Number(values.tax_value)
   if (values.discount_value !== undefined && values.discount_value !== "") body.discount_value = Number(values.discount_value)
-  if (body.location_scope === "selected") body.location_ids = String(values.location_ids || "").split(",").map((part) => Number(part.trim())).filter(Boolean)
+  if (body.location_scope === "selected") body.location_ids = (Array.isArray(values.location_ids) ? values.location_ids : []).map(Number).filter(Boolean)
   if (values.is_active !== undefined) body.isActive = Boolean(values.is_active)
   return body
 }
 
 export function CategoriesListPage() {
+  const locations = useLookup("locations", true)
   const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
@@ -240,7 +243,7 @@ export function CategoriesListPage() {
     { key: "active", header: "Active", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/categories/${row.id}`),
-      onEdit: () => setForm({ id: row.id, initial: { name: row.name, location_scope: row.sold_at?.scope || "all", location_ids: (row.sold_at?.locations || []).map((loc) => loc.id).join(", "), is_active: row.status === "active" } }),
+      onEdit: () => setForm({ id: row.id, initial: { name: row.name, location_scope: row.sold_at?.scope || "all", location_ids: (row.sold_at?.locations || []).map((loc) => String(loc.id)), is_active: row.status === "active" } }),
       onDelete: () => remove(`/api/v1/categories/${row.id}`, `category #${row.id}`),
     })),
   ]
@@ -258,7 +261,7 @@ export function CategoriesListPage() {
         to={(row) => `/categories/${row.id}`}
         selection={{ selected, onChange: setSelected, actions: (keys) => <BulkStatusActions path="/api/v1/categories/bulk" keys={keys} noun="categories" onDone={() => setSelected([])} /> }}
         actions={
-          <Button onClick={() => setForm({ id: null, initial: { location_scope: "all", is_active: true } })}>
+          <Button onClick={() => setForm({ id: null, initial: { location_scope: "all", location_ids: [], is_active: true } })}>
             <Plus className="h-4 w-4" /> Add Category
           </Button>
         }
@@ -276,7 +279,7 @@ export function CategoriesListPage() {
         description={form?.id ? "Change the category's name, tax, discount or locations." : "Group products; a category may carry its own tax and discount."}
         submitLabel={form?.id ? "Save changes" : "Create category"}
         initial={form?.initial || {}}
-        fields={CATEGORY_FIELDS}
+        fields={categoryFields(locations)}
         onSubmit={(values) => (form?.id ? patch("/api/v1/categories/bulk", { id: form.id, ...categoryBody(values) }, "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
       />
     </>

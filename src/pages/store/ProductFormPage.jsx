@@ -303,7 +303,7 @@ export function ProductFormPage() {
         <Section title="Sold at" description="The branches this product (and every variant of it) is sold at.">
           {isAdmin ? (
             <LocationScopeField
-              title="Branches"
+              title="Sold at"
               value={form}
               locations={activeLocations}
               onChange={(next) => setForm((current) => ({ ...current, location_scope: next.location_scope, location_ids: next.location_ids }))}
