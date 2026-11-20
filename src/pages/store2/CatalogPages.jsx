@@ -273,7 +273,7 @@ export function CategoriesListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit category #${form.id}` : "Add Category"}
-        description={form?.id ? `PATCH /api/v1/categories/${form.id}` : "POST /api/v1/categories"}
+        description={form?.id ? "Change the category's name, tax, discount or locations." : "Group products; a category may carry its own tax and discount."}
         submitLabel={form?.id ? "Save changes" : "Create category"}
         initial={form?.initial || {}}
         fields={CATEGORY_FIELDS}

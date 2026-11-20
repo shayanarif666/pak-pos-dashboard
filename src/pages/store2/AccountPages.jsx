@@ -209,7 +209,7 @@ export function TaxesPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit tax #${form.id}` : "Add Tax"}
-        description={form?.id ? "PATCH /api/v1/taxes/bulk" : "POST /api/v1/taxes/bulk — on every product"}
+        description={form?.id ? "Change the tax's name, rate or status." : "A new tax is charged on every product."}
         submitLabel={form?.id ? "Save changes" : "Create tax"}
         initial={form?.initial || {}}
         fields={[
@@ -266,7 +266,7 @@ export function SurchargesPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit surcharge #${form.id}` : "Add Payment Surcharge"}
-        description={form?.id ? "PATCH /api/v1/payment-surcharges/bulk" : "POST /api/v1/payment-surcharges/bulk"}
+        description={form?.id ? "Change what this payment method adds to the bill." : "What a payment method adds on top of its part of the bill."}
         submitLabel={form?.id ? "Save changes" : "Create surcharge"}
         initial={form?.initial || {}}
         fields={[
@@ -290,7 +290,7 @@ export function CurrencyPage() {
   const query = useApiOne("/api/v1/currency")
   return (
     <section className="space-y-5">
-      <PageHeader section="Settings" title="Currency" description="The currency the store sells in (GET /api/v1/currency)." />
+      <PageHeader section="Settings" title="Currency" description="The currency the store sells in." />
       <DetailState query={query}>
         {(currency) => (
           <>

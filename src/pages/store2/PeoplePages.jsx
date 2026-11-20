@@ -76,7 +76,7 @@ export function SuppliersListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit supplier #${form.id}` : "Add Supplier"}
-        description={form?.id ? "PATCH /api/v1/suppliers/bulk" : "POST /api/v1/suppliers/bulk"}
+        description={form?.id ? "Change the supplier's details." : "A supplier the store buys stock from."}
         submitLabel={form?.id ? "Save changes" : "Create supplier"}
         initial={form?.initial || {}}
         fields={SUPPLIER_FIELDS}
@@ -156,7 +156,7 @@ export function CustomersListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit customer #${form.id}` : "Add Customer"}
-        description={form?.id ? "PATCH /api/v1/customers/bulk" : "POST /api/v1/customers/bulk"}
+        description={form?.id ? "Change the customer's details or udhaar." : "A customer, with any udhaar they already owe."}
         submitLabel={form?.id ? "Save changes" : "Create customer"}
         initial={form?.initial || {}}
         fields={CUSTOMER_FIELDS}
@@ -248,7 +248,7 @@ export function LocationsListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit location #${form.id}` : "Add Location"}
-        description={form?.id ? "PATCH /api/v1/locations/bulk" : "POST /api/v1/locations — the manager is optional"}
+        description={form?.id ? "Change the branch's details." : "A new branch. Adding its manager is optional."}
         submitLabel={form?.id ? "Save changes" : "Create location"}
         initial={form?.initial || {}}
         fields={LOCATION_FIELDS(!form?.id)}
@@ -346,7 +346,7 @@ export function StaffListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit staff member #${form.id}` : "Add Staff"}
-        description={form?.id ? "PATCH /api/v1/staff/bulk" : "POST /api/v1/staff/bulk"}
+        description={form?.id ? "Change the staff member's details, role or location." : "A manager or cashier, with the PIN they sign in to the till with."}
         submitLabel={form?.id ? "Save changes" : "Create staff member"}
         initial={form?.initial || {}}
         fields={[
@@ -441,7 +441,7 @@ export function SessionsListPage() {
         open={Boolean(clock)}
         onClose={() => setClock(null)}
         title={clock === "in" ? "Clock in" : "Clock out"}
-        description={`POST /api/v1/staff-sessions/clock-${clock}`}
+        description={clock === "in" ? "Start a shift for a staff member, from now." : "End a staff member's shift, from now."}
         submitLabel={clock === "in" ? "Clock in" : "Clock out"}
         initial={{}}
         fields={[{ key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 }]}
@@ -527,7 +527,7 @@ export function BatchesListPage() {
         open={opening}
         onClose={() => setOpening(false)}
         title="Open Batch"
-        description="POST /api/v1/batches/open"
+        description="Start a cash drawer batch with the cash already in the drawer."
         submitLabel="Open batch"
         initial={{}}
         fields={[
@@ -541,7 +541,7 @@ export function BatchesListPage() {
         open={Boolean(closing)}
         onClose={() => setClosing(null)}
         title={`Close batch #${closing?.id ?? ""}`}
-        description="POST /api/v1/batches/close"
+        description="Count the cash in the drawer to close the batch."
         submitLabel="Close batch"
         initial={{}}
         fields={[{ key: "total_cash", label: "Cash counted in the drawer", type: "number", required: true, span: 2 }]}

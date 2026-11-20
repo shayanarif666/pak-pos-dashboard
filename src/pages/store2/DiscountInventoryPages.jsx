@@ -128,7 +128,7 @@ export function DiscountsPage() {
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title={`Edit ${editing?.type} discount #${editing?.row.id ?? ""}`}
-        description={editing ? `PATCH ${API_OF[editing.type]}/bulk` : ""}
+        description="Change the discount's name, value or status."
         submitLabel="Save changes"
         initial={editing ? { name: editing.row.name, discount_type: editing.row.discount_type, discount_value: editing.row.discount_value, is_active: Boolean(editing.row.is_active) } : {}}
         fields={[
