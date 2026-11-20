@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { X } from "lucide-react"
+import { Check, X } from "lucide-react"
 import { Modal } from "./Modal.jsx"
 import { Button } from "./Button.jsx"
 import { Input, Textarea } from "./Input.jsx"
@@ -8,7 +8,8 @@ import { Switch } from "./Switch.jsx"
 
 /**
  * An add / edit form in a dialog, built from fields:
- *   [{ key, label, type?: text | email | password | number | textarea | select | switch, options?, required?, hint?, placeholder?, span? }]
+ *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
+ * multi: several of options (a list of values), shown as tick chips. showIf: the field shows (and is checked) only when it returns true.
  * onSubmit(values) returns a promise; its error message shows above the buttons and the form stays filled.
  */
 export function FormModal({ open, onClose, title, description, fields, initial = {}, submitLabel = "Save", onSubmit }) {
@@ -28,7 +29,8 @@ export function FormModal({ open, onClose, title, description, fields, initial =
 
   async function submit(event) {
     event.preventDefault()
-    const missing = fields.find((field) => field.required && (values[field.key] === undefined || values[field.key] === ""))
+    const empty = (value) => value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)
+    const missing = fields.find((field) => field.required && (!field.showIf || field.showIf(values)) && empty(values[field.key]))
     if (missing) {
       setError(`${missing.label} is required`)
       return
@@ -59,7 +61,8 @@ export function FormModal({ open, onClose, title, description, fields, initial =
         </div>
         <div className="grid grid-cols-1 gap-4 px-6 py-5 sm:grid-cols-2">
           {fields.map((field) => {
-            const span = field.span === 2 || field.type === "textarea" ? "sm:col-span-2" : ""
+            if (field.showIf && !field.showIf(values)) return null
+            const span = field.span === 2 || field.type === "textarea" || field.type === "multi" ? "sm:col-span-2" : ""
             const label = field.required ? `${field.label} *` : field.label
             const common = { label, hint: field.hint, className: span }
             if (field.type === "select") {
@@ -72,6 +75,35 @@ export function FormModal({ open, onClose, title, description, fields, initial =
                     </option>
                   ))}
                 </Select>
+              )
+            }
+            if (field.type === "multi") {
+              const list = Array.isArray(values[field.key]) ? values[field.key].map(String) : []
+              const toggle = (value) => set(field.key, list.includes(value) ? list.filter((item) => item !== value) : [...list, value])
+              return (
+                <div key={field.key} className={span}>
+                  <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
+                  <div className="flex flex-wrap gap-2">
+                    {(field.options || []).map((option) => {
+                      const value = String(option.value)
+                      const on = list.includes(value)
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => toggle(value)}
+                          aria-pressed={on}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition ${on ? "bg-brand-50 font-medium text-brand-800 ring-1 ring-inset ring-brand-300" : "bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"}`}
+                        >
+                          <span className={`flex h-4 w-4 items-center justify-center rounded border ${on ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white"}`}>{on ? <Check className="h-3 w-3" /> : null}</span>
+                          {option.label}
+                        </button>
+                      )
+                    })}
+                    {!(field.options || []).length ? <span className="text-sm text-slate-400">Nothing to choose from yet.</span> : null}
+                  </div>
+                  {field.hint ? <span className="mt-1 block text-xs text-slate-500">{field.hint}</span> : null}
+                </div>
               )
             }
             if (field.type === "switch") {

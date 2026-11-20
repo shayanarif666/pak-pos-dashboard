@@ -22,13 +22,25 @@ const useStaffOptions = () => useOptions("/api/v1/staff", (row) => `${row.name} 
 
 // ---------------------------------------------------------------- Suppliers
 
-const SUPPLIER_FIELDS = [
+/** The supplier form: its details and where it supplies (every location, or the ones picked). */
+const supplierFields = (locations) => [
   { key: "name", label: "Name", required: true, span: 2 },
   { key: "phone", label: "Phone" },
   { key: "email", label: "Email", type: "email" },
   { key: "payment_terms", label: "Payment terms", placeholder: "e.g. Net 30" },
   { key: "address", label: "Address" },
+  {
+    key: "location_scope",
+    label: "Supplied to",
+    type: "select",
+    required: true,
+    options: [
+      { value: "all", label: "All locations" },
+      { value: "selected", label: "Selected locations" },
+    ],
+  },
   { key: "is_active", label: "Active", type: "switch" },
+  { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this supplier delivers to." },
 ]
 
 export function SuppliersListPage() {
@@ -36,6 +48,7 @@ export function SuppliersListPage() {
   const remove = useRemove()
   const post = usePost()
   const patch = useBulkPatch()
+  const locations = useLocationOptions()
   const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -47,7 +60,11 @@ export function SuppliersListPage() {
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/suppliers/${row.id}`, { state: { row } }),
-      onEdit: () => setForm({ id: row.id, initial: { ...row } }),
+      onEdit: () =>
+        setForm({
+          id: row.id,
+          initial: { ...row, location_scope: row.location_scope || "all", location_ids: (row.locations || []).map((loc) => String(loc.id)) },
+        }),
       onDelete: () => remove(`/api/v1/suppliers/${row.id}`, `supplier #${row.id}`),
     })),
   ]
@@ -64,7 +81,7 @@ export function SuppliersListPage() {
         dateRange
         exportName="suppliers"
         to={(row) => `/suppliers/${row.id}`}
-        actions={<Button onClick={() => setForm({ id: null, initial: { is_active: true } })}><Plus className="h-4 w-4" /> Add Supplier</Button>}
+        actions={<Button onClick={() => setForm({ id: null, initial: { is_active: true, location_scope: "all", location_ids: [] } })}><Plus className="h-4 w-4" /> Add Supplier</Button>}
         kpis={({ rows, pagination }) => [
           { label: "Suppliers", value: pagination?.total ?? rows.length, icon: Handshake },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Handshake, tone: "teal" },
@@ -79,10 +96,16 @@ export function SuppliersListPage() {
         description={form?.id ? "Change the supplier's details." : "A supplier the store buys stock from."}
         submitLabel={form?.id ? "Save changes" : "Create supplier"}
         initial={form?.initial || {}}
-        fields={SUPPLIER_FIELDS}
+        fields={supplierFields(locations)}
         onSubmit={(values) => {
-          const body = { ...compact({ name: values.name, phone: values.phone, email: values.email, payment_terms: values.payment_terms, address: values.address }), isActive: Boolean(values.is_active) }
-          return form.id ? patch("/api/v1/suppliers/bulk", { id: form.id, ...body }, "Supplier updated") : post("/api/v1/suppliers/bulk", { items: [{ ...body, location_scope: "all" }] }, "Supplier created")
+          const scope = values.location_scope === "selected" ? "selected" : "all"
+          const body = {
+            ...compact({ name: values.name, phone: values.phone, email: values.email, payment_terms: values.payment_terms, address: values.address }),
+            location_scope: scope,
+            ...(scope === "selected" ? { location_ids: (values.location_ids || []).map(Number) } : {}),
+            isActive: Boolean(values.is_active),
+          }
+          return form.id ? patch("/api/v1/suppliers/bulk", { id: form.id, ...body }, "Supplier updated") : post("/api/v1/suppliers/bulk", { items: [body] }, "Supplier created")
         }}
       />
     </>
