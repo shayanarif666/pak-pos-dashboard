@@ -14,6 +14,12 @@ import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, useR
 import { LocationBadges } from "./CatalogPages.jsx"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
 
+/** A date as the value of a datetime-local input (local time, to the minute): "2026-11-20T14:05". */
+const localDateTime = (date) => {
+  const pad = (n) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function useOptions(path, label = (row) => row.name) {
   const query = useApiList(path, { limit: 200 })
   return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: label(row) }))
@@ -505,11 +511,19 @@ export function SessionsListPage() {
         open={Boolean(clock)}
         onClose={() => setClock(null)}
         title={clock === "in" ? "Clock in" : "Clock out"}
-        description={clock === "in" ? "Start a shift for a staff member, from now." : "End a staff member's shift, from now."}
+        description={clock === "in" ? "Start a shift for a staff member. The time is now unless you change it." : "End a staff member's shift. The time is now unless you change it."}
         submitLabel={clock === "in" ? "Clock in" : "Clock out"}
-        initial={{}}
-        fields={[{ key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 }]}
-        onSubmit={(values) => post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), items: [{ clocked_at: new Date().toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")}
+        initial={{ clocked_at: localDateTime(new Date()) }}
+        fields={[
+          { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
+          { key: "clocked_at", label: clock === "in" ? "Clock in time" : "Clock out time", type: "datetime-local", required: true, span: 2, hint: "Change it to record a shift that started or ended earlier." },
+        ]}
+        onSubmit={(values) => {
+          const at = new Date(values.clocked_at)
+          if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
+          if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
+          return post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), items: [{ clocked_at: at.toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")
+        }}
       />
     </>
   )
