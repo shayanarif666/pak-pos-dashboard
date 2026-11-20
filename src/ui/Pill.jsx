@@ -61,11 +61,11 @@ const AMBER = [
 const RED = [
   "failed", "revoked", "off", "no", "inactive", "cancelled", "canceled", "voided", "void",
   "expired", "rejected", "critical", "out of stock", "stock_out", "transfer_out",
-  "debit", "suspended", "damage", "theft", "waste", "out",
+  "debit", "suspended", "damage", "theft", "waste", "out", "clock_out", "clocked_out",
 ]
 const VIOLET = ["yearly", "web", "refunded", "refund", "complete_refund", "custom", "mixed", "superadmin"]
 const BRAND = ["pos", "store_admin", "default", "sale"]
-const SLATE = ["closed", "clock_out", "none"]
+const SLATE = ["closed", "none"]
 const WALLETS = ["jazzcash", "easypaisa", "cod", "bank_transfer", "raast", "sadapay", "nayapay", "upaisa", "digital_wallet", "cheque", "online"]
 
 export function statusTone(value) {
