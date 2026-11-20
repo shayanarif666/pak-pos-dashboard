@@ -1,7 +1,8 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { Banknote, Clock, Handshake, KeyRound, Layers, LogIn, LogOut, MapPin, Monitor, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
+import { DataTable } from "../../ui/DataTable.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
@@ -394,17 +395,57 @@ export function StaffListPage() {
   )
 }
 
+/** A staff member (GET /staff/:id) with their sessions history, paged in a table. */
 export function StaffDetailPage() {
   const { id } = useParams()
-  const { row, isPending, error, notFound } = useRowFromList("/api/v1/staff", id)
+  const [paging, setPaging] = useState({ page: 1, limit: 10 })
+  const query = useApiOne(`/api/v1/staff/${id}`, paging)
+  // Keep the last reply on screen while the next page of sessions loads.
+  const last = useRef(null)
+  if (query.data) last.current = query.data
+  const shown = query.data || last.current
+  const pagination = shown?.pagination
+  const sessionColumns = [
+    { key: "id", header: "Session #", render: (row) => <IdChip value={row.id} /> },
+    { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
+    { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
+    { key: "closing_at", header: "Clock out", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">On shift</span>) },
+    { key: "hours_worked", header: "Hours", align: "right", render: (row) => `${Number(row.hours_worked || 0).toFixed(1)} h` },
+    { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+  ]
   return (
-    <DetailState query={{ isPending, error: error || (notFound ? new Error("Staff member not found") : null), data: { data: row } }}>
+    <DetailState query={{ isPending: !shown && query.isPending, error: !shown ? query.error : null, data: shown }}>
       {(staff) => (
         <section className="space-y-5">
           <PageHeader back={<BackLink to="/staff" label="Staff" />} section={`Staff #${staff.id}`} title={staff.name} description={staff.email} actions={<span className="flex gap-2"><Badge value={staff.role} /><Badge value={staff.status} /></span>} />
+          <StatCards
+            items={[
+              { label: "Sessions", value: staff.sessions_total ?? 0, hint: "Every clock in", icon: Clock },
+              { label: "Right now", value: staff.status === "clock_in" ? "On shift" : "Clocked out", icon: LogIn, tone: staff.status === "clock_in" ? "teal" : "amber" },
+              { label: "Location", value: staff.location?.name || "—", icon: MapPin, tone: "sky" },
+              { label: "Role", value: String(staff.role || "—").replaceAll("_", " "), hint: staff.is_active ? "Active" : "Inactive", icon: UserCog, tone: "violet" },
+            ]}
+          />
           <DetailCard title="Staff member" icon={UserCog}>
-            <KeyValues items={[["Name", staff.name], ["Email", staff.email], ["Phone", staff.phone], ["Role", staff.role], ["Location", staff.location?.name], ["PIN", staff.pin], ["Shift", staff.status], ["Status", staff.is_active ? "Active" : "Inactive"]]} />
+            <KeyValues items={[["Name", staff.name], ["Email", staff.email], ["Phone", staff.phone], ["Role", staff.role], ["Location", staff.location?.name], ["PIN", staff.pin], ["Shift", staff.status === "clock_in" ? "On shift" : "Clocked out"], ["Status", staff.is_active ? "Active" : "Inactive"]]} />
           </DetailCard>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900">Sessions history</h2>
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{staff.sessions_total ?? 0}</span>
+            </div>
+            <DataTable
+              columns={sessionColumns}
+              rows={staff.sessions || []}
+              loading={query.isFetching && !query.data}
+              defaultPageSize={paging.limit}
+              server={{
+                total: pagination?.total ?? (staff.sessions || []).length,
+                onChange: (next) => setPaging((current) => (current.page === next.page && current.limit === next.limit ? current : { page: next.page, limit: next.limit })),
+              }}
+              emptyText="No sessions yet — this staff member has not clocked in."
+            />
+          </div>
         </section>
       )}
     </DetailState>
