@@ -26,6 +26,7 @@ function useOptions(path, label = (row) => row.name) {
 }
 const useLocationOptions = () => useOptions("/api/v1/locations/lists")
 const useStaffOptions = () => useOptions("/api/v1/staff", (row) => `${row.name} (${row.role})`)
+const useDeviceOptions = () => useOptions("/api/v1/devices", (row) => `${row.name} · #${row.id}${row.location?.name ? ` · ${row.location.name}` : ""}`)
 
 // ---------------------------------------------------------------- Suppliers
 
@@ -467,6 +468,7 @@ export function SessionsListPage() {
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
+  const deviceOptions = useDeviceOptions()
   const [clock, setClock] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -516,13 +518,14 @@ export function SessionsListPage() {
         initial={{ clocked_at: localDateTime(new Date()) }}
         fields={[
           { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
+          { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "No device", span: 2, hint: clock === "in" ? "The till they clock in on. It must be at their location." : "The till they clock out on. It must be at the shift's location." },
           { key: "clocked_at", label: clock === "in" ? "Clock in time" : "Clock out time", type: "datetime-local", required: true, span: 2, hint: "Change it to record a shift that started or ended earlier." },
         ]}
         onSubmit={(values) => {
           const at = new Date(values.clocked_at)
           if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
           if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
-          return post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), items: [{ clocked_at: at.toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")
+          return post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ clocked_at: at.toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")
         }}
       />
     </>
