@@ -32,7 +32,13 @@ const DEVICE_COLUMNS = [
   { key: "clock_in_device_id", header: "In device", render: (row) => deviceCell(row.clock_in_device_id) },
   { key: "clock_out_device_id", header: "Out device", render: (row) => deviceCell(row.clock_out_device_id) },
 ]
-const useDeviceOptions = () => useOptions("/api/v1/devices", (row) => `${row.name} · #${row.id}${row.location?.name ? ` · ${row.location.name}` : ""}`)
+const deviceLabel = (row) => `${row.name} · #${row.id}${row.location?.name ? ` · ${row.location.name}` : ""}`
+const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
+/** The tills at one location (all of them when the location is not known), as select options. */
+function useLocationDeviceOptions(locationId) {
+  const query = useApiList("/api/v1/devices", { limit: 200 })
+  return (query.data?.rows || []).filter((row) => locationId == null || row.location?.id === locationId).map((row) => ({ value: String(row.id), label: deviceLabel(row) }))
+}
 
 // ---------------------------------------------------------------- Suppliers
 
@@ -476,7 +482,10 @@ export function SessionsListPage() {
   const post = usePost()
   const staffOptions = useStaffOptions()
   const deviceOptions = useDeviceOptions()
+  const patch = useBulkPatch()
   const [clock, setClock] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
@@ -488,6 +497,7 @@ export function SessionsListPage() {
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/sessions/${row.id}`, { state: { row } }),
+      onEdit: () => setEditing(row),
       onDelete: () => remove(`/api/v1/staff-sessions/${row.id}`, `session #${row.id}`),
     })),
   ]
@@ -534,6 +544,49 @@ export function SessionsListPage() {
           if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
           if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
           return post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ clocked_at: at.toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")
+        }}
+      />
+      <FormModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit session #${editing?.id ?? ""}`}
+        description={[editing?.staff?.name, editing?.location?.name].filter(Boolean).join(" · ")}
+        submitLabel="Save changes"
+        initial={
+          editing
+            ? {
+                clock_in_at: editing.opening_at ? localDateTime(new Date(editing.opening_at)) : "",
+                clock_out_at: editing.closing_at ? localDateTime(new Date(editing.closing_at)) : "",
+                clock_in_device_id: editing.clock_in_device_id == null ? "" : String(editing.clock_in_device_id),
+                clock_out_device_id: editing.clock_out_device_id == null ? "" : String(editing.clock_out_device_id),
+              }
+            : {}
+        }
+        fields={[
+          { key: "clock_in_at", label: "Clock in time", type: "datetime-local", required: true },
+          { key: "clock_in_device_id", label: "Clock in device", type: "select", options: editDeviceOptions, placeholder: "No device" },
+          { key: "clock_out_at", label: "Clock out time", type: "datetime-local", hint: editing?.closing_at ? undefined : "Set it to close the shift (they are still clocked in)." },
+          { key: "clock_out_device_id", label: "Clock out device", type: "select", options: editDeviceOptions, placeholder: "No device" },
+        ]}
+        onSubmit={(values) => {
+          const start = new Date(values.clock_in_at)
+          const end = values.clock_out_at ? new Date(values.clock_out_at) : null
+          if (Number.isNaN(start.getTime()) || (end && Number.isNaN(end.getTime()))) throw new Error("Pick a valid date and time")
+          if (start.getTime() > Date.now() + 60000 || (end && end.getTime() > Date.now() + 60000)) throw new Error("The time cannot be in the future")
+          if (end && end <= start) throw new Error("Clock out must be after clock in")
+          if (!end && editing.closing_at) throw new Error("A closed shift needs a clock out time")
+          const device = (value) => (value ? Number(value) : null)
+          return patch(
+            "/api/v1/staff-sessions/bulk",
+            {
+              id: editing.id,
+              clock_in_at: start.toISOString(),
+              ...(end ? { clock_out_at: end.toISOString() } : {}),
+              clock_in_device_id: device(values.clock_in_device_id),
+              clock_out_device_id: device(values.clock_out_device_id),
+            },
+            "Session updated"
+          )
         }}
       />
     </>
