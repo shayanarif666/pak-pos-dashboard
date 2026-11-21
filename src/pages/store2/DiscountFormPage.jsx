@@ -8,6 +8,7 @@ import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { Switch } from "../../ui/Switch.jsx"
+import { money } from "../../ui/cells.jsx"
 import { usePost } from "./common.jsx"
 
 /*
@@ -45,6 +46,40 @@ function Section({ title, description, actions, children }) {
       </div>
       {children}
     </section>
+  )
+}
+
+/** The prices of a product / variant (POS shape): one unit, and one pack when it is a pack product. */
+function pricesOf(row) {
+  if (!row) return null
+  const packSize = row.is_pack_product && Number(row.pack_size) >= 2 ? Number(row.pack_size) : null
+  return {
+    unit: row.selling_price == null ? null : Number(row.selling_price),
+    pack: packSize && row.pack_selling_price != null ? Number(row.pack_selling_price) : null,
+    packSize,
+    sellsLoose: !packSize || row.sell_loose !== false,
+  }
+}
+
+/** The price strip of a picked product: what one unit and one pack sell for. */
+function PriceStrip({ row, unit }) {
+  const prices = pricesOf(row)
+  if (!prices || (prices.unit == null && prices.pack == null)) return null
+  return (
+    <div className="mt-3 flex flex-wrap gap-2 text-sm">
+      {prices.unit != null && prices.sellsLoose ? (
+        <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
+          <span className="text-slate-500">Unit price</span> <span className="font-semibold tabular-nums text-slate-900">{money(prices.unit)}</span>
+          <span className="text-xs text-slate-500"> / {unit || "unit"}</span>
+        </span>
+      ) : null}
+      {prices.pack != null ? (
+        <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
+          <span className="text-slate-500">Pack price</span> <span className="font-semibold tabular-nums text-slate-900">{money(prices.pack)}</span>
+          <span className="text-xs text-slate-500"> / pack of {prices.packSize} {unit || "units"}</span>
+        </span>
+      ) : null}
+    </div>
   )
 }
 
@@ -110,6 +145,7 @@ function ProductLine({ line, onChange, onRemove, withQty = true, label = "Produc
           ) : null}
         </div>
       ) : null}
+      {product && chosen ? <PriceStrip row={chosen} unit={product.unit} /> : null}
     </div>
   )
 }
@@ -142,6 +178,13 @@ export function DiscountFormPage() {
   const [period, setPeriod] = useState({ start_at: "", end_at: "" })
   // Bulk: one product and its tiers.
   const [bulkLine, setBulkLine] = useState(() => newLine())
+  // The bulk product's detail (the same query ProductLine reads), for the price after each tier.
+  const bulkProductQuery = useProductQuery(bulkLine.product?.id ?? null, {}, { enabled: type === "bulk" && Boolean(bulkLine.product) })
+  const bulkProduct = bulkLine.product ? bulkProductQuery.data : null
+  const bulkRow = bulkProduct ? (bulkProduct.has_variants ? (bulkProduct.variants || []).find((row) => String(row.id) === String(bulkLine.variant_id)) : bulkProduct) : null
+  const bulkPrices = pricesOf(bulkRow)
+  // A tier counts packs when the discount is counted in packs: the price it cuts is the pack's.
+  const tierBase = bulkPrices ? (bulkLine.sale_unit === "pack" && bulkPrices.pack != null ? { price: bulkPrices.pack, per: "pack" } : bulkPrices.unit != null ? { price: bulkPrices.unit, per: bulkProduct?.unit || "unit" } : null) : null
   const [tiers, setTiers] = useState(() => [newTier()])
   // Bundle: the products bought together and the reward.
   const [buyLines, setBuyLines] = useState(() => [newLine()])
@@ -289,7 +332,7 @@ export function DiscountFormPage() {
             </Section>
             <Section
               title="Tiers"
-              description="From each qty on, every unit costs less. A pack product counts packs when it is counted in packs."
+              description={tierBase ? `From each qty on, every ${tierBase.per} costs less than ${money(tierBase.price)}. A pack product counts packs when it is counted in packs.` : "From each qty on, every unit costs less. A pack product counts packs when it is counted in packs."}
               actions={
                 <Button type="button" variant="ghost" onClick={() => setTiers((current) => [...current, newTier()])}>
                   <Plus className="h-4 w-4" /> Add tier
@@ -300,7 +343,7 @@ export function DiscountFormPage() {
                 {tiers.map((tier, index) => {
                   const set = (fields) => setTiers((current) => current.map((row) => (row.key === tier.key ? { ...row, ...fields } : row)))
                   return (
-                    <div key={tier.key} className="grid items-end gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                    <div key={tier.key} className="grid items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
                       <Input label={`Tier ${index + 1}: from qty *`} type="number" min="1" step="1" value={tier.min_qty} onChange={(e) => set({ min_qty: e.target.value })} />
                       <Select label="Type" value={tier.discount_type} onChange={(e) => set({ discount_type: e.target.value })}>
                         {VALUE_TYPES.map((row) => (
@@ -309,11 +352,25 @@ export function DiscountFormPage() {
                           </option>
                         ))}
                       </Select>
-                      <Input label={tier.discount_type === "percentage" ? "Off each unit (%) *" : "Off each unit (Rs) *"} type="number" min="0" step="0.01" value={tier.discount_value} onChange={(e) => set({ discount_value: e.target.value })} />
+                      <Input
+                        label={`Off each ${bulkLine.sale_unit === "pack" ? "pack" : "unit"} (${tier.discount_type === "percentage" ? "%" : "Rs"}) *`}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={tier.discount_value}
+                        onChange={(e) => set({ discount_value: e.target.value })}
+                        hint={
+                          tierBase && Number(tier.discount_value) > 0
+                            ? `${money(tierBase.price)} → ${money(Math.max(0, tier.discount_type === "percentage" ? tierBase.price * (1 - Number(tier.discount_value) / 100) : tierBase.price - Number(tier.discount_value)))} per ${tierBase.per}`
+                            : undefined
+                        }
+                      />
                       {tiers.length > 1 ? (
+                        <span className="sm:pt-7">
                         <Button variant="icon" type="button" aria-label={`Remove tier ${index + 1}`} title="Remove" onClick={() => setTiers((current) => current.filter((row) => row.key !== tier.key))}>
                           <Trash2 className="h-4 w-4 text-rose-600" />
                         </Button>
+                        </span>
                       ) : (
                         <span />
                       )}
