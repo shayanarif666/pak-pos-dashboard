@@ -629,6 +629,8 @@ export function BatchesListPage() {
   const deviceOptions = useDeviceOptions()
   const [opening, setOpening] = useState(false)
   const [closing, setClosing] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const patchBatch = useBulkPatch()
   const columns = [
     { key: "id", header: "Batch #", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
@@ -648,7 +650,7 @@ export function BatchesListPage() {
       header: "Actions",
       align: "right",
       render: (row) => (
-        <RowActions onView={() => navigate(`/batches/${row.id}`, { state: { row } })} onDelete={() => remove(`/api/v1/batches/${row.id}`, `batch #${row.id}`)}>
+        <RowActions onView={() => navigate(`/batches/${row.id}`, { state: { row } })} onEdit={() => setEditing(row)} onDelete={() => remove(`/api/v1/batches/${row.id}`, `batch #${row.id}`)}>
           {row.status === "open" ? (
             <Button variant="soft" className="min-h-9 px-3 py-1.5" onClick={(event) => { event.stopPropagation(); setClosing(row) }}>
               <KeyRound className="h-3.5 w-3.5" /> Close
@@ -701,6 +703,70 @@ export function BatchesListPage() {
           if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
           if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
           return post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: at.toISOString() }] }, "Batch opened")
+        }}
+      />
+      {/* Edit batch (PATCH /batches/bulk): the open / close fields; cash in / out and the note only change when filled.
+          Expected cash and the variance are worked out again by the API. */}
+      <FormModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit batch #${editing?.id ?? ""}`}
+        description={[editing?.staff?.name, editing?.location?.name].filter(Boolean).join(" · ")}
+        submitLabel="Save changes"
+        initial={
+          editing
+            ? {
+                opening_amount: editing.opening_amount == null ? "" : String(editing.opening_amount),
+                opened_at: editing.opening_at ? localDateTime(new Date(editing.opening_at)) : "",
+                total_cash: editing.total_cash == null ? "" : String(editing.total_cash),
+                closed_at: editing.closing_at ? localDateTime(new Date(editing.closing_at)) : "",
+                cash_in: "",
+                cash_out: "",
+                note: "",
+              }
+            : {}
+        }
+        fields={[
+          { key: "opening_amount", label: "Opening cash", type: "number", required: true },
+          { key: "opened_at", label: "Opened at", type: "datetime-local", required: true },
+          ...(editing?.status === "closed"
+            ? [
+                { key: "total_cash", label: "Total cash counted", type: "number", required: true },
+                { key: "closed_at", label: "Closed at", type: "datetime-local", required: true },
+              ]
+            : []),
+          { key: "cash_in", label: "Cash in", type: "number", hint: "Cash put in during the batch. Empty = unchanged." },
+          { key: "cash_out", label: "Cash out", type: "number", hint: "Cash taken out during the batch. Empty = unchanged." },
+          { key: "note", label: "Note", type: "textarea", placeholder: "e.g. Float topped up", hint: "Empty = unchanged." },
+        ]}
+        onSubmit={(values) => {
+          const opened = new Date(values.opened_at)
+          if (Number.isNaN(opened.getTime())) throw new Error("Pick a valid open time")
+          if (opened.getTime() > Date.now() + 60000) throw new Error("The open time cannot be in the future")
+          const row = { id: editing.id }
+          const amount = Number(values.opening_amount)
+          if (values.opening_amount === "" || Number.isNaN(amount) || amount < 0) throw new Error("Opening cash must be 0 or more")
+          if (amount !== Number(editing.opening_amount)) row.opening_amount = amount
+          if (opened.getTime() !== new Date(localDateTime(new Date(editing.opening_at))).getTime()) row.opening_at = opened.toISOString()
+          if (editing.status === "closed") {
+            const closed = new Date(values.closed_at)
+            if (Number.isNaN(closed.getTime())) throw new Error("Pick a valid close time")
+            if (closed.getTime() > Date.now() + 60000) throw new Error("The close time cannot be in the future")
+            if (closed < opened) throw new Error("The batch cannot close before it opened")
+            const counted = Number(values.total_cash)
+            if (values.total_cash === "" || Number.isNaN(counted) || counted < 0) throw new Error("Total cash must be 0 or more")
+            if (counted !== Number(editing.total_cash)) row.total_cash = counted
+            if (closed.getTime() !== new Date(localDateTime(new Date(editing.closing_at))).getTime()) row.closing_at = closed.toISOString()
+          }
+          for (const key of ["cash_in", "cash_out"]) {
+            if (values[key] === "" || values[key] == null) continue
+            const value = Number(values[key])
+            if (Number.isNaN(value) || value < 0) throw new Error(`${key === "cash_in" ? "Cash in" : "Cash out"} must be 0 or more`)
+            row[key] = value
+          }
+          if (values.note?.trim()) row.note = values.note.trim()
+          if (Object.keys(row).length === 1) throw new Error("Nothing changed")
+          return patchBatch("/api/v1/batches/bulk", row, "Batch updated")
         }}
       />
       {/* Close Batch: from the header (pick the staff member and the till) or a row's Close (that batch, filled in).
