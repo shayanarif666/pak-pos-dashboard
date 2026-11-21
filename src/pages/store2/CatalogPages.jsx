@@ -182,7 +182,7 @@ export function ProductDetailPage() {
                 <MiniTable
                   columns={[
                     { key: "id", header: "#", render: (row) => <IdChip value={row.id} prefix="" /> },
-                    { key: "name", header: "Variant", render: (row) => <ProductCell product={{ title: row.name, sku: row.sku }} /> },
+                    { key: "name", header: "Variant", render: (row) => <ProductCell product={{ title: row.name, sku: row.sku }} image={row.image || product.image || null} /> },
                     { key: "barcode", header: "Barcode", render: (row) => <span className="font-mono text-xs">{row.barcode || "—"}</span> },
                     { key: "cost_price", header: "Cost", align: "right", render: (row) => money(row.cost_price) },
                     { key: "selling_price", header: "Price", align: "right", render: (row) => <Money value={row.selling_price} /> },
@@ -342,7 +342,7 @@ const STOCK_STATUS = [
 export function StockListPage() {
   const navigate = useNavigate()
   const columns = [
-    { key: "product", header: "Product", render: (row) => <span className="font-semibold text-slate-900">{row.product.title}</span> },
+    { key: "product", header: "Product", render: (row) => <ProductCell product={{ title: row.product.title, sku: row.product.sku, image: row.product.image }} /> },
     { key: "variants", header: "Variants", align: "center", render: (row) => (row.product.variants?.length ? <Pill tone="indigo" dot={false}>{row.product.variants.length} {row.product.variants.length === 1 ? "variant" : "variants"}</Pill> : <span className="text-slate-400">—</span>) },
     { key: "locations", header: "Locations", render: (row) => <LocationBadges names={locationNames(row.product)} /> },
     actionsColumn((row) => ({ onView: () => navigate(`/stock/${row.product.id}`, { state: { row } }) })),
@@ -382,7 +382,7 @@ export function StockDetailPage() {
           <section className="space-y-5">
             <PageHeader back={<BackLink to="/stock" label="Stock" />} section={`Product #${product.id}`} title={product.title} description={[product.sku, product.unit].filter(Boolean).join(" · ")} />
             {lines.map((line) => (
-              <DetailCard key={line.id ?? "product"} title={line.name || product.title} hint={line.sku} icon={Warehouse} actions={line.total_qty != null ? <Pill tone="brand" dot={false}>{qty(line.total_qty)} in stock</Pill> : null}>
+              <DetailCard key={line.id ?? "product"} title={<ProductCell product={{ title: line.name || product.title, sku: line.sku }} image={line.image || product.image || null} />} actions={line.total_qty != null ? <Pill tone="brand" dot={false}>{qty(line.total_qty)} in stock</Pill> : null}>
                 {(line.stock || []).length ? (
                   <div className="space-y-4">
                     {line.stock.map((stock) => (
