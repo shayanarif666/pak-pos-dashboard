@@ -184,6 +184,15 @@ export function DiscountFormPage() {
   const bulkRow = bulkProduct ? (bulkProduct.has_variants ? (bulkProduct.variants || []).find((row) => String(row.id) === String(bulkLine.variant_id)) : bulkProduct) : null
   const bulkPrices = pricesOf(bulkRow)
   // A tier counts packs when the discount is counted in packs: the price it cuts is the pack's.
+  // The tier's preview: the total of its qty (qty × price) before and after the discount value.
+  const tierHint = (tier) => {
+    const count = Number(tier.min_qty)
+    const amount = Number(tier.discount_value)
+    if (!tierBase || !(count > 0) || !(amount > 0)) return undefined
+    const total = count * tierBase.price
+    const after = Math.max(0, tier.discount_type === "percentage" ? total * (1 - amount / 100) : total - amount)
+    return `${count} × ${money(tierBase.price)} = ${money(total)} → ${money(after)} (${money(total - after)} off)`
+  }
   const tierBase = bulkPrices ? (bulkLine.sale_unit === "pack" && bulkPrices.pack != null ? { price: bulkPrices.pack, per: "pack" } : bulkPrices.unit != null ? { price: bulkPrices.unit, per: bulkProduct?.unit || "unit" } : null) : null
   const [tiers, setTiers] = useState(() => [newTier()])
   // Bundle: the products bought together and the reward.
@@ -222,6 +231,10 @@ export function DiscountFormPage() {
         seen.add(Number(tier.min_qty))
         const bad = valueError(tier.discount_type, tier.discount_value, `Tier ${index + 1}`)
         if (bad) return { error: bad }
+        // A fixed amount cannot be more than what the tier's qty costs.
+        if (tier.discount_type === "fixed" && tierBase && Number(tier.discount_value) > Number(tier.min_qty) * tierBase.price) {
+          return { error: `Tier ${index + 1}: Rs ${tier.discount_value} off is more than ${tier.min_qty} × ${money(tierBase.price)}.` }
+        }
       }
       const { qty: _qty, ...product } = lineBody(bulkLine, { withQty: false })
       return {
@@ -332,7 +345,7 @@ export function DiscountFormPage() {
             </Section>
             <Section
               title="Tiers"
-              description={tierBase ? `From each qty on, every ${tierBase.per} costs less than ${money(tierBase.price)}. A pack product counts packs when it is counted in packs.` : "From each qty on, every unit costs less. A pack product counts packs when it is counted in packs."}
+              description={`Buying the tier's qty gets the discount value off its total — a percentage, or a fixed amount in Rs.${tierBase ? ` One ${tierBase.per} sells for ${money(tierBase.price)}.` : ""} A pack product counts packs when it is counted in packs.`}
               actions={
                 <Button type="button" variant="ghost" onClick={() => setTiers((current) => [...current, newTier()])}>
                   <Plus className="h-4 w-4" /> Add tier
@@ -353,17 +366,14 @@ export function DiscountFormPage() {
                         ))}
                       </Select>
                       <Input
-                        label={`Off each ${bulkLine.sale_unit === "pack" ? "pack" : "unit"} (${tier.discount_type === "percentage" ? "%" : "Rs"}) *`}
+                        label="Discount Value *"
                         type="number"
                         min="0"
                         step="0.01"
                         value={tier.discount_value}
                         onChange={(e) => set({ discount_value: e.target.value })}
-                        hint={
-                          tierBase && Number(tier.discount_value) > 0
-                            ? `${money(tierBase.price)} → ${money(Math.max(0, tier.discount_type === "percentage" ? tierBase.price * (1 - Number(tier.discount_value) / 100) : tierBase.price - Number(tier.discount_value)))} per ${tierBase.per}`
-                            : undefined
-                        }
+                        placeholder={tier.discount_type === "percentage" ? "e.g. 10 (%)" : "e.g. 100 (Rs)"}
+                        hint={tierHint(tier)}
                       />
                       {tiers.length > 1 ? (
                         <span className="sm:pt-7">
