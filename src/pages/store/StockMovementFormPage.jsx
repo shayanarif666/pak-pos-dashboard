@@ -500,7 +500,7 @@ function MovementItem({ index, item, onChange, onRemove, suppliers, locations, c
                             {!isIn && ticked && lots.length ? (
                               // Stock out / adjustment: which lot (default: the one that expires first).
                               <select
-                                aria-label={`Lot of ${target.label} at ${location.name}`}
+                                aria-label={`Stock # of ${target.label} at ${location.name}`}
                                 value={cell.lot_id || ""}
                                 onChange={(e) => patchCell(target, location.id, "lot_id", e.target.value)}
                                 className="mt-1 h-8 w-40 rounded-lg border border-slate-300 bg-white px-2 text-xs outline-none focus:border-brand-600"

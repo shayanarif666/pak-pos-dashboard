@@ -315,7 +315,7 @@ export function MovementDetailPage() {
         <section className="space-y-5">
           <PageHeader back={<BackLink to="/movements" label="Stock Movements" />} section={`Movement #${move.id}`} title={`${move.product?.title || ""}${move.variant ? ` - ${move.variant.name}` : ""}`} description={dateTime(move.created_at)} actions={<Badge value={move.movement_type} />} />
           <DetailCard title="Movement" icon={ArrowLeftRight}>
-            <KeyValues items={[["Type", move.movement_type], ["Reason", move.reason], ["Note", move.reason_note], ["Qty", qty(move.qty)], ["Location", move.location?.name], ["Staff", move.staff?.name], ["Supplier", move.supplier?.name], ["Lot", move.lot ? `Lot ${move.lot.id}${move.lot.expiry_date ? ` · expires ${move.lot.expiry_date}` : ""}` : null], ["Product SKU", move.variant?.sku || move.product?.sku], ["Barcode", move.variant?.barcode || move.product?.barcode]]} />
+            <KeyValues items={[["Type", move.movement_type], ["Reason", move.reason], ["Note", move.reason_note], ["Qty", qty(move.qty)], ["Location", move.location?.name], ["Staff", move.staff?.name], ["Supplier", move.supplier?.name], ["Stock #", move.lot ? `#${move.lot.id}${move.lot.expiry_date ? ` · expires ${move.lot.expiry_date}` : ""}` : null], ["Product SKU", move.variant?.sku || move.product?.sku], ["Barcode", move.variant?.barcode || move.product?.barcode]]} />
           </DetailCard>
         </section>
       )}

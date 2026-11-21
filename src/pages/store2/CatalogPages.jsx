@@ -524,7 +524,7 @@ function StockByLocation({ stocks, product }) {
       row.reason = values.reason || "count"
       if (values.reason_note?.trim()) row.reason_note = values.reason_note.trim()
     }
-    return patch("/api/v1/product-stocks/bulk", row, "Lot updated")
+    return patch("/api/v1/product-stocks/bulk", row, "Stock updated")
   }
 
   return (
@@ -533,7 +533,7 @@ function StockByLocation({ stocks, product }) {
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="w-10 px-3 py-2.5" aria-label="Open lots" />
+              <th className="w-10 px-3 py-2.5" aria-label="Open stock entries" />
               <th className="px-3 py-2.5">Location</th>
               <th className="px-3 py-2.5 text-right">Qty</th>
               <th className="px-3 py-2.5 text-right">Remaining packs</th>
@@ -541,7 +541,7 @@ function StockByLocation({ stocks, product }) {
               <th className="px-3 py-2.5 text-right">Loose items</th>
               <th className="px-3 py-2.5">Low stock at</th>
               <th className="px-3 py-2.5">Status</th>
-              <th className="px-3 py-2.5 text-right">Lots</th>
+              <th className="px-3 py-2.5 text-right">Stocks</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -557,7 +557,7 @@ function StockByLocation({ stocks, product }) {
                         type="button"
                         onClick={() => toggle(id)}
                         aria-expanded={expanded}
-                        aria-label={`${expanded ? "Hide" : "Show"} lots at ${row.location?.name}`}
+                        aria-label={`${expanded ? "Hide" : "Show"} stock at ${row.location?.name}`}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                       >
                         <ChevronRight className={`h-4 w-4 transition-transform ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />
@@ -586,7 +586,7 @@ function StockByLocation({ stocks, product }) {
                           <table className="w-full text-left text-sm">
                             <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                               <tr className="border-b border-slate-100">
-                                <th className="px-3 py-2">Lot</th>
+                                <th className="px-3 py-2">Stock #</th>
                                 <th className="px-3 py-2">Received</th>
                                 <th className="px-3 py-2">Supplier</th>
                                 <th className="px-3 py-2 text-right">Qty</th>
@@ -611,8 +611,8 @@ function StockByLocation({ stocks, product }) {
                                       <button
                                         type="button"
                                         onClick={() => setEditing({ stock: row, lot: item })}
-                                        aria-label={`Edit lot ${item.id}`}
-                                        title="Edit lot"
+                                        aria-label={`Edit stock ${item.id}`}
+                                        title="Edit stock"
                                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-brand-700"
                                       >
                                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -622,7 +622,7 @@ function StockByLocation({ stocks, product }) {
                                 ))
                               ) : (
                                 <tr>
-                                  <td colSpan={8} className="px-3 py-4 text-center text-slate-500">No lots.</td>
+                                  <td colSpan={8} className="px-3 py-4 text-center text-slate-500">No stock entries.</td>
                                 </tr>
                               )}
                             </tbody>
@@ -640,9 +640,9 @@ function StockByLocation({ stocks, product }) {
       <FormModal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title={`Edit lot #${lot?.id ?? ""}${stock?.location?.name ? ` · ${stock.location.name}` : ""}`}
-        description={`The lot's new total${pack ? " in packs and loose items" : ""} and its expiry. A qty change is saved as a stock movement for the difference.`}
-        submitLabel="Save lot"
+        title={`Edit stock #${lot?.id ?? ""}${stock?.location?.name ? ` · ${stock.location.name}` : ""}`}
+        description={`This stock's new total${pack ? " in packs and loose items" : ""} and its expiry. A qty change is saved as a stock movement for the difference.`}
+        submitLabel="Save stock"
         initial={initial}
         fields={fields}
         onSubmit={submit}
