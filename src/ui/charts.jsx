@@ -91,10 +91,13 @@ function niceCeil(value) {
   return step * power
 }
 
-export const CHART_COLORS = ["#16a34a", "#2563eb", "#f59e0b", "#0d9488", "#8b5cf6", "#64748b", "#ef4444"]
+// Categorical hues in a fixed order (validated: lightness band, chroma, colour-blind separation, 3:1 on white).
+// Red is kept for status (short / loss), never a series.
+export const CHART_COLORS = ["#16a34a", "#2563eb", "#d97706", "#0d9488", "#7c3aed", "#db2777", "#0284c7"]
 
 /** A donut: slices = [{ label, value, color? }]; the centre shows `center` (two lines). */
-export function Donut({ slices, size = 168, thickness = 22, center = null }) {
+export function Donut({ slices, size = 168, thickness = 22, center = null, format = (value) => String(value) }) {
+  const [hover, setHover] = useState(null)
   const total = slices.reduce((sum, slice) => sum + Math.max(0, Number(slice.value || 0)), 0)
   const r = (size - thickness) / 2
   const c = 2 * Math.PI * r
@@ -118,6 +121,9 @@ export function Donut({ slices, size = 168, thickness = 22, center = null }) {
                   strokeWidth={thickness}
                   strokeDasharray={`${Math.max(0, dash - 1.5)} ${c - Math.max(0, dash - 1.5)}`}
                   strokeDashoffset={-offset}
+                  onMouseEnter={() => setHover(index)}
+                  onMouseLeave={() => setHover(null)}
+                  style={{ cursor: "default", opacity: hover == null || hover === index ? 1 : 0.45 }}
                 />
               )
               offset += dash
@@ -125,8 +131,33 @@ export function Donut({ slices, size = 168, thickness = 22, center = null }) {
             })
           : null}
       </svg>
-      {center ? <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{center}</div> : null}
+      {hover != null && slices[hover] ? (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+          <span className="max-w-full truncate text-xs font-medium text-slate-600">{slices[hover].label}</span>
+          <span className="text-base font-semibold tabular-nums text-slate-900">{format(slices[hover].value)}</span>
+          <span className="text-[11px] tabular-nums text-slate-500">{total ? Math.round((Number(slices[hover].value || 0) / total) * 100) : 0}%</span>
+        </div>
+      ) : center ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{center}</div>
+      ) : null}
     </div>
+  )
+}
+
+/** The legend of a donut: a colour swatch, the name and its value / share (text stays in ink colours). */
+export function DonutLegend({ slices, format = (value) => String(value) }) {
+  const total = slices.reduce((sum, slice) => sum + Math.max(0, Number(slice.value || 0)), 0)
+  return (
+    <ul className="w-full min-w-0 space-y-2">
+      {slices.map((slice, index) => (
+        <li key={slice.label} className="flex items-center gap-2 text-sm">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: slice.color || CHART_COLORS[index % CHART_COLORS.length] }} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-slate-700">{slice.label}</span>
+          <span className="font-medium tabular-nums text-slate-900">{format(slice.value)}</span>
+          <span className="w-10 text-right text-xs tabular-nums text-slate-500">{total ? Math.round((Number(slice.value || 0) / total) * 100) : 0}%</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -136,7 +167,7 @@ export function BarList({ rows }) {
   return (
     <ul className="space-y-3.5">
       {rows.map((row) => (
-        <li key={row.label}>
+        <li key={row.label} title={`${row.label}: ${row.valueText}${row.sub ? ` · ${row.sub}` : ""}`}>
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 truncate font-medium text-slate-800">{row.label}</span>
             <span className="shrink-0 tabular-nums text-slate-900">
@@ -145,7 +176,7 @@ export function BarList({ rows }) {
             </span>
           </div>
           <div className="mt-1.5 h-1.5 rounded-full bg-slate-100">
-            <div className="h-1.5 rounded-full bg-brand-600" style={{ width: `${Math.max(3, (Number(row.value || 0) / max) * 100)}%` }} />
+            <div className="h-1.5 rounded-full" style={{ width: `${Math.max(3, (Number(row.value || 0) / max) * 100)}%`, background: row.color || "#16a34a" }} />
           </div>
         </li>
       ))}

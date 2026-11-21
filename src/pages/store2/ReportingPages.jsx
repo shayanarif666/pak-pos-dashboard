@@ -17,6 +17,7 @@ import { Spinner } from "../../ui/Spinner.jsx"
 import { Badge, money } from "../../ui/cells.jsx"
 import { formatNumber } from "../../ui/Currency.jsx"
 import { formatDateTime } from "../../ui/format.js"
+import { sectionVisuals } from "./reportVisuals.jsx"
 
 /** The reports the dashboard shows (in this order), with their API id, icon and colour. */
 export const REPORT_SECTIONS = [
@@ -276,7 +277,9 @@ async function sectionExport(section, label, query) {
 }
 
 const MONEY_KEY = /(sales|amount|discount|tax|refund|net|collected|cost|profit|price|cash|value|total|surcharge|expected|counted|variance|udhaar|credit|revenue|lost|gross|payments|purchases|balance|shipping|paid|owed)/i
-const NOT_MONEY = /(orders|items|units|count|qty|quantity|days|hours|number|percent|rate|shown|level|id$|_id$|^id$)/i
+// A count, not money: judged on the key's last word (items_discounts is money, refunded_items a count).
+const NOT_MONEY_WORDS = new Set(["orders", "items", "units", "count", "qty", "quantity", "days", "hours", "number", "percent", "rate", "shown", "level", "id", "sold", "lines", "products", "sessions", "methods", "transactions", "refunds_count"])
+const NOT_MONEY = { test: (key) => NOT_MONEY_WORDS.has(String(key).toLowerCase().split("_").pop()) || /_id$/i.test(key) }
 const DATE_KEY = /(_at$|date|^day$|opened|closed)/i
 const NEGATIVE_GOOD = /(variance)/i
 const prettyKey = (key) => {
@@ -318,14 +321,28 @@ function formatValue(key, value, row = null, counts = []) {
 }
 
 /** The single values of a report as KPI cards (5 per row on wide screens). */
-function Summary({ summary, counts = [] }) {
+function Summary({ summary, counts = [], extra = [] }) {
   const tones = ["emerald", "sky", "amber", "violet", "rose", "teal", "indigo"]
   const flat = Object.entries(summary || {}).filter(([, value]) => typeof value !== "object" || value === null)
-  if (!flat.length) return null
+  if (!flat.length && !extra.length) return null
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-5">
       {flat.map(([key, value], index) => (
         <KpiCard key={key} label={prettyKey(key)} value={typeof value === "number" ? formatValue(key, value, null, counts) : String(value ?? "—")} tone={tones[index % tones.length]} />
+      ))}
+      {extra.map((kpi) => (
+        <KpiCard key={kpi.label} {...kpi} />
+      ))}
+    </div>
+  )
+}
+
+/** The KPIs a section works out from its rows (when its summary has none). */
+function KpiGrid({ items }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-5">
+      {items.map((kpi) => (
+        <KpiCard key={kpi.label} {...kpi} />
       ))}
     </div>
   )
@@ -390,7 +407,9 @@ export function ReportSectionPage() {
   const [drawer, setDrawer] = useState(false)
   const meta = REPORT_SECTIONS.find((row) => row.id === section)
   // The report's own filters, as the API lists them (GET /reporting → cards[].filters).
-  const overview = useApiOne("/api/v1/reporting", baseQuery)
+  // Sales and Profit also chart the day-by-day trend (GET /reporting?with=trend).
+  const withTrend = section === "sales" || section === "profit"
+  const overview = useApiOne("/api/v1/reporting", withTrend ? { ...baseQuery, with: "trend" } : baseQuery)
   const card = (overview.data?.data?.cards || []).find((row) => row.id === section)
   const specs = card?.filters || []
   const lookups = useLookups(specs.filter((spec) => spec.kind).map((spec) => spec.kind))
@@ -411,6 +430,7 @@ export function ReportSectionPage() {
   }
   const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
   const data = reply.data?.data
+  const visuals = data ? sectionVisuals(section, data, overview.data?.data?.trend || []) : { charts: [] }
   const Icon = meta?.icon || BarChart3
   return (
     <section className="space-y-5">
@@ -468,7 +488,8 @@ export function ReportSectionPage() {
         </div>
       ) : (
         <>
-          <Summary summary={data?.summary} counts={COUNT_KEYS[section] || []} />
+          {visuals.kpis ? <KpiGrid items={visuals.kpis} /> : <Summary summary={data?.summary} counts={COUNT_KEYS[section] || []} extra={visuals.extraKpis || []} />}
+          {visuals.charts.length ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{visuals.charts}</div> : null}
           {Object.entries(data?.tables || {}).map(([name, table], _index, all) => (
             <ReportTable key={name} name={name} table={table} titled={all.length > 1} onPage={(tableName, page) => setPaging({ table: tableName, page })} />
           ))}

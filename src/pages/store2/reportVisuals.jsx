@@ -1,0 +1,327 @@
+import { AreaChart, BarList, CHART_COLORS, Donut, DonutLegend, compactMoney } from "../../ui/charts.jsx"
+import { money } from "../../ui/cells.jsx"
+import { formatNumber } from "../../ui/Currency.jsx"
+
+/*
+ * KPIs and charts of each report section, worked out from the section's own reply (GET /reporting/:section:
+ * summary + tables) — nothing new is asked of the API. Categorical colours come in CHART_COLORS order;
+ * status colours (ok / low / out, over / short) are only used for stock and cash status, always with a label.
+ */
+
+const num = (value) => Number(value || 0)
+const sum = (rows, key) => rows.reduce((total, row) => total + num(row[key]), 0)
+const round2 = (value) => Math.round(value * 100) / 100
+const label = (text) => String(text ?? "—").replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
+const STATUS = { ok: "#16a34a", good: "#16a34a", warning: "#d97706", low: "#d97706", critical: "#ea580c", out: "#dc2626", short: "#dc2626" }
+
+/** Rows of a table of the reply (empty when missing). */
+const rowsOf = (data, name) => data?.tables?.[name]?.rows || []
+/** "On this page" when the table holds more rows than this page shows. */
+const pageHint = (data, name) => {
+  const pagination = data?.tables?.[name]?.pagination
+  return pagination && pagination.total > (data?.tables?.[name]?.rows || []).length ? "On this page" : null
+}
+
+/** Group rows by a key and add a value up: [{ label, value }], biggest first. */
+function groupSum(rows, by, key) {
+  const totals = new Map()
+  for (const row of rows) {
+    const name = typeof by === "function" ? by(row) : row[by]
+    totals.set(name, (totals.get(name) || 0) + num(key ? row[key] : 1))
+  }
+  return [...totals.entries()].map(([name, value]) => ({ label: String(name ?? "—"), value: round2(value) })).sort((a, b) => b.value - a.value)
+}
+
+/** The biggest few slices and the rest as "Other" (never more than 6 colours + Other). */
+function topSlices(list, keep = 6) {
+  const positive = list.filter((row) => row.value > 0)
+  if (positive.length <= keep + 1) return positive.map((row, index) => ({ ...row, color: CHART_COLORS[index % CHART_COLORS.length] }))
+  const head = positive.slice(0, keep).map((row, index) => ({ ...row, color: CHART_COLORS[index] }))
+  const rest = positive.slice(keep).reduce((total, row) => total + row.value, 0)
+  return [...head, { label: "Other", value: round2(rest), color: "#94a3b8" }]
+}
+
+/** A chart card: title, a one-line subtitle, the chart. */
+export function ChartCard({ title, subtitle, children, className = "" }) {
+  return (
+    <div className={`flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${className}`}>
+      <div className="px-5 pt-4">
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+      </div>
+      <div className="min-w-0 flex-1 overflow-hidden px-5 py-4">{children}</div>
+    </div>
+  )
+}
+
+const Empty = ({ text = "Nothing in these dates." }) => <p className="flex min-h-[9rem] items-center justify-center text-sm text-slate-400">{text}</p>
+
+/** A donut with its legend beside it (stacked on narrow cards). */
+function DonutCard({ title, subtitle, slices, format = (value) => money(value), centerLabel = "Total" }) {
+  const total = slices.reduce((sum2, slice) => sum2 + slice.value, 0)
+  return (
+    <ChartCard title={title} subtitle={subtitle}>
+      {slices.length ? (
+        <div className="flex flex-col items-center gap-5 sm:flex-row">
+          <Donut
+            slices={slices}
+            format={format}
+            center={
+              <>
+                <span className="text-lg font-semibold tabular-nums text-slate-900">{format === money ? compactMoney(total) : format(total)}</span>
+                <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{centerLabel}</span>
+              </>
+            }
+          />
+          <DonutLegend slices={slices} format={format} />
+        </div>
+      ) : (
+        <Empty />
+      )}
+    </ChartCard>
+  )
+}
+
+/** Ranked bars with their values written beside them. */
+function BarsCard({ title, subtitle, rows, empty }) {
+  return <ChartCard title={title} subtitle={subtitle}>{rows.length ? <BarList rows={rows} /> : <Empty text={empty} />}</ChartCard>
+}
+
+const moneyBars = (list, { sub } = {}) => list.map((row) => ({ label: row.label, value: Math.abs(row.value), valueText: money(row.value), sub: sub ? sub(row) : undefined, color: row.color }))
+
+/**
+ * The KPIs and charts of one section: { kpis?: [{ label, value, hint, tone }], charts: [node] }.
+ * kpis is left out when the section's own summary already is its KPIs.
+ */
+export function sectionVisuals(section, data, trend = []) {
+  const summary = data?.summary || {}
+  switch (section) {
+    case "sales": {
+      const points = trend.map((row) => ({ label: row.date.slice(5), hint: row.date, value: num(row.total_sales) }))
+      const flow = [
+        { label: "Gross sales", value: num(summary.gross_sales), color: CHART_COLORS[1] },
+        { label: "Discounts", value: num(summary.discounts), color: CHART_COLORS[2] },
+        { label: "Net sales", value: num(summary.net_sales), color: CHART_COLORS[0] },
+        { label: "Tax", value: num(summary.tax), color: CHART_COLORS[3] },
+        { label: "Total sales", value: num(summary.total_sales), color: CHART_COLORS[0] },
+        { label: "Refunds", value: num(summary.refunds), color: CHART_COLORS[5] },
+      ]
+      return {
+        charts: [
+          <ChartCard key="trend" title="Daily sales" subtitle="Total sales per day in these dates" className="lg:col-span-2">
+            {points.some((point) => point.value > 0) ? <AreaChart points={points} format={(value) => money(value)} /> : <Empty />}
+          </ChartCard>,
+          <BarsCard key="flow" title="From gross to total" subtitle="Gross sales, what came off, tax added, and refunds" rows={moneyBars(flow.filter((row) => row.value))} />,
+          <DonutCard
+            key="split"
+            title="Gross sales split"
+            subtitle="What was kept as net sales and what went in discounts"
+            centerLabel="Gross sales"
+            slices={[
+              { label: "Net sales", value: num(summary.net_sales), color: CHART_COLORS[0] },
+              { label: "Item discounts", value: num(summary.items_discounts), color: CHART_COLORS[2] },
+              { label: "Order discounts", value: num(summary.order_discounts), color: CHART_COLORS[4] },
+            ].filter((slice) => slice.value > 0)}
+          />,
+        ],
+      }
+    }
+    case "profit": {
+      const net = num(summary.net_sales)
+      const margin = net ? (num(summary.gross_profit) / net) * 100 : 0
+      const points = trend.map((row) => ({ label: row.date.slice(5), hint: row.date, value: num(row.total_sales) }))
+      return {
+        extraKpis: [{ label: "Gross margin", value: `${margin.toFixed(1)}%`, hint: "Gross profit ÷ net sales", tone: "teal" }],
+        charts: [
+          <DonutCard
+            key="split"
+            title="Net sales split"
+            subtitle="What the goods cost and what was left as gross profit"
+            centerLabel="Net sales"
+            slices={[
+              { label: "Cost", value: num(summary.cost), color: CHART_COLORS[2] },
+              { label: "Gross profit", value: Math.max(0, num(summary.gross_profit)), color: CHART_COLORS[0] },
+            ].filter((slice) => slice.value > 0)}
+          />,
+          <ChartCard key="trend" title="Daily sales" subtitle="Total sales per day in these dates">
+            {points.some((point) => point.value > 0) ? <AreaChart points={points} format={(value) => money(value)} /> : <Empty />}
+          </ChartCard>,
+        ],
+      }
+    }
+    case "payments": {
+      const rows = rowsOf(data, "payments")
+      return {
+        charts: [
+          <DonutCard key="share" title="Collected by method" subtitle="What each payment method took (with its surcharge)" slices={topSlices(rows.map((row) => ({ label: label(row.method), value: num(row.amount) })))} />,
+          <BarsCard key="net" title="Net by method" subtitle="Collected less refunds, with the number of payments" rows={moneyBars(rows.map((row) => ({ label: label(row.method), value: num(row.net_amount), transactions: row.transactions })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.transactions)} payments` })} empty="No payments in these dates." />,
+        ],
+      }
+    }
+    case "batches": {
+      const rows = rowsOf(data, "batches")
+      const hint = pageHint(data, "batches")
+      const variance = sum(rows, "variance")
+      return {
+        kpis: [
+          { label: "Batches", value: formatNumber(rows.length), hint, tone: "emerald" },
+          { label: "Open", value: formatNumber(rows.filter((row) => row.status === "open").length), hint: "Still counting", tone: "sky" },
+          { label: "Total sales", value: money(sum(rows, "total_sales")), hint, tone: "violet" },
+          { label: "Cash sales", value: money(sum(rows, "cash_sales")), hint, tone: "amber" },
+          { label: "Expected cash", value: money(sum(rows, "expected_cash")), hint, tone: "teal" },
+          { label: "Counted cash", value: money(sum(rows, "counted_cash")), hint, tone: "indigo" },
+          { label: "Variance", value: money(variance), hint: variance < 0 ? "Cash short" : variance > 0 ? "Cash over" : "Balanced", tone: "rose" },
+        ],
+        charts: [
+          <DonutCard
+            key="takings"
+            title="Takings by method"
+            subtitle="Sales booked into these batches, per payment method"
+            slices={topSlices([
+              { label: "Cash", value: sum(rows, "cash_sales") },
+              { label: "Card", value: sum(rows, "card_sales") },
+              { label: "JazzCash", value: sum(rows, "jazzcash_sales") },
+              { label: "Easypaisa", value: sum(rows, "easypaisa_sales") },
+            ])}
+          />,
+          <BarsCard
+            key="variance"
+            title="Cash variance by batch"
+            subtitle="Counted − expected: green over, red short"
+            rows={rows
+              .filter((row) => row.variance != null && num(row.variance) !== 0)
+              .map((row) => ({ label: `#${row.id} · ${row.cashier || "—"}`, value: Math.abs(num(row.variance)), valueText: money(row.variance), sub: num(row.variance) < 0 ? "short" : "over", color: num(row.variance) < 0 ? STATUS.short : STATUS.ok }))}
+            empty="Every closed batch balanced."
+          />,
+        ],
+      }
+    }
+    case "sessions": {
+      const rows = rowsOf(data, "sessions")
+      return {
+        charts: [
+          <BarsCard key="hours" title="Hours worked by staff" subtitle="Clocked-in hours in these dates" rows={groupSum(rows, "staff", "hours_worked").map((row) => ({ label: row.label, value: row.value, valueText: `${row.value.toFixed(1)} h` }))} empty="No sessions in these dates." />,
+          <DonutCard key="where" title="Sessions by location" subtitle="Where the shifts were worked" format={(value) => formatNumber(value)} centerLabel="Sessions" slices={topSlices(groupSum(rows, "location"))} />,
+        ],
+      }
+    }
+    case "top_products": {
+      const rows = rowsOf(data, "products")
+      const hint = pageHint(data, "products")
+      const name = (row) => [row.product, row.variant].filter(Boolean).join(" ")
+      return {
+        kpis: [
+          { label: "Products sold", value: formatNumber(rows.length), hint, tone: "emerald" },
+          { label: "Units sold", value: formatNumber(sum(rows, "units_sold")), hint, tone: "sky" },
+          { label: "Total sales", value: money(sum(rows, "total_sales")), hint, tone: "violet" },
+          { label: "Discounts", value: money(sum(rows, "discounts")), hint, tone: "amber" },
+          { label: "Gross profit", value: money(sum(rows, "gross_profit")), hint, tone: "teal" },
+        ],
+        charts: [
+          <BarsCard key="top" title="Best sellers" subtitle="Top products by total sales" rows={moneyBars(rows.slice().sort((a, b) => num(b.total_sales) - num(a.total_sales)).slice(0, 8).map((row) => ({ label: name(row), value: num(row.total_sales), units: row.units_sold })), { sub: (row) => `${formatNumber(row.units)} sold` })} empty="No products sold in these dates." />,
+          <DonutCard key="share" title="Share of sales" subtitle="Each product's part of total sales" slices={topSlices(rows.map((row) => ({ label: name(row), value: num(row.total_sales) })).sort((a, b) => b.value - a.value))} />,
+        ],
+      }
+    }
+    case "top_categories": {
+      const rows = rowsOf(data, "categories")
+      const hint = pageHint(data, "categories")
+      return {
+        kpis: [
+          { label: "Categories", value: formatNumber(rows.length), hint, tone: "emerald" },
+          { label: "Units sold", value: formatNumber(sum(rows, "units_sold")), hint, tone: "sky" },
+          { label: "Total sales", value: money(sum(rows, "total_sales")), hint, tone: "violet" },
+          { label: "Discounts", value: money(sum(rows, "discounts")), hint, tone: "amber" },
+          { label: "Gross profit", value: money(sum(rows, "gross_profit")), hint, tone: "teal" },
+        ],
+        charts: [
+          <DonutCard key="share" title="Sales by category" subtitle="Each category's part of total sales" slices={topSlices(rows.map((row) => ({ label: row.category || "—", value: num(row.total_sales) })).sort((a, b) => b.value - a.value))} />,
+          <BarsCard key="profit" title="Gross profit by category" subtitle="Net sales less cost" rows={moneyBars(rows.map((row) => ({ label: row.category || "—", value: num(row.gross_profit), units: row.units_sold })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.units)} sold` })} empty="No categories sold in these dates." />,
+        ],
+      }
+    }
+    case "inventory": {
+      const rows = rowsOf(data, "inventory")
+      const hint = pageHint(data, "inventory")
+      const statusCount = (status) => rows.filter((row) => row.stock_status === status).length
+      const name = (row) => [row.product, row.variant].filter(Boolean).join(" ")
+      return {
+        kpis: [
+          { label: "Stock lines", value: formatNumber(rows.length), hint: hint || "Product × location", tone: "emerald" },
+          { label: "Stock in", value: formatNumber(sum(rows, "stock_in")), hint, tone: "sky" },
+          { label: "Stock out", value: formatNumber(sum(rows, "stock_out")), hint, tone: "amber" },
+          { label: "Current stock", value: formatNumber(sum(rows, "current_stock")), hint, tone: "violet" },
+          { label: "Low stock", value: formatNumber(statusCount("warning") + statusCount("critical")), hint: "Lines at or under their level", tone: "amber" },
+          { label: "Out of stock", value: formatNumber(statusCount("out")), hint: "Lines with none left", tone: "rose" },
+        ],
+        charts: [
+          <DonutCard
+            key="status"
+            title="Stock status"
+            subtitle="How many stock lines are fine, low or out"
+            format={(value) => formatNumber(value)}
+            centerLabel="Lines"
+            slices={groupSum(rows, "stock_status").map((row) => ({ label: label(row.label), value: row.value, color: STATUS[row.label] || "#94a3b8" }))}
+          />,
+          <BarsCard key="most" title="Most in stock" subtitle="Current stock per product and location" rows={rows.slice().sort((a, b) => num(b.current_stock) - num(a.current_stock)).slice(0, 8).map((row) => ({ label: `${name(row)} · ${row.location}`, value: num(row.current_stock), valueText: `${formatNumber(row.current_stock)} ${row.unit || ""}`, sub: row.stock_status ? label(row.stock_status) : undefined }))} empty="No stock in these locations." />,
+        ],
+      }
+    }
+    case "refunds_cancelled": {
+      const rows = rowsOf(data, "orders")
+      return {
+        charts: [
+          <DonutCard key="types" title="By type" subtitle="Complete and partial refunds, voided and cancelled orders" format={(value) => formatNumber(value)} centerLabel="Orders" slices={topSlices(groupSum(rows, (row) => label(row.type)))} />,
+          <BarsCard key="reasons" title="Amount by reason" subtitle="What was given back, per reason" rows={moneyBars(groupSum(rows, (row) => row.reason || "No reason", "amount"))} empty="No refunds or cancellations in these dates." />,
+        ],
+      }
+    }
+    case "cashiers": {
+      const rows = rowsOf(data, "cashiers")
+      const hint = pageHint(data, "cashiers")
+      return {
+        kpis: [
+          { label: "Cashiers", value: formatNumber(rows.length), hint, tone: "emerald" },
+          { label: "Orders", value: formatNumber(sum(rows, "orders")), hint, tone: "sky" },
+          { label: "Total sales", value: money(sum(rows, "total_sales")), hint, tone: "violet" },
+          { label: "Discounts", value: money(sum(rows, "discounts")), hint, tone: "amber" },
+          { label: "Refunds", value: money(sum(rows, "refunds")), hint, tone: "rose" },
+        ],
+        charts: [
+          <BarsCard key="sales" title="Sales by cashier" subtitle="Total sales, highest first" rows={moneyBars(rows.map((row) => ({ label: row.cashier || "—", value: num(row.total_sales), orders: row.orders })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.orders)} orders` })} empty="No sales in these dates." />,
+          <DonutCard key="orders" title="Orders by cashier" subtitle="Each cashier's share of the orders" format={(value) => formatNumber(value)} centerLabel="Orders" slices={topSlices(rows.map((row) => ({ label: row.cashier || "—", value: num(row.orders) })).sort((a, b) => b.value - a.value))} />,
+        ],
+      }
+    }
+    case "offers": {
+      const rows = rowsOf(data, "discounts")
+      return {
+        charts: [
+          <BarsCard key="given" title="Discount given" subtitle="Per discount, highest first" rows={moneyBars(rows.map((row) => ({ label: row.discount || "—", value: num(row.discount_given), orders: row.orders })).sort((a, b) => b.value - a.value).slice(0, 8), { sub: (row) => `${formatNumber(row.orders)} orders` })} empty="No discounts given in these dates." />,
+          <DonutCard key="levels" title="By level" subtitle="Discount given per level (product, category, bulk, bundle…)" slices={topSlices(groupSum(rows, (row) => label(row.level), "discount_given"))} />,
+        ],
+      }
+    }
+    case "tax": {
+      const rows = rowsOf(data, "taxes")
+      return {
+        charts: [
+          <DonutCard
+            key="levels"
+            title="Tax by level"
+            subtitle="Store, category, product and variant taxes"
+            slices={topSlices([
+              { label: "Store", value: num(summary.store_tax) },
+              { label: "Category", value: num(summary.category_tax) },
+              { label: "Product", value: num(summary.product_tax) },
+              { label: "Variant", value: num(summary.variant_tax) },
+            ])}
+          />,
+          <BarsCard key="taxes" title="Collected per tax" subtitle="Each tax with its rate and the sales it was on" rows={moneyBars(rows.map((row) => ({ label: `${row.tax || "—"} · ${label(row.level)}`, value: num(row.tax_collected), rate: row.rate, type: row.type, taxable: row.taxable_amount })).sort((a, b) => b.value - a.value), { sub: (row) => `${row.type === "fixed" ? money(row.rate) : `${row.rate}%`} of ${money(row.taxable)}` })} empty="No tax in these dates." />,
+        ],
+      }
+    }
+    default:
+      return { charts: [] }
+  }
+}
