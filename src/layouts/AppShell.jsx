@@ -7,6 +7,7 @@ import { ErrorBoundary } from "../ui/ErrorBoundary.jsx"
 import { useApiOne } from "../lib/apiList.js"
 import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../nav/nav.js"
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
+import { LicenseBar, useStoreLicense } from "./LicenseClock.jsx"
 
 const SIGN_OUT_DELAY_MS = 900
 const PRODUCT = "Bazar360"
@@ -238,13 +239,13 @@ function CommandPalette({ open, onClose }) {
 }
 
 /** Desktop top bar: fold the menu, where the page is (breadcrumbs), page search (⌘K) and the user. */
-function TopBar({ collapsed, onToggle, onSearch }) {
+function TopBar({ collapsed, onToggle, onSearch, barOffset = false }) {
   const { user } = useAuth()
   const { pathname } = useLocation()
   const place = placeOfPath(user.role, pathname)
   const crumbs = [PRODUCT, place.group, place.exact ? place.label : null].filter(Boolean)
   return (
-    <div className="sticky top-0 z-20 hidden h-14 items-center gap-4 border-b border-slate-200 bg-white/95 px-6 backdrop-blur lg:flex">
+    <div className={`sticky ${barOffset ? "top-10" : "top-0"} z-20 hidden h-14 items-center gap-4 border-b border-slate-200 bg-white/95 px-6 backdrop-blur lg:flex`}>
       <button type="button" onClick={onToggle} aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"} className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
         {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
       </button>
@@ -307,6 +308,9 @@ export function AppShell() {
   const [palette, setPalette] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  // The license countdown bar on top (store staff with a license): everything below moves down by its height.
+  const license = useStoreLicense(isStoreStaff(user?.role))
+  const bar = Boolean(license?.expires_at)
   const setFolded = (value) => {
     setCollapsed(value)
     saveCollapsed(value)
@@ -338,8 +342,9 @@ export function AppShell() {
 
   return (
     <DashboardLocationProvider>
-      <div className="min-h-screen bg-canvas text-slate-900">
-        <aside className={["fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-200 lg:block", collapsed ? "w-[68px]" : "w-60"].join(" ")}>
+      <div className={["min-h-screen bg-canvas text-slate-900", bar ? "pt-10" : ""].join(" ")}>
+        {bar ? <LicenseBar license={license} isAdmin={user?.role === "store_admin"} /> : null}
+        <aside className={["fixed bottom-0 left-0 z-30 hidden transition-[width] duration-200 lg:block", bar ? "top-10" : "top-0", collapsed ? "w-[68px]" : "w-60"].join(" ")}>
           <Sidebar collapsed={collapsed} onSignOut={handleSignOut} />
         </aside>
 
@@ -356,7 +361,7 @@ export function AppShell() {
         ) : null}
 
         <div className={["transition-[padding] duration-200", collapsed ? "lg:pl-[68px]" : "lg:pl-60"].join(" ")}>
-          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:hidden">
+          <header className={`sticky ${bar ? "top-10" : "top-0"} z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:hidden`}>
             <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setOpen(true)} aria-label="Open menu">
               <Menu className="h-5 w-5" />
             </button>
@@ -365,8 +370,8 @@ export function AppShell() {
               <Search className="h-5 w-5" />
             </button>
           </header>
-          <TopBar collapsed={collapsed} onToggle={() => setFolded(!collapsed)} onSearch={() => setPalette(true)} />
-          <main className="min-h-[calc(100vh-3.5rem)] min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+          <TopBar collapsed={collapsed} onToggle={() => setFolded(!collapsed)} onSearch={() => setPalette(true)} barOffset={bar} />
+          <main className={["min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6", bar ? "min-h-[calc(100vh-6rem)]" : "min-h-[calc(100vh-3.5rem)]"].join(" ")}>
             <ErrorBoundary resetKey={pathname}>
               <Outlet />
             </ErrorBoundary>
