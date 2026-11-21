@@ -119,6 +119,133 @@ export function ProductsListPage() {
   )
 }
 
+const round2 = (value) => Math.round(Number(value || 0) * 100) / 100
+const levelLabel = (level) => String(level || "").replace(/^./, (letter) => letter.toUpperCase())
+const amountText = (entry) => (entry.type === "fixed" ? money(entry.value) : `${entry.value}%`)
+
+/**
+ * The price a customer pays, from the API figures (GET /products/:id, /products/variants/:id): per unit and
+ * per pack — price, discount, price after discount, tax, final price — then every discount and tax with its
+ * level. Bulk discounts depend on the qty bought, so they are listed but not in the final price.
+ */
+function PricingCards({ row, unit }) {
+  const lines = []
+  const sellsLoose = !row.is_pack_product || row.sell_loose !== false
+  if (sellsLoose && row.selling_price != null) {
+    lines.push({ key: "unit", label: `1 ${unit || "unit"}`, price: Number(row.selling_price), discount: Number(row.unit_discount_value || 0), tax: Number(row.unit_tax_value || 0) })
+  }
+  if (row.is_pack_product && row.pack_selling_price != null) {
+    lines.push({ key: "pack", label: `1 pack (${row.pack_size} ${unit || "units"})`, price: Number(row.pack_selling_price), discount: Number(row.pack_discount_value || 0), tax: Number(row.pack_tax_value || 0) })
+  }
+  const discounts = (row.discounts || []).filter((entry) => entry.level !== "bulk")
+  const bulks = (row.discounts || []).filter((entry) => entry.level === "bulk")
+  const taxes = row.taxes || []
+  const head = "px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500"
+  return (
+    <>
+      <DetailCard title="Price & final price" icon={Tag} hint="What the customer pays: price − discount + tax" bodyClassName="p-0">
+        {lines.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={head}>Sold as</th>
+                  <th className={`${head} text-right`}>Price</th>
+                  <th className={`${head} text-right`}>Discount</th>
+                  <th className={`${head} text-right`}>After discount</th>
+                  <th className={`${head} text-right`}>Tax</th>
+                  <th className={`${head} text-right`}>Final price</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {lines.map((line) => {
+                  const after = round2(line.price - line.discount)
+                  return (
+                    <tr key={line.key}>
+                      <td className="px-4 py-3 font-medium text-slate-900">{line.label}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{money(line.price)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-rose-700">{line.discount ? `− ${money(line.discount)}` : "—"}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{money(after)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-amber-700">{line.tax ? `+ ${money(line.tax)}` : "—"}</td>
+                      <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-brand-700">{money(round2(after + line.tax))}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="p-5 text-sm text-slate-500">No price set.</p>
+        )}
+        {bulks.length ? <p className="border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">Bulk discounts depend on the qty bought, so they are not in the final price.</p> : null}
+      </DetailCard>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <DetailCard title="Discounts" icon={Percent} hint={`${discounts.length + bulks.length} applied`} bodyClassName="p-0">
+          {discounts.length || bulks.length ? (
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={head}>Level</th>
+                  <th className={head}>Name</th>
+                  <th className={`${head} text-right`}>Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {discounts.map((entry, index) => (
+                  <tr key={`d${index}`}>
+                    <td className="px-4 py-2.5"><Pill tone="emerald" dot={false}>{levelLabel(entry.level)}</Pill></td>
+                    <td className="px-4 py-2.5 text-slate-800">{entry.name || "—"}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{amountText(entry)}</td>
+                  </tr>
+                ))}
+                {bulks.map((entry, index) => (
+                  <tr key={`b${index}`}>
+                    <td className="px-4 py-2.5"><Pill tone="sky" dot={false}>Bulk</Pill></td>
+                    <td className="px-4 py-2.5 text-slate-800">{entry.name || "—"}</td>
+                    <td className="px-4 py-2.5 text-right text-xs">
+                      {(entry.tiers || []).map((tier, tierIndex) => (
+                        <span key={tierIndex} className="block tabular-nums">
+                          {qty(tier.min_qty)}+ {entry.sale_unit === "pack" ? "packs" : unit || "units"} → <span className="font-semibold">{tier.discount_type === "fixed" ? money(tier.discount_value) : `${tier.discount_value}%`}</span>
+                        </span>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="p-5 text-sm text-slate-400">No discount.</p>
+          )}
+        </DetailCard>
+        <DetailCard title="Taxes" icon={Percent} hint={`${taxes.length} applied`} bodyClassName="p-0">
+          {taxes.length ? (
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={head}>Level</th>
+                  <th className={head}>Name</th>
+                  <th className={`${head} text-right`}>Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {taxes.map((entry, index) => (
+                  <tr key={index}>
+                    <td className="px-4 py-2.5"><Pill tone="indigo" dot={false}>{levelLabel(entry.level)}</Pill></td>
+                    <td className="px-4 py-2.5 text-slate-800">{entry.name || "—"}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{amountText(entry)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="p-5 text-sm text-slate-400">No tax.</p>
+          )}
+        </DetailCard>
+      </div>
+    </>
+  )
+}
+
 /** One variant (GET /products/variants/:id?product_id=…): its information, prices, discounts, taxes and stock. */
 export function VariantDetailPage() {
   const { id, variantId } = useParams()
@@ -142,7 +269,7 @@ export function VariantDetailPage() {
                 { label: "In stock", value: `${qty(variant.total_qty || 0)} ${product.unit || ""}`, hint: `${(variant.stock || []).length} locations`, icon: Warehouse, tone: "teal" },
                 { label: "Price", value: money(variant.selling_price), hint: `Cost ${money(variant.cost_price)}`, icon: Tag },
                 { label: "Pack", value: variant.is_pack_product ? money(variant.pack_selling_price) : "No pack", hint: variant.is_pack_product ? `${variant.pack_size} per pack` : null, icon: Boxes, tone: "indigo" },
-                { label: "Tax per unit", value: money(variant.unit_tax_value || 0), hint: `Discount ${money(variant.unit_discount_value || 0)}`, icon: Percent, tone: "rose" },
+                { label: "Final price", value: money(round2(Number(variant.selling_price || 0) - Number(variant.unit_discount_value || 0) + Number(variant.unit_tax_value || 0))), hint: `per ${product.unit || "unit"}, with discount and tax`, icon: Percent, tone: "rose" },
               ]}
             />
             <DetailCard title="Information" icon={Package}>
@@ -170,10 +297,7 @@ export function VariantDetailPage() {
                 </div>
               </div>
             </DetailCard>
-            <div className="grid gap-5 lg:grid-cols-2">
-              <DetailCard title="Discounts" icon={Percent}>{levelBadges(variant.discounts)}</DetailCard>
-              <DetailCard title="Taxes" icon={Percent}>{levelBadges(variant.taxes, "indigo")}</DetailCard>
-            </div>
+            <PricingCards row={variant} unit={product.unit} />
             <DetailCard title="Stock" icon={Warehouse} actions={<Pill tone="brand" dot={false}>{qty(variant.total_qty || 0)} in stock</Pill>}>
               <StockByLocation stocks={variant.stock} product={{ id: product.id, variantId: variant.id, unit: product.unit, isPack: variant.is_pack_product, sellLoose: variant.sell_loose !== false }} />
             </DetailCard>
@@ -212,8 +336,13 @@ export function ProductDetailPage() {
               items={[
                 { label: "Variants", value: product.total_variants || 0, icon: Layers, tone: "indigo" },
                 { label: "Price", value: product.has_variants ? "Per variant" : money(product.selling_price), hint: product.is_pack_product ? `Pack ${money(product.pack_selling_price)}` : product.unit, icon: Tag },
-                { label: "Discounts", value: (product.discounts || []).length, icon: Percent, tone: "amber" },
-                { label: "Taxes", value: (product.taxes || []).length, icon: Percent, tone: "rose" },
+                // With variants the discounts, taxes and final price sit on each variant (see Variants below).
+                product.has_variants
+                  ? { label: "Discounts & taxes", value: "Per variant", hint: "Open a variant for its final price", icon: Percent, tone: "amber" }
+                  : { label: "Discounts", value: (product.discounts || []).length, icon: Percent, tone: "amber" },
+                product.has_variants
+                  ? { label: "Final price", value: "Per variant", hint: "Shown in the Variants table", icon: Percent, tone: "rose" }
+                  : { label: "Final price", value: money(round2(Number(product.selling_price || 0) - Number(product.unit_discount_value || 0) + Number(product.unit_tax_value || 0))), hint: `per ${product.unit || "unit"}, with discount and tax`, icon: Percent, tone: "rose" },
               ]}
             />
             <DetailCard title="Information" icon={Package}>
@@ -239,10 +368,7 @@ export function ProductDetailPage() {
                 ]}
               />
             </DetailCard>
-            <div className="grid gap-5 lg:grid-cols-2">
-              <DetailCard title="Discounts" icon={Percent}>{levelBadges(product.discounts)}</DetailCard>
-              <DetailCard title="Taxes" icon={Percent}>{levelBadges(product.taxes, "indigo")}</DetailCard>
-            </div>
+            {product.has_variants ? null : <PricingCards row={product} unit={product.unit} />}
             {variants.length ? (
               <DetailCard title="Variants" icon={Layers} hint={`${variants.length} ${variants.length === 1 ? "variant" : "variants"}`}>
                 <MiniTable
@@ -253,6 +379,20 @@ export function ProductDetailPage() {
                     { key: "cost_price", header: "Cost", align: "right", render: (row) => money(row.cost_price) },
                     { key: "selling_price", header: "Price", align: "right", render: (row) => <Money value={row.selling_price} /> },
                     { key: "pack", header: "Pack", render: (row) => (row.is_pack_product ? `${row.pack_size} · ${money(row.pack_selling_price)}` : "—") },
+                    // What the customer pays per unit (and per pack): price − discount + tax, from the API's figures.
+                    {
+                      key: "final",
+                      header: "Final price",
+                      align: "right",
+                      render: (row) => (
+                        <span className="flex flex-col items-end leading-tight">
+                          <span className="font-bold text-brand-700">{money(round2(Number(row.selling_price || 0) - Number(row.unit_discount_value || 0) + Number(row.unit_tax_value || 0)))}</span>
+                          {row.is_pack_product && row.pack_selling_price != null ? (
+                            <span className="text-xs text-slate-500">pack {money(round2(Number(row.pack_selling_price) - Number(row.pack_discount_value || 0) + Number(row.pack_tax_value || 0)))}</span>
+                          ) : null}
+                        </span>
+                      ),
+                    },
                     { key: "discounts", header: "Discounts", render: (row) => levelBadges(row.discounts) },
                     { key: "taxes", header: "Taxes", render: (row) => levelBadges(row.taxes, "indigo") },
                     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active === false ? "inactive" : "active"} /> },
