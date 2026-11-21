@@ -668,7 +668,12 @@ export function BatchesListPage() {
         dateRange
         exportName="batches"
         to={(row) => `/batches/${row.id}`}
-        actions={<Button onClick={() => setOpening(true)}><Plus className="h-4 w-4" /> Open Batch</Button>}
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setClosing({})}><KeyRound className="h-4 w-4" /> Close Batch</Button>
+            <Button onClick={() => setOpening(true)}><Plus className="h-4 w-4" /> Open Batch</Button>
+          </>
+        }
         kpis={({ rows, pagination }) => [
           { label: "Batches", value: pagination?.total ?? rows.length, icon: Layers },
           { label: "Open", value: rows.filter((row) => row.status === "open").length, icon: KeyRound, tone: "teal" },
@@ -690,15 +695,32 @@ export function BatchesListPage() {
         ]}
         onSubmit={(values) => post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: new Date().toISOString() }] }, "Batch opened")}
       />
+      {/* Close Batch: from the header (pick the staff member and the till) or a row's Close (that batch, filled in).
+          The API closes batch_id when sent, else the staff member's open batch on that till, else their only one. */}
       <FormModal
         open={Boolean(closing)}
         onClose={() => setClosing(null)}
-        title={`Close batch #${closing?.id ?? ""}`}
+        title={closing?.id ? `Close batch #${closing.id}` : "Close Batch"}
         description="Count the cash in the drawer to close the batch."
         submitLabel="Close batch"
-        initial={{}}
-        fields={[{ key: "total_cash", label: "Cash counted in the drawer", type: "number", required: true, span: 2 }]}
-        onSubmit={(values) => post("/api/v1/batches/close", { staffId: closing.staff?.id, items: [{ batch_id: String(closing.id), total_cash: Number(values.total_cash), closing_at: new Date().toISOString() }] }, "Batch closed")}
+        initial={closing?.id ? { staffId: closing.staff?.id != null ? String(closing.staff.id) : "" } : {}}
+        fields={[
+          { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
+          { key: "total_cash", label: "Total cash counted", type: "number", required: true },
+          // A row's Close names its batch, so the till is known; from the header the till picks the batch.
+          ...(closing?.id
+            ? []
+            : [{ key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." }]),
+        ]}
+        onSubmit={(values) => {
+          const item = { total_cash: Number(values.total_cash), closing_at: new Date().toISOString(), ...(closing?.id ? { batch_id: String(closing.id) } : {}) }
+          return post("/api/v1/batches/close", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [item] }, "Batch closed").catch((err) => {
+            // The API's words name its fields; say it the owner's way.
+            if (/several open batches/i.test(err.message)) throw new Error("This staff member has open batches on several tills: pick the Device of the one to close.")
+            if (/no open batch on this device/i.test(err.message)) throw new Error("This staff member has no open batch on that till.")
+            throw err
+          })
+        }}
       />
     </>
   )
