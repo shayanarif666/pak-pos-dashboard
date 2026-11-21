@@ -403,7 +403,8 @@ export function StaffListPage() {
           { key: "name", label: "Name", required: true },
           { key: "role", label: "Role", type: "select", required: true, options: ROLE_OPTIONS },
           { key: "email", label: "Email", type: "email", required: true },
-          ...(form?.id ? [] : [{ key: "password", label: "Password", type: "password", required: true, hint: "At least 6 characters" }]),
+          // A cashier signs in to the till with the PIN only: no password. A manager needs one for the dashboard.
+          ...(form?.id ? [] : [{ key: "password", label: "Password", type: "password", required: true, hint: "At least 6 characters", showIf: (values) => values.role !== "cashier" }]),
           { key: "pin", label: "PIN", required: !form?.id, placeholder: "4 digits" },
           { key: "locationId", label: "Location", type: "select", required: true, options: locations },
           { key: "phone", label: "Phone" },
@@ -414,7 +415,8 @@ export function StaffListPage() {
             const body = { ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), locationId: Number(values.locationId), isActive: Boolean(values.is_active) }
             return patch("/api/v1/staff/bulk", { id: form.id, ...body }, "Staff member updated")
           }
-          return post("/api/v1/staff/bulk", { items: [{ ...compact(values), locationId: Number(values.locationId) }] }, "Staff member created")
+          const { password, ...rest } = values
+          return post("/api/v1/staff/bulk", { items: [{ ...compact(rest), ...(values.role === "cashier" ? {} : { password }), locationId: Number(values.locationId) }] }, "Staff member created")
         }}
       />
     </>
