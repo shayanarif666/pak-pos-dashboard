@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
-  ArrowRight, BadgePercent, Banknote, BarChart3, Boxes, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, Receipt, RotateCcw, Search,
-  ShoppingCart, TrendingUp, Users,
+  ArrowRight, BadgePercent, BarChart3, Boxes, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, Search,
+  TrendingUp, Users,
 } from "lucide-react"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { apiGet, withQuery } from "../../lib/http.js"
@@ -17,7 +17,6 @@ import { Spinner } from "../../ui/Spinner.jsx"
 import { Badge, money } from "../../ui/cells.jsx"
 import { formatNumber } from "../../ui/Currency.jsx"
 import { formatDateTime } from "../../ui/format.js"
-import { AreaChart, BarList, CHART_COLORS, Donut, compactMoney } from "../../ui/charts.jsx"
 
 /** The reports the dashboard shows (in this order), with their API id, icon and colour. */
 export const REPORT_SECTIONS = [
@@ -56,17 +55,6 @@ function defaultRange() {
   from.setDate(from.getDate() - 6)
   return { from: ymd(from), to: ymd(to) }
 }
-/** The same number of days just before from → to (for "vs prev period"). */
-function previousRange(from, to) {
-  const start = dayOf(from)
-  const days = Math.round((dayOf(to) - start) / 86400000) + 1
-  const end = new Date(start)
-  end.setDate(end.getDate() - 1)
-  const begin = new Date(end)
-  begin.setDate(begin.getDate() - (days - 1))
-  return { from: ymd(begin), to: ymd(end) }
-}
-const shortDate = (text) => dayOf(text).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
 const longDate = (text) => dayOf(text).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
 
 /** The dates, locations and channel (in the URL, so a report page keeps them). */
@@ -141,28 +129,7 @@ function LocationPicker({ value, setDates }) {
 }
 
 const CHANNEL_FILTER = { key: "channel", label: "Channel", type: "select", options: [{ value: "pos", label: "POS" }, { value: "web", label: "Web" }] }
-const PRESETS = [
-  ["today", "Today", 0],
-  ["yesterday", "Yesterday", 1],
-  ["7", "Last 7 days", 6],
-  ["30", "Last 30 days", 29],
-  ["month", "This month", null],
-]
-function presetValue(id) {
-  const now = new Date()
-  if (id === "month") return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now) }
-  if (id === "yesterday") {
-    const day = new Date(now)
-    day.setDate(day.getDate() - 1)
-    return { from: ymd(day), to: ymd(day) }
-  }
-  const days = PRESETS.find(([key]) => key === id)?.[2] || 0
-  const start = new Date(now)
-  start.setDate(start.getDate() - days)
-  return { from: ymd(start), to: ymd(now) }
-}
-
-/** The report tools: locations, channel, date presets and the custom range — one row. */
+/** The report tools: locations, channel and the date range — one row. */
 function ReportToolbar({ params, withChannel = true }) {
   const { from, to, locations, channel, setDates } = params
   return (
@@ -170,17 +137,6 @@ function ReportToolbar({ params, withChannel = true }) {
       <LocationPicker value={locations} setDates={setDates} />
       {withChannel ? <QuickFilter filter={{ ...CHANNEL_FILTER, label: "Channel" }} options={CHANNEL_FILTER.options} value={channel} onChange={(next) => setDates({ channel: next || null })} /> : null}
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-        <div className="inline-flex h-9 max-w-full items-center overflow-x-auto rounded-lg border border-slate-300 bg-white p-0.5" role="group" aria-label="Date presets">
-          {PRESETS.map(([id, label]) => {
-            const value = presetValue(id)
-            const active = value.from === from && value.to === to
-            return (
-              <button key={id} type="button" onClick={() => setDates(value)} className={`h-full whitespace-nowrap rounded-md px-2.5 text-sm transition ${active ? "bg-brand-700 font-medium text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
-                {label}
-              </button>
-            )
-          })}
-        </div>
         <DateFilter label="Range" from={from} to={to} onChange={(next) => setDates({ from: next.from || null, to: next.to || null })} />
       </div>
     </div>
@@ -191,72 +147,14 @@ const locationText = (location) => (location === "all" || !location ? "All locat
 
 // ---------------------------------------------------------------- the reports home
 
-const pctChange = (current, previous) => {
-  const now = Number(current || 0)
-  const before = Number(previous || 0)
-  if (!before) return null
-  return ((now - before) / Math.abs(before)) * 100
-}
-
-function ChartCard({ title, subtitle, action = null, children, footer = null }) {
-  return (
-    <div className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <div className="flex items-start justify-between gap-3 px-5 pt-4">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-          {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
-        </div>
-        {action}
-      </div>
-      <div className="flex-1 px-5 py-4">{children}</div>
-      {footer ? <div className="border-t border-slate-100 px-5 py-2.5 text-xs text-slate-500">{footer}</div> : null}
-    </div>
-  )
-}
-
-function ChartEmpty({ text = "No sales in these dates." }) {
-  return <p className="flex h-full min-h-[10rem] items-center justify-center text-sm text-slate-400">{text}</p>
-}
-
 export function ReportsHomePage() {
   const params = useReportParams()
-  const { from, to, query, search } = params
-  const previous = previousRange(from, to)
-  const overview = useApiOne("/api/v1/reporting", { ...query, with: "trend" })
-  const sales = useApiOne("/api/v1/reporting/sales", query)
-  const before = useApiOne("/api/v1/reporting/sales", { ...query, ...previous })
-  const payments = useApiOne("/api/v1/reporting/payments", { ...query, limit: 50 })
-  const products = useApiOne("/api/v1/reporting/top_products", { ...query, limit: 5 })
+  const { query, search } = params
+  const overview = useApiOne("/api/v1/reporting", query)
   const [find, setFind] = useState("")
 
   const plan = overview.data?.data?.plan
   const cards = new Map((overview.data?.data?.cards || []).map((card) => [card.id, card]))
-  const now = sales.data?.data?.summary || {}
-  const then = before.data?.data?.summary || {}
-  const withProfit = now.gross_profit !== undefined
-  const margin = Number(now.net_sales) ? (Number(now.gross_profit || 0) / Number(now.net_sales)) * 100 : 0
-  const change = (key, invert = false) => {
-    const value = pctChange(now[key], then[key])
-    return value === null ? null : { value, invert }
-  }
-  const kpis = [
-    { label: "Total sales", value: money(now.total_sales || 0), change: change("total_sales"), hint: "No sales before these dates", icon: Banknote, tone: "emerald" },
-    { label: "Completed orders", value: formatNumber(now.orders || 0), change: change("orders"), hint: "No orders before these dates", icon: ShoppingCart, tone: "sky" },
-    { label: "Net sales (excl. tax)", value: money(now.net_sales || 0), change: change("net_sales"), hint: "After discounts", icon: Receipt, tone: "violet" },
-    { label: "Refunds / returns", value: money(now.refunds || 0), change: change("refunds", true), hint: `${formatNumber(now.refunded_orders || 0)} orders refunded`, icon: RotateCcw, tone: "rose" },
-    withProfit
-      ? { label: "Gross profit", badge: "Adv", value: money(now.gross_profit || 0), hint: `Margin ${margin.toFixed(1)}%`, icon: TrendingUp, tone: "teal" }
-      : { label: "Tax collected", value: money(now.tax || 0), change: change("tax"), hint: "Goods' tax, no surcharges", icon: Percent, tone: "teal" },
-  ]
-
-  const trend = (overview.data?.data?.trend || []).map((row) => ({ label: shortDate(row.date), hint: longDate(row.date), value: row.total_sales }))
-  const peak = trend.reduce((best, row) => (!best || row.value > best.value ? row : best), null)
-  const average = trend.length ? trend.reduce((sum, row) => sum + Number(row.value || 0), 0) / trend.length : 0
-  const tenders = (payments.data?.data?.tables?.payments?.rows || []).filter((row) => Number(row.amount) > 0)
-  const tenderTotal = tenders.reduce((sum, row) => sum + Number(row.amount || 0), 0)
-  const topRows = products.data?.data?.tables?.products?.rows || []
-  const topTotal = topRows.reduce((sum, row) => sum + Number(row.total_sales || 0), 0)
-  const topShare = Number(now.total_sales) ? (topTotal / Number(now.total_sales)) * 100 : 0
 
   const library = REPORT_SECTIONS.filter((section) => {
     const text = `${section.label} ${cards.get(section.id)?.about || ""}`.toLowerCase()
@@ -269,92 +167,8 @@ export function ReportsHomePage() {
         title="Reports"
         badge={plan?.name ? <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-200">Plan: {plan.name}</span> : null}
         description="Sales, tax, payments, till batches and stock — for the dates and locations you pick."
-        actions={
-          <ExportButton
-            name="reports-overview"
-            disabled={!sales.data}
-            getTables={() => [
-              ...sectionToTables("Sales summary", now),
-              ...rowsToTables("Daily sales", (overview.data?.data?.trend || []).map((row) => ({ date: row.date, orders: row.orders, total_sales: row.total_sales }))),
-              ...rowsToTables("Payment methods", tenders),
-              ...rowsToTables("Top products", topRows),
-            ]}
-          />
-        }
       />
       <ReportToolbar params={params} />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-        {kpis.map((kpi) => (
-          <KpiCard key={kpi.label} {...kpi} hint={kpi.change ? null : kpi.hint} change={kpi.change} />
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.35fr_1fr_1fr]">
-        <ChartCard
-          title="Daily revenue trend"
-          subtitle={`Total sales per day · ${longDate(from)} – ${longDate(to)}`}
-          action={<span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">PKR</span>}
-          footer={
-            trend.some((row) => row.value > 0) ? (
-              <span className="flex flex-wrap justify-between gap-2">
-                <span>Peak: <span className="font-medium text-slate-900">{peak?.hint} ({money(peak?.value || 0)})</span></span>
-                <span>Average: <span className="font-medium text-slate-900">{money(average)} / day</span></span>
-              </span>
-            ) : null
-          }
-        >
-          {overview.isPending ? <ChartEmpty text="Loading…" /> : trend.some((row) => row.value > 0) ? <AreaChart points={trend} /> : <ChartEmpty />}
-        </ChartCard>
-
-        <ChartCard title="Payment methods" subtitle="What each method took (with its surcharge)" footer={tenders.length ? <span>{formatNumber(tenders.reduce((sum, row) => sum + Number(row.transactions || 0), 0))} payments in these dates</span> : null}>
-          {tenders.length ? (
-            <div className="flex flex-col items-center gap-4 sm:flex-row xl:flex-col 2xl:flex-row">
-              <Donut
-                slices={tenders.map((row, index) => ({ label: row.method, value: Number(row.amount || 0), color: CHART_COLORS[index % CHART_COLORS.length] }))}
-                center={
-                  <>
-                    <span className="text-lg font-semibold tabular-nums text-slate-900">{compactMoney(tenderTotal, "")}</span>
-                    <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">PKR total</span>
-                  </>
-                }
-              />
-              <ul className="w-full min-w-0 flex-1 space-y-2.5">
-                {tenders.map((row, index) => (
-                  <li key={row.method} className="flex items-center gap-2 text-sm">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: CHART_COLORS[index % CHART_COLORS.length] }} />
-                    <span className="min-w-0 flex-1 truncate capitalize text-slate-700">{String(row.method).replaceAll("_", " ")}</span>
-                    <span className="font-medium tabular-nums text-slate-900">{money(row.amount)}</span>
-                    <span className="w-10 text-right text-xs tabular-nums text-slate-500">{tenderTotal ? Math.round((Number(row.amount) / tenderTotal) * 100) : 0}%</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <ChartEmpty text={payments.isPending ? "Loading…" : "No payments in these dates."} />
-          )}
-        </ChartCard>
-
-        <ChartCard
-          title="Top 5 products"
-          subtitle="Ranked by total sales"
-          action={<Link to={`/reports/top_products${search}`} className="text-xs font-medium text-brand-700 hover:underline">View all</Link>}
-          footer={topRows.length ? <span>Top 5 make <span className="font-medium text-slate-900">{topShare.toFixed(1)}%</span> of total sales</span> : null}
-        >
-          {topRows.length ? (
-            <BarList
-              rows={topRows.map((row) => ({
-                label: [row.product, row.variant].filter(Boolean).join(" "),
-                value: Number(row.total_sales || 0),
-                valueText: money(row.total_sales),
-                sub: `${formatNumber(row.units_sold)} sold`,
-              }))}
-            />
-          ) : (
-            <ChartEmpty text={products.isPending ? "Loading…" : "No products sold in these dates."} />
-          )}
-        </ChartCard>
-      </div>
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
