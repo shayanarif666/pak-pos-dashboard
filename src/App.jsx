@@ -143,6 +143,7 @@ export default function App() {
             <Route path="weight" element={<Catalog.WeightedListPage />} />
             {/* Discounts */}
             <Route path="discounts/new/:type" element={<DiscountFormPage />} />
+            <Route path="discounts/edit/:type/:id" element={<DiscountFormPage />} />
             <Route path="discounts/:type/:id" element={<DI.DiscountDetailPage />} />
             <Route path="discounts" element={<DI.DiscountsPage />} />
             <Route path="bulk-discounts" element={<Navigate to="/discounts?tab=bulk" replace />} />

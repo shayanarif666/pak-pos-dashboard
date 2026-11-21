@@ -71,7 +71,8 @@ export function DiscountsPage() {
   const actions = (type, row) => (
     <RowActions
       onView={() => navigate(`/discounts/${type}/${row.id}`, { state: { row } })}
-      onEdit={() => setEditing({ type, row })}
+      // A bulk discount opens its full form (tiers, dates…); order and bundle keep the quick edit.
+      onEdit={() => (type === "bulk" ? navigate(`/discounts/edit/bulk/${row.id}`) : setEditing({ type, row }))}
       onDelete={() => remove(`${API_OF[type]}/${row.id}`, `${type} discount #${row.id}`)}
     />
   )

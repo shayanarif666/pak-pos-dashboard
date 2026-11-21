@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, BadgePercent, Gift, Layers, Plus, Trash2, X } from "lucide-react"
 import { useProductQuery } from "../../features/catalog/catalogQuery.jsx"
@@ -9,7 +9,9 @@ import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { Switch } from "../../ui/Switch.jsx"
 import { money } from "../../ui/cells.jsx"
-import { usePost } from "./common.jsx"
+import { useApiOne } from "../../lib/apiList.js"
+import { PageLoader } from "../../ui/Spinner.jsx"
+import { useBulkPatch, usePost } from "./common.jsx"
 
 /*
  * Add Discount (/discounts/new/:type) — one of the three kinds, each with POST …/bulk { storeId, items: [one] }:
@@ -84,7 +86,7 @@ function PriceStrip({ row, unit }) {
 }
 
 /** A picked product: its variant (when it has variants) and, for a pack, whether it is counted in packs. */
-function ProductLine({ line, onChange, onRemove, withQty = true, label = "Product" }) {
+function ProductLine({ line, onChange, onRemove, withQty = true, label = "Product", locked = false }) {
   const productQuery = useProductQuery(line.product?.id ?? null, {}, { enabled: Boolean(line.product) })
   const product = line.product ? productQuery.data : null
   const variants = product?.has_variants ? product.variants || [] : []
@@ -114,9 +116,13 @@ function ProductLine({ line, onChange, onRemove, withQty = true, label = "Produc
           <p className="truncate text-sm font-semibold text-slate-900">{line.product.title}</p>
           <p className="truncate font-mono text-[11px] text-slate-500">#{line.product.id} · {chosen?.sku || line.product.sku}</p>
         </div>
-        <Button type="button" variant="ghost" onClick={() => set({ product: null, variant_id: "", sale_unit: "unit" })}>
-          <X className="h-4 w-4" /> Change
-        </Button>
+        {locked ? (
+          <span className="text-xs text-slate-500">The product of a saved discount stays</span>
+        ) : (
+          <Button type="button" variant="ghost" onClick={() => set({ product: null, variant_id: "", sale_unit: "unit" })}>
+            <X className="h-4 w-4" /> Change
+          </Button>
+        )}
         {onRemove ? (
           <Button variant="icon" type="button" aria-label="Remove" title="Remove" onClick={onRemove}>
             <Trash2 className="h-4 w-4 text-rose-600" />
@@ -127,7 +133,7 @@ function ProductLine({ line, onChange, onRemove, withQty = true, label = "Produc
       {product && (variants.length || withQty || packSize) ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {variants.length ? (
-            <Select label="Variant *" value={line.variant_id} onChange={(e) => set({ variant_id: e.target.value, sale_unit: "unit" })}>
+            <Select label="Variant *" value={line.variant_id} disabled={locked} onChange={(e) => set({ variant_id: e.target.value, sale_unit: "unit" })}>
               <option value="">Choose a variant…</option>
               {variants.map((row) => (
                 <option key={row.id} value={row.id}>
@@ -167,11 +173,29 @@ function lineError(line, what, { withQty = true } = {}) {
 }
 const toIso = (value) => (value ? new Date(value).toISOString() : null)
 
+/** A saved date as the datetime-local field shows it (local time); "" when none. */
+function localInput(value) {
+  if (!value) return ""
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  const pad = (n) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/**
+ * /discounts/new/:type creates; /discounts/edit/bulk/:id opens the same form with the saved bulk discount
+ * filled in (its product stays — the API keeps it) and saves the changes with PATCH /bulk-discounts/bulk.
+ */
 export function DiscountFormPage() {
-  const { type } = useParams()
+  const { type, id } = useParams()
   const kind = DISCOUNT_KINDS[type]
+  const editing = Boolean(id)
   const navigate = useNavigate()
   const post = usePost()
+  const patch = useBulkPatch()
+  const savedQuery = useApiOne("/api/v1/discounts/lists", {}, { enabled: editing })
+  const saved = editing ? (savedQuery.data?.data?.bulk_discounts || []).find((row) => String(row.id) === String(id)) || null : null
+  const filled = useRef(false)
   const [name, setName] = useState("")
   const [active, setActive] = useState(true)
   const [value, setValue] = useState({ discount_type: "percentage", discount_value: "" })
@@ -202,7 +226,40 @@ export function DiscountFormPage() {
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
 
-  if (!kind) return <Navigate to="/discounts" replace />
+  // Edit: fill the form once with the saved discount.
+  useEffect(() => {
+    if (!saved || filled.current) return
+    filled.current = true
+    setName(saved.name || "")
+    setActive(saved.is_active !== false)
+    setPeriod({ start_at: localInput(saved.start_at), end_at: localInput(saved.end_at) })
+    const product = saved.product || {}
+    setBulkLine({
+      key: nextKey++,
+      product: { id: product.id, title: product.title, sku: product.sku, image: null },
+      variant_id: product.variant?.id != null ? String(product.variant.id) : "",
+      qty: "1",
+      sale_unit: saved.sale_unit || "unit",
+    })
+    setTiers(
+      (saved.tiers || []).length
+        ? saved.tiers.map((tier) => ({ key: nextKey++, min_qty: String(Number(tier.min_qty)), discount_type: tier.discount_type, discount_value: String(Number(tier.discount_value)) }))
+        : [newTier()]
+    )
+  }, [saved])
+
+  if (!kind || (editing && type !== "bulk")) return <Navigate to="/discounts" replace />
+  if (editing && savedQuery.isPending) return <PageLoader label="Loading discount…" />
+  if (editing && !saved) {
+    return (
+      <section className="space-y-4">
+        <Link to="/discounts?tab=bulk" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-brand-700">
+          <ArrowLeft className="h-4 w-4" /> Back to discounts
+        </Link>
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{savedQuery.error?.message || "Bulk discount not found"}</p>
+      </section>
+    )
+  }
 
   const valueError = (type, amount, what) => {
     const number = Number(amount)
@@ -272,7 +329,12 @@ export function DiscountFormPage() {
     if (problem) return setError(problem)
     setSaving(true)
     try {
-      await post(kind.api, { items: [body] }, `${kind.label} created`)
+      if (editing) {
+        const { product_id: _product, variant_id: _variant, ...changes } = body
+        await patch(kind.api, { id: saved.id, ...changes, start_at: changes.start_at ?? null, end_at: changes.end_at ?? null }, `${kind.label} updated`)
+      } else {
+        await post(kind.api, { items: [body] }, `${kind.label} created`)
+      }
       navigate(`/discounts?tab=${kind.tab}`)
     } catch (err) {
       setError(err.message)
@@ -305,7 +367,7 @@ export function DiscountFormPage() {
         <ArrowLeft className="h-4 w-4" />
         Back to discounts
       </Link>
-      <PageHeader section="Discounts" title={`New ${kind.label.toLowerCase()}`} description={kind.about} />
+      <PageHeader section="Discounts" title={editing ? `Edit ${kind.label.toLowerCase()} #${saved.id}` : `New ${kind.label.toLowerCase()}`} description={kind.about} />
 
       <form onSubmit={save} className="space-y-6">
         <Section title="Discount" description="Its name as the till and the receipts show it.">
@@ -341,7 +403,7 @@ export function DiscountFormPage() {
         {type === "bulk" ? (
           <>
             <Section title="Product" description="The product (or variant) the tiers apply to. Search it by name, SKU or barcode.">
-              <ProductLine line={bulkLine} onChange={setBulkLine} withQty={false} label="Product *" />
+              <ProductLine line={bulkLine} onChange={setBulkLine} withQty={false} label="Product *" locked={editing} />
             </Section>
             <Section
               title="Tiers"
@@ -419,7 +481,7 @@ export function DiscountFormPage() {
             <Button variant="ghost" type="button">Cancel</Button>
           </Link>
           <Button type="submit" disabled={saving}>
-            <Icon className="h-4 w-4" /> {saving ? "Saving…" : `Create ${kind.label.toLowerCase()}`}
+            <Icon className="h-4 w-4" /> {saving ? "Saving…" : editing ? "Save changes" : `Create ${kind.label.toLowerCase()}`}
           </Button>
         </div>
       </form>
