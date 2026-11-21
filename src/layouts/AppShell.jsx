@@ -50,7 +50,7 @@ function StoreCard({ collapsed }) {
   const plan = usePlanName()
   const isPlatform = user.role === "superadmin"
   const name = isPlatform ? PRODUCT : store?.name || "Store"
-  const place = isPlatform ? "Platform admin" : user.role === "store_admin" ? "All locations" : location?.name || "Assigned location"
+  const place = store?.business_type
   const logo = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white">
       {isPlatform ? <ShieldCheck className="h-[18px] w-[18px]" /> : <Store className="h-[18px] w-[18px]" />}

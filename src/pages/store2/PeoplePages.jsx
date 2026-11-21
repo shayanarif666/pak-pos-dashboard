@@ -673,7 +673,6 @@ export function BatchesListPage() {
         to={(row) => `/batches/${row.id}`}
         actions={
           <>
-            <Button variant="ghost" onClick={() => setClosing({})}><KeyRound className="h-4 w-4" /> Close Batch</Button>
             <Button onClick={() => setOpening(true)}><Plus className="h-4 w-4" /> Open Batch</Button>
           </>
         }
@@ -690,13 +689,19 @@ export function BatchesListPage() {
         title="Open Batch"
         description="Start a cash drawer batch with the cash already in the drawer."
         submitLabel="Open batch"
-        initial={{}}
+        initial={{ opened_at: localDateTime(new Date()) }}
         fields={[
           { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
           { key: "opening_amount", label: "Opening cash", type: "number", required: true },
+          { key: "opened_at", label: "Opened at", type: "datetime-local", required: true, hint: "Change it to record a batch opened earlier." },
           { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "No device", hint: "The till the batch is on. One till holds one open batch." },
         ]}
-        onSubmit={(values) => post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: new Date().toISOString() }] }, "Batch opened")}
+        onSubmit={(values) => {
+          const at = new Date(values.opened_at)
+          if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
+          if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
+          return post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: at.toISOString() }] }, "Batch opened")
+        }}
       />
       {/* Close Batch: from the header (pick the staff member and the till) or a row's Close (that batch, filled in).
           The API closes batch_id when sent, else the staff member's open batch on that till, else their only one. */}
@@ -706,10 +711,15 @@ export function BatchesListPage() {
         title={closing?.id ? `Close batch #${closing.id}` : "Close Batch"}
         description="Count the cash in the drawer to close the batch."
         submitLabel="Close batch"
-        initial={closing?.id ? { staffId: closing.staff?.id != null ? String(closing.staff.id) : "", deviceId: closing.opening_device_id != null ? String(closing.opening_device_id) : "" } : {}}
+        initial={
+          closing?.id
+            ? { staffId: closing.staff?.id != null ? String(closing.staff.id) : "", deviceId: closing.opening_device_id != null ? String(closing.opening_device_id) : "", closed_at: localDateTime(new Date()) }
+            : { closed_at: localDateTime(new Date()) }
+        }
         fields={[
           { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
           { key: "total_cash", label: "Total cash counted", type: "number", required: true },
+          { key: "closed_at", label: "Closed at", type: "datetime-local", required: true, hint: "Change it to record a batch closed earlier." },
           // From the header the till picks the batch (and is the till it is closed on); a row's Close names its
           // batch, so the till only says where it was closed.
           closing?.id
@@ -717,7 +727,11 @@ export function BatchesListPage() {
             : { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." },
         ]}
         onSubmit={(values) => {
-          const item = { total_cash: Number(values.total_cash), closing_at: new Date().toISOString(), ...(closing?.id ? { batch_id: String(closing.id) } : {}) }
+          const at = new Date(values.closed_at)
+          if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
+          if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
+          if (closing?.opening_at && at < new Date(closing.opening_at)) throw new Error("The batch cannot close before it opened")
+          const item = { total_cash: Number(values.total_cash), closing_at: at.toISOString(), ...(closing?.id ? { batch_id: String(closing.id) } : {}) }
           return post("/api/v1/batches/close", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [item] }, "Batch closed").catch((err) => {
             // The API's words name its fields; say it the owner's way.
             if (/several open batches/i.test(err.message)) throw new Error("This staff member has open batches on several tills: pick the Device of the one to close.")
