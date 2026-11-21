@@ -34,10 +34,17 @@ const DEVICE_COLUMNS = [
 ]
 const deviceLabel = (row) => `${row.name} · #${row.id}${row.location?.name ? ` · ${row.location.name}` : ""}`
 const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
-/** The tills at one location (all of them when the location is not known), as select options. */
-function useLocationDeviceOptions(locationId) {
+/**
+ * The tills a session at one location can use, as select options: the ones at that location and the
+ * ones with no location yet (the backend accepts those anywhere). The devices already on the session
+ * always stay in the list so the edit form shows them.
+ */
+function useLocationDeviceOptions(locationId, keep = []) {
   const query = useApiList("/api/v1/devices", { limit: 200 })
-  return (query.data?.rows || []).filter((row) => locationId == null || row.location?.id === locationId).map((row) => ({ value: String(row.id), label: deviceLabel(row) }))
+  const kept = new Set(keep.filter((id) => id != null).map(String))
+  return (query.data?.rows || [])
+    .filter((row) => locationId == null || !row.location?.id || row.location.id === locationId || kept.has(String(row.id)))
+    .map((row) => ({ value: String(row.id), label: deviceLabel(row) }))
 }
 
 // ---------------------------------------------------------------- Suppliers
@@ -485,7 +492,7 @@ export function SessionsListPage() {
   const patch = useBulkPatch()
   const [clock, setClock] = useState(null)
   const [editing, setEditing] = useState(null)
-  const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null)
+  const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null, [editing?.clock_in_device_id, editing?.clock_out_device_id])
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
