@@ -206,11 +206,15 @@ export function ProductFormPage() {
       .filter(Boolean)
     return rows.length ? rows : undefined
   }
-  const stockOf = (key) => stockFor(key, isNewTarget(key))
-  // Stock rows to fill in: each variant (or the product itself).
-  const stockTargets = hasVariants
-    ? form.variants.map((row, index) => ({ key: row.id || row.key, label: row.name || `Variant ${index + 1}`, number: row.variant_number }))
-    : [{ key: "product", label: form.title || "This product" }]
+  // Stock is only given here as opening stock: for a new product, or a variant added while editing. The stock
+  // of what is saved is changed from Stock (update / lots) or Stock movements, never from this form.
+  const stockOf = (key) => (isNewTarget(key) ? stockFor(key, true) : undefined)
+  // Stock rows to fill in: each new variant (or the new product itself).
+  const stockTargets = (
+    hasVariants
+      ? form.variants.map((row, index) => ({ key: row.id || row.key, label: row.name || `Variant ${index + 1}`, number: row.variant_number }))
+      : [{ key: "product", label: form.title || "This product" }]
+  ).filter((target) => isNewTarget(target.key))
 
   async function save(event) {
     event.preventDefault()
@@ -588,11 +592,18 @@ export function ProductFormPage() {
         </Section>
 
         <Section
-          title={isEdit ? "Stock" : "Opening stock"}
+          title={isEdit ? "Stock settings" : "Opening stock"}
           description={
             isEdit
-              ? "Change a quantity to the counted stock; the difference is saved as a stock count. Untouched rows stay as they are."
+              ? "Where its stock is held and when it counts as low. Quantities are changed from Stock or Stock movements."
               : "Quantity at each branch that holds its stock. A pack product's quantity can be given in packs or loose items. Empty = 0; saved as opening balance."
+          }
+          actions={
+            isEdit ? (
+              <Link to={`/stock/${id}`} className="text-sm font-medium text-brand-700 hover:underline">
+                Update stock →
+              </Link>
+            ) : null
           }
         >
           {isAdmin ? (
@@ -624,7 +635,10 @@ export function ProductFormPage() {
               ) : null}
             </div>
           )}
-          {stockLocations.length ? (
+          {isEdit && stockTargets.length ? (
+            <p className="mb-3 text-sm font-medium text-slate-700">Opening stock of the new variants</p>
+          ) : null}
+          {!stockTargets.length ? null : stockLocations.length ? (
             <div className="space-y-4">
               {stockTargets.map((target) => (
                 <div key={target.key} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
