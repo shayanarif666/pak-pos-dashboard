@@ -99,6 +99,9 @@ export function ProductsListPage() {
       search={{ param: "q", placeholder: "Title, SKU or barcode" }}
       filters={[{ key: "categories", label: "Categories", type: "categories" }, { key: "type", label: "Type", type: "multi", options: PRODUCT_TYPES }, LOCATIONS_FILTER]}
       exportName="products"
+      // The export reads the full products (GET /products, the same filters) and saves one row per variant.
+      exportPath="/api/v1/products"
+      exportRows={productExportRows}
       to={(row) => `/products/${row.id}`}
       selection={{ selected, onChange: setSelected, actions: (keys) => <BulkStatusActions path="/api/v1/products/bulk" keys={keys} noun="products" onDone={() => setSelected([])} /> }}
       actions={
@@ -306,6 +309,72 @@ export function VariantDetailPage() {
       }}
     </DetailState>
   )
+}
+
+/** Discounts / taxes of a product or variant as one cell: "category · Eid 5%, bulk · Pepsi bulk (3+ 5%)". */
+const levelText = (list = []) =>
+  list
+    .map((entry) =>
+      entry.tiers
+        ? `${entry.level} · ${entry.name || ""} (${entry.tiers.map((tier) => `${tier.min_qty}+ ${tier.discount_type === "fixed" ? `Rs ${tier.discount_value}` : `${tier.discount_value}%`}`).join(", ")})`
+        : `${entry.level} · ${entry.name || ""} ${entry.type === "fixed" ? `Rs ${entry.value}` : `${entry.value}%`}`
+    )
+    .join(", ")
+const finalOf = (price, discount, tax) => (price == null ? null : Math.round((Number(price) - Number(discount || 0) + Number(tax || 0)) * 100) / 100)
+
+/**
+ * Products export: one row per variant (a product without variants is one row) with the product's details
+ * and the variant's own — prices, pack, flags, image, colours, discounts, taxes and the final prices.
+ */
+function productExportRows(products) {
+  const rows = []
+  for (const product of products) {
+    const base = {
+      product_id: product.id,
+      title: product.title,
+      description: product.description || "",
+      category: product.category?.name || "",
+      unit: product.unit,
+      product_sku: product.sku,
+      product_barcode: product.barcode,
+      product_image: product.image || "",
+      total_variants: product.total_variants || 0,
+      sold_at: product.location_scope === "selected" ? (product.location_ids || []).join(", ") : "All locations",
+      status: product.is_active === false ? "Inactive" : "Active",
+      pos_visible: product.is_pos_visible !== false,
+      web_visible: product.is_web_visible !== false,
+    }
+    const lines = product.variants?.length ? product.variants : [{ ...product, id: null, name: "" }]
+    for (const line of lines) {
+      rows.push({
+        ...base,
+        variant_id: line.id,
+        variant_name: line.name || "",
+        sku: line.sku,
+        barcode: line.barcode,
+        cost_price: line.cost_price,
+        selling_price: line.selling_price,
+        is_pack_product: Boolean(line.is_pack_product),
+        pack_size: line.pack_size,
+        pack_cost_price: line.pack_cost_price,
+        pack_selling_price: line.pack_selling_price,
+        sell_loose: Boolean(line.sell_loose),
+        is_weight_based: Boolean(line.is_weight_based),
+        image: line.image || "",
+        colors: (line.colors || []).join(", "),
+        discounts: levelText(line.discounts),
+        taxes: levelText(line.taxes),
+        unit_discount: line.unit_discount_value,
+        unit_tax: line.unit_tax_value,
+        unit_final_price: finalOf(line.selling_price, line.unit_discount_value, line.unit_tax_value),
+        pack_discount: line.pack_discount_value,
+        pack_tax: line.pack_tax_value,
+        pack_final_price: line.is_pack_product ? finalOf(line.pack_selling_price, line.pack_discount_value, line.pack_tax_value) : null,
+        variant_status: line.is_active === false ? "Inactive" : "Active",
+      })
+    }
+  }
+  return rows
 }
 
 export function ProductDetailPage() {

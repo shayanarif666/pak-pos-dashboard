@@ -52,6 +52,8 @@ async function fetchAll(path, params) {
  *   to(row):     the detail page of a row (a click opens it, the row is handed over)
  *   kpis(page):  KPI cards from the loaded page ({ rows, pagination })
  *   exportName:  the export file name (null = no Export menu)
+ *   exportPath:  the API the export reads (default: path) — e.g. the full detail list behind a short one
+ *   exportRows:  rows => the rows to save (default: as the API gives them)
  *   selection:   { selected, onChange, actions?(keys) } — checkboxes and the bulk action bar
  *   baseParams:  fixed query parameters
  */
@@ -73,6 +75,8 @@ export function ListPage({
   selection = null,
   emptyText = "Nothing to show yet.",
   exportName = null,
+  exportPath = null,
+  exportRows = null,
   children = null,
 }) {
   const navigate = useNavigate()
@@ -115,7 +119,15 @@ export function ListPage({
         description={description}
         actions={
           <>
-            {exportName ? <ExportButton name={exportName} getTables={async () => rowsToTables(title, await fetchAll(path, query))} /> : null}
+            {exportName ? (
+              <ExportButton
+                name={exportName}
+                getTables={async () => {
+                  const rows = await fetchAll(exportPath || path, query)
+                  return rowsToTables(title, exportRows ? exportRows(rows) : rows)
+                }}
+              />
+            ) : null}
             {actions}
           </>
         }
