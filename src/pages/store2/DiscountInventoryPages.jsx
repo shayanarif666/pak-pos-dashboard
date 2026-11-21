@@ -195,13 +195,34 @@ export function DiscountDetailPage() {
 const MOVEMENT_TYPES = ["stock_in", "stock_out", "adjustment", "sale", "refund", "transfer_out", "transfer_in", "custom_sale"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
 const MOVEMENT_REASONS = ["purchase", "opening_balance", "return_to_supplier", "customer_return", "waste", "damage", "expiry", "theft", "count", "sale", "refund", "sync", "transfer", "custom_sale", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
 
+// What a manual movement can be changed to (PATCH /stock-movements/bulk): its type and the reasons of each type.
+const EDIT_TYPES = [
+  { value: "stock_in", label: "Stock in" },
+  { value: "stock_out", label: "Stock out" },
+  { value: "adjustment", label: "Adjustment (count)" },
+]
+const EDIT_REASONS = {
+  stock_in: ["purchase", "customer_return", "other"],
+  stock_out: ["damage", "expiry", "waste", "theft", "return_to_supplier", "other"],
+  adjustment: ["count", "other"],
+}
+const reasonOptions = (type, current) => {
+  const list = EDIT_REASONS[type] || []
+  // Keep the saved reason shown (e.g. opening_balance) even when it is not one to pick.
+  const values = current && !list.includes(current) ? [current, ...list] : list
+  return values.map((value) => ({ value, label: value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()) }))
+}
+const EDITABLE_MOVEMENTS = new Set(["stock_in", "stock_out", "adjustment"])
+
 export function MovementsListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
+  const patch = useBulkPatch()
+  const [editing, setEditing] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
-    { key: "product", header: "Product", render: (row) => <ProductCell product={{ ...row.product, variant: row.variant }} sku={row.variant?.sku || row.product?.sku} /> },
+    { key: "product", header: "Product", render: (row) => <ProductCell product={{ ...row.product, variant: row.variant }} sku={row.variant?.sku || row.product?.sku} image={row.variant?.image || row.product?.image || null} /> },
     { key: "type", header: "Type", render: (row) => <Badge value={row.movement_type} /> },
     { key: "reason", header: "Reason", render: (row) => <span className="capitalize text-slate-700">{String(row.reason || "—").replaceAll("_", " ")}</span> },
     { key: "qty", header: "Qty", align: "right", render: (row) => <span className={["inline-flex items-center gap-1 font-bold", Number(row.qty) < 0 ? "text-rose-700" : "text-emerald-700"].join(" ")}>{Number(row.qty) < 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownLeft className="h-3.5 w-3.5" />}{qty(row.qty)}</span> },
@@ -209,10 +230,14 @@ export function MovementsListPage() {
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/movements/${row.id}`, { state: { row } }),
+      // Sales, refunds and transfers come from their own records and are not edited here.
+      onEdit: EDITABLE_MOVEMENTS.has(row.movement_type) ? () => setEditing(row) : null,
       onDelete: ["stock_in", "stock_out", "adjustment"].includes(row.movement_type) ? () => remove(`/api/v1/stock-movements/${row.id}`, `movement #${row.id}`) : null,
     })),
   ]
+  const editType = editing?.movement_type
   return (
+    <>
     <ListPage
       section="Inventories"
       title="Stock Movements"
@@ -232,6 +257,52 @@ export function MovementsListPage() {
         { label: "Adjustments", value: rows.filter((row) => row.movement_type === "adjustment").length, icon: Boxes, tone: "amber" },
       ]}
     />
+    <FormModal
+      open={Boolean(editing)}
+      onClose={() => setEditing(null)}
+      title={`Edit movement #${editing?.id ?? ""}`}
+      description={[`${editing?.product?.title || ""}${editing?.variant ? ` - ${editing.variant.name}` : ""}`, editing?.location?.name].filter(Boolean).join(" · ")}
+      submitLabel="Save movement"
+      initial={
+        editing
+          ? {
+              movement_type: editType,
+              reason_stock_in: editType === "stock_in" ? editing.reason : EDIT_REASONS.stock_in[0],
+              reason_stock_out: editType === "stock_out" ? editing.reason : EDIT_REASONS.stock_out[0],
+              reason_adjustment: editType === "adjustment" ? editing.reason : EDIT_REASONS.adjustment[0],
+              // In / out show the amount moved; an adjustment keeps its + / − sign.
+              qty: String(editType === "adjustment" ? Number(editing.qty) : Math.abs(Number(editing.qty))),
+              reason_note: editing.reason_note || "",
+            }
+          : {}
+      }
+      fields={[
+        { key: "movement_type", label: "Type", type: "select", required: true, options: EDIT_TYPES },
+        { key: "reason_stock_in", label: "Reason", type: "select", required: true, options: reasonOptions("stock_in", editType === "stock_in" ? editing?.reason : null), showIf: (values) => values.movement_type === "stock_in" },
+        { key: "reason_stock_out", label: "Reason", type: "select", required: true, options: reasonOptions("stock_out", editType === "stock_out" ? editing?.reason : null), showIf: (values) => values.movement_type === "stock_out" },
+        { key: "reason_adjustment", label: "Reason", type: "select", required: true, options: reasonOptions("adjustment", editType === "adjustment" ? editing?.reason : null), showIf: (values) => values.movement_type === "adjustment" },
+        { key: "qty", label: "Qty (units)", type: "number", required: true, hint: "Stock in / out: the amount moved. Adjustment: + adds, − takes away." },
+        { key: "reason_note", label: "Note", placeholder: "e.g. Bill #4521 was 12, not 10" },
+      ]}
+      onSubmit={(values) => {
+        const type = values.movement_type
+        const reason = values[`reason_${type}`]
+        const amount = Number(values.qty)
+        if (values.qty === "" || Number.isNaN(amount)) throw new Error("Enter a quantity")
+        if (type !== "adjustment" && amount <= 0) throw new Error("A stock in / out moves more than 0")
+        if (type === "adjustment" && amount === 0) throw new Error("An adjustment cannot be 0")
+        const before = type === "adjustment" ? Number(editing.qty) : Math.abs(Number(editing.qty))
+        const row = { id: editing.id }
+        if (type !== editType) row.movement_type = type
+        if (type !== editType || reason !== editing.reason) row.reason = reason
+        // A new type moves the stock the other way, so the qty goes with it.
+        if (type !== editType || amount !== before) row.stock = [{ qty: amount }]
+        if ((values.reason_note || "") !== (editing.reason_note || "")) row.reason_note = values.reason_note.trim() || null
+        if (Object.keys(row).length === 1) throw new Error("Nothing changed")
+        return patch("/api/v1/stock-movements/bulk", row, "Movement updated")
+      }}
+    />
+    </>
   )
 }
 
