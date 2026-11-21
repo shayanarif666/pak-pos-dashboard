@@ -14,6 +14,7 @@ import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../u
 import { Badge, DateCell, IdChip, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
 import { LOCATIONS_FILTER, useBulkPatch, useRemove } from "./common.jsx"
+import { DISCOUNT_KINDS } from "./DiscountFormPage.jsx"
 
 // ---------------------------------------------------------------- Discounts (one tab: order, bulk, bundle)
 
@@ -22,6 +23,36 @@ const windowText = (row) => (row.start_at || row.end_at ? `${row.start_at ? new 
 const rewardText = (reward) =>
   reward?.type === "free_item" ? `Free: ${(reward.items || []).map((item) => `${item.qty} × ${item.product?.variant ? `${item.product.title} ${item.product.variant.name}` : item.product?.title}`).join(", ")}` : reward ? `${valueText(reward.type, reward.value)} off` : "—"
 const API_OF = { order: "/api/v1/discounts", bulk: "/api/v1/bulk-discounts", bundle: "/api/v1/bundle-discounts" }
+
+/** Add Discount: a menu of the three kinds, each opening its own form. */
+function AddDiscountMenu() {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
+      <Button onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-haspopup="menu">
+        <Plus className="h-4 w-4" /> Add Discount
+      </Button>
+      {open ? (
+        <div role="menu" className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.25)]">
+          {Object.entries(DISCOUNT_KINDS).map(([key, kind]) => {
+            const Icon = kind.icon
+            return (
+              <Link key={key} role="menuitem" to={`/discounts/new/${key}`} onClick={() => setOpen(false)} className="flex items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-brand-50">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900">{kind.label}</span>
+                  <span className="block text-xs text-slate-500">{kind.about}</span>
+                </span>
+              </Link>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 export function DiscountsPage() {
   const navigate = useNavigate()
@@ -61,6 +92,7 @@ export function DiscountsPage() {
               ))}
             </div>
             <ExportButton name="discounts" getTables={() => [...rowsToTables("Order discounts", data.discounts), ...rowsToTables("Bulk discounts", data.bulk_discounts), ...rowsToTables("Bundle discounts", data.bundle_discounts)]} />
+            <AddDiscountMenu />
           </>
         }
       />

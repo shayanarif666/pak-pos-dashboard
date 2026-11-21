@@ -24,6 +24,7 @@ import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage.jsx"
 import { OrderDetailPage } from "./pages/store/OrderDetailPage.jsx"
 import { ProductDetailPage } from "./pages/store/ProductDetailPage.jsx"
 import { ProductFormPage } from "./pages/store/ProductFormPage.jsx"
+import { DiscountFormPage } from "./pages/store2/DiscountFormPage.jsx"
 import { ProductsPage } from "./pages/store/ProductsPage.jsx"
 import { ReportingPage } from "./pages/store/ReportingPage.jsx"
 import { StoreAuditPage } from "./pages/store/StoreAuditPage.jsx"
@@ -141,6 +142,7 @@ export default function App() {
             <Route path="expiry" element={<Navigate to="/stock" replace />} />
             <Route path="weight" element={<Catalog.WeightedListPage />} />
             {/* Discounts */}
+            <Route path="discounts/new/:type" element={<DiscountFormPage />} />
             <Route path="discounts/:type/:id" element={<DI.DiscountDetailPage />} />
             <Route path="discounts" element={<DI.DiscountsPage />} />
             <Route path="bulk-discounts" element={<Navigate to="/discounts?tab=bulk" replace />} />
