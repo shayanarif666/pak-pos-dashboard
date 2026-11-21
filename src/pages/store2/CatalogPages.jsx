@@ -447,7 +447,7 @@ const lowUnitText = (stock, unit) => (stock.low_stock_unit === "pack" ? "packs" 
 
 /**
  * A product's / variant's stock: one row per location (qty, packs, loose items, low stock level, status),
- * the arrow at its start opens its lots. Each location and each lot can be updated (PATCH /product-stocks/bulk).
+ * the arrow at its start opens its lots. Stock is updated lot by lot (PATCH /product-stocks/bulk with lot_id).
  * product = { id (product number), variantId (variant number or null), unit, isPack, sellLoose }.
  */
 function StockByLocation({ stocks, product }) {
@@ -466,9 +466,9 @@ function StockByLocation({ stocks, product }) {
     })
   const unit = product.unit || "units"
   const isPack = (stock) => Boolean(stock.pack_size) && product.isPack !== false
-  const columns = 9
+  const columns = 8
 
-  // The fields of the update modal: packs (+ loose) for a pack product, else the qty; the lot's expiry or the alert level.
+  // The fields of the lot modal: packs (+ loose) for a pack product, else the qty, and the lot's expiry.
   const editing$ = editing || {}
   const stock = editing$.stock
   const lot = editing$.lot || null
@@ -482,7 +482,7 @@ function StockByLocation({ stocks, product }) {
             ? { number_of_packs: String(lotPacks), loose_units: String(Math.round((Number(lot.qty) - lotPacks * Number(stock.pack_size)) * 10000) / 10000) }
             : { number_of_packs: String(stock.number_of_packs ?? 0), loose_units: String(stock.loose_items ?? 0) }
           : { qty: String(lot ? lot.qty : stock.qty) }),
-        ...(lot ? { expiry_date: lot.expiry_date || "" } : { low_stock_threshold: stock.low_stock_threshold == null ? "" : String(stock.low_stock_threshold) }),
+        expiry_date: lot?.expiry_date || "",
         reason: "count",
         reason_note: "",
       }
@@ -494,16 +494,14 @@ function StockByLocation({ stocks, product }) {
               { key: "number_of_packs", label: `Packs (× ${stock.pack_size} ${unit})`, type: "number", required: true },
               ...(product.sellLoose ? [{ key: "loose_units", label: `Loose ${unit}`, type: "number" }] : []),
             ]
-          : [{ key: "qty", label: `Quantity (${unit})`, type: "number", required: true, span: lot ? 1 : 2 }]),
-        lot
-          ? { key: "expiry_date", label: "Expiry date", type: "date", hint: "Empty = no expiry" }
-          : { key: "low_stock_threshold", label: `Low stock alert at (${lowUnitText(stock, unit)})`, type: "number", hint: "Empty = the level set on the product" },
+          : [{ key: "qty", label: `Quantity (${unit})`, type: "number", required: true }]),
+        { key: "expiry_date", label: "Expiry date", type: "date", hint: "Empty = no expiry" },
         { key: "reason", label: "Reason (for a qty change)", type: "select", options: STOCK_EDIT_REASONS },
         { key: "reason_note", label: "Note", placeholder: "e.g. Shelf count" },
       ]
 
   const submit = (values) => {
-    const row = { product_id: product.id, ...(product.variantId != null ? { variant_id: product.variantId } : {}), location_id: stock.location?.id, ...(lot ? { lot_id: lot.id } : {}) }
+    const row = { product_id: product.id, ...(product.variantId != null ? { variant_id: product.variantId } : {}), location_id: stock.location?.id, lot_id: lot.id }
     let changed = false
     if (pack) {
       const packs = Number(values.number_of_packs || 0)
@@ -517,12 +515,8 @@ function StockByLocation({ stocks, product }) {
       row.qty = Number(values.qty)
       changed = true
     }
-    if (lot && (values.expiry_date || "") !== (initial.expiry_date || "")) {
+    if ((values.expiry_date || "") !== (initial.expiry_date || "")) {
       row.expiry_date = values.expiry_date || null
-      changed = true
-    }
-    if (!lot && (values.low_stock_threshold ?? "") !== initial.low_stock_threshold) {
-      row.low_stock_threshold = values.low_stock_threshold === "" ? null : Number(values.low_stock_threshold)
       changed = true
     }
     if (!changed) throw new Error("Nothing changed")
@@ -530,7 +524,7 @@ function StockByLocation({ stocks, product }) {
       row.reason = values.reason || "count"
       if (values.reason_note?.trim()) row.reason_note = values.reason_note.trim()
     }
-    return patch("/api/v1/product-stocks/bulk", row, lot ? "Lot updated" : "Stock updated")
+    return patch("/api/v1/product-stocks/bulk", row, "Lot updated")
   }
 
   return (
@@ -547,7 +541,6 @@ function StockByLocation({ stocks, product }) {
               <th className="px-3 py-2.5">Low stock at</th>
               <th className="px-3 py-2.5">Status</th>
               <th className="px-3 py-2.5 text-right">Lots</th>
-              <th className="px-3 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -583,11 +576,6 @@ function StockByLocation({ stocks, product }) {
                     <td className="px-3 py-2.5">{row.low_stock_threshold == null ? "—" : `${qty(row.low_stock_threshold)} ${lowUnitText(row, unit)}`}</td>
                     <td className="px-3 py-2.5"><Badge value={row.stock_status} /></td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{lots.length}</td>
-                    <td className="px-3 py-2.5 text-right">
-                      <Button variant="ghost" type="button" onClick={() => setEditing({ stock: row })}>
-                        <Pencil className="h-3.5 w-3.5" /> Update
-                      </Button>
-                    </td>
                   </tr>
                   {expanded ? (
                     <tr>
@@ -650,13 +638,9 @@ function StockByLocation({ stocks, product }) {
       <FormModal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title={lot ? `Edit lot #${lot.id}` : `Update stock at ${stock?.location?.name ?? ""}`}
-        description={
-          lot
-            ? `The lot's new total${pack ? " in packs and loose items" : ""} and its expiry. A qty change is saved as a stock movement.`
-            : `The new total at this location${pack ? " in packs and loose items" : ""} and its low stock level. A qty change is saved as a stock movement for the difference.`
-        }
-        submitLabel={lot ? "Save lot" : "Update stock"}
+        title={`Edit lot #${lot?.id ?? ""}${stock?.location?.name ? ` · ${stock.location.name}` : ""}`}
+        description={`The lot's new total${pack ? " in packs and loose items" : ""} and its expiry. A qty change is saved as a stock movement for the difference.`}
+        submitLabel="Save lot"
         initial={initial}
         fields={fields}
         onSubmit={submit}
