@@ -635,6 +635,9 @@ export function BatchesListPage() {
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "opening_at", header: "Opened", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
+    // The tills (device numbers) it was opened and closed on.
+    { key: "opening_device_id", header: "In device", render: (row) => deviceCell(row.opening_device_id) },
+    { key: "closing_device_id", header: "Out device", render: (row) => deviceCell(row.closing_device_id) },
     { key: "opening_amount", header: "Opening", align: "right", render: (row) => money(row.opening_amount) },
     { key: "cash_sales", header: "Cash sales", align: "right", render: (row) => <Money value={row.cash_sales} /> },
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
@@ -703,14 +706,15 @@ export function BatchesListPage() {
         title={closing?.id ? `Close batch #${closing.id}` : "Close Batch"}
         description="Count the cash in the drawer to close the batch."
         submitLabel="Close batch"
-        initial={closing?.id ? { staffId: closing.staff?.id != null ? String(closing.staff.id) : "" } : {}}
+        initial={closing?.id ? { staffId: closing.staff?.id != null ? String(closing.staff.id) : "", deviceId: closing.opening_device_id != null ? String(closing.opening_device_id) : "" } : {}}
         fields={[
           { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
           { key: "total_cash", label: "Total cash counted", type: "number", required: true },
-          // A row's Close names its batch, so the till is known; from the header the till picks the batch.
-          ...(closing?.id
-            ? []
-            : [{ key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." }]),
+          // From the header the till picks the batch (and is the till it is closed on); a row's Close names its
+          // batch, so the till only says where it was closed.
+          closing?.id
+            ? { key: "deviceId", label: "Closed on device", type: "select", options: deviceOptions, placeholder: "No device", hint: "The till the drawer is counted and closed on." }
+            : { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." },
         ]}
         onSubmit={(values) => {
           const item = { total_cash: Number(values.total_cash), closing_at: new Date().toISOString(), ...(closing?.id ? { batch_id: String(closing.id) } : {}) }
@@ -736,7 +740,7 @@ export function BatchDetailPage() {
           <PageHeader back={<BackLink to="/batches" label="Batch History" />} section={`Batch #${batch.id}`} title={batch.staff?.name} description={batch.location?.name} actions={<Badge value={batch.status} />} />
           <StatCards items={[{ label: "Opening", value: money(batch.opening_amount), icon: Wallet }, { label: "Cash sales", value: money(batch.cash_sales), icon: Banknote, tone: "teal" }, { label: "Counted", value: batch.total_cash == null ? "—" : money(batch.total_cash), icon: Wallet, tone: "amber" }, { label: "Variance", value: batch.cash_variance == null ? "—" : money(batch.cash_variance), icon: Wallet, tone: "rose" }]} />
           <DetailCard title="Batch" icon={Layers}>
-            <KeyValues items={[["Staff", batch.staff?.name], ["Location", batch.location?.name], ["Opened", dateTime(batch.opening_at)], ["Closed", batch.closing_at ? dateTime(batch.closing_at) : "Still open"]]} />
+            <KeyValues items={[["Staff", batch.staff?.name], ["Location", batch.location?.name], ["Opened", dateTime(batch.opening_at)], ["In device", batch.opening_device_id == null ? "—" : `#${batch.opening_device_id}`], ["Closed", batch.closing_at ? dateTime(batch.closing_at) : "Still open"], ["Out device", batch.closing_device_id == null ? "—" : `#${batch.closing_device_id}`]]} />
           </DetailCard>
         </section>
       )}
