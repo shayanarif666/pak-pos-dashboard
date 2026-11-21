@@ -624,6 +624,7 @@ export function BatchesListPage() {
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
+  const deviceOptions = useDeviceOptions()
   const [opening, setOpening] = useState(false)
   const [closing, setClosing] = useState(null)
   const columns = [
@@ -682,9 +683,9 @@ export function BatchesListPage() {
         fields={[
           { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
           { key: "opening_amount", label: "Opening cash", type: "number", required: true },
-          { key: "deviceId", label: "Device", hint: "Optional: the PC number or id" },
+          { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "No device", hint: "The till the batch is on. One till holds one open batch." },
         ]}
-        onSubmit={(values) => post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: values.deviceId } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: new Date().toISOString() }] }, "Batch opened")}
+        onSubmit={(values) => post("/api/v1/batches/open", { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ opening_amount: Number(values.opening_amount), opening_at: new Date().toISOString() }] }, "Batch opened")}
       />
       <FormModal
         open={Boolean(closing)}
