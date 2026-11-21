@@ -634,6 +634,7 @@ export function BatchesListPage() {
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "opening_at", header: "Opened", render: (row) => <DateCell value={row.opening_at} /> },
+    { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
     { key: "opening_amount", header: "Opening", align: "right", render: (row) => money(row.opening_amount) },
     { key: "cash_sales", header: "Cash sales", align: "right", render: (row) => <Money value={row.cash_sales} /> },
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
