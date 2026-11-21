@@ -119,8 +119,74 @@ export function ProductsListPage() {
   )
 }
 
+/** One variant (GET /products/variants/:id?product_id=…): its information, prices, discounts, taxes and stock. */
+export function VariantDetailPage() {
+  const { id, variantId } = useParams()
+  const query = useApiOne(`/api/v1/products/variants/${variantId}`, { product_id: id })
+  return (
+    <DetailState query={query}>
+      {(variant) => {
+        const product = variant.product || {}
+        const image = variant.image || product.image || null
+        return (
+          <section className="space-y-5">
+            <PageHeader
+              back={<BackLink to={`/products/${id}`} label={product.title || "Product"} />}
+              section={`Variant #${variant.id}`}
+              title={variant.name}
+              description={[product.title, product.category?.name, variant.sku].filter(Boolean).join(" · ")}
+              actions={<Badge value={variant.is_active === false ? "inactive" : "active"} />}
+            />
+            <StatCards
+              items={[
+                { label: "In stock", value: `${qty(variant.total_qty || 0)} ${product.unit || ""}`, hint: `${(variant.stock || []).length} locations`, icon: Warehouse, tone: "teal" },
+                { label: "Price", value: money(variant.selling_price), hint: `Cost ${money(variant.cost_price)}`, icon: Tag },
+                { label: "Pack", value: variant.is_pack_product ? money(variant.pack_selling_price) : "No pack", hint: variant.is_pack_product ? `${variant.pack_size} per pack` : null, icon: Boxes, tone: "indigo" },
+                { label: "Tax per unit", value: money(variant.unit_tax_value || 0), hint: `Discount ${money(variant.unit_discount_value || 0)}`, icon: Percent, tone: "rose" },
+              ]}
+            />
+            <DetailCard title="Information" icon={Package}>
+              <div className="flex flex-col gap-5 sm:flex-row">
+                <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                  {image ? <img src={image} alt={variant.name} className="h-full w-full object-cover" /> : <Package className="h-8 w-8 text-slate-300" aria-hidden="true" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <KeyValues
+                    items={[
+                      ["Variant", variant.name],
+                      ["Product", product.title],
+                      ["Category", product.category?.name],
+                      ["SKU", variant.sku],
+                      ["Barcode", variant.barcode],
+                      ["Unit", product.unit],
+                      ["Cost price", money(variant.cost_price)],
+                      ["Selling price", money(variant.selling_price)],
+                      ["Pack", variant.is_pack_product ? `${variant.pack_size} per pack · cost ${money(variant.pack_cost_price)} · price ${money(variant.pack_selling_price)}` : "No"],
+                      ["Sold loose", variant.sell_loose ? "Yes" : "No"],
+                      ["Sold by weight", variant.is_weight_based ? "Yes" : "No"],
+                      ["Colours", (variant.colors || []).length ? variant.colors.join(", ") : null],
+                    ]}
+                  />
+                </div>
+              </div>
+            </DetailCard>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <DetailCard title="Discounts" icon={Percent}>{levelBadges(variant.discounts)}</DetailCard>
+              <DetailCard title="Taxes" icon={Percent}>{levelBadges(variant.taxes, "indigo")}</DetailCard>
+            </div>
+            <DetailCard title="Stock" icon={Warehouse} actions={<Pill tone="brand" dot={false}>{qty(variant.total_qty || 0)} in stock</Pill>}>
+              <StockByLocation stocks={variant.stock} unit={product.unit} />
+            </DetailCard>
+          </section>
+        )
+      }}
+    </DetailState>
+  )
+}
+
 export function ProductDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const query = useApiOne(`/api/v1/products/${id}`)
   return (
     <DetailState query={query}>
@@ -190,6 +256,7 @@ export function ProductDetailPage() {
                     { key: "discounts", header: "Discounts", render: (row) => levelBadges(row.discounts) },
                     { key: "taxes", header: "Taxes", render: (row) => levelBadges(row.taxes, "indigo") },
                     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active === false ? "inactive" : "active"} /> },
+                    actionsColumn((row) => ({ onView: () => navigate(`/products/${product.id}/variants/${row.id}`) })),
                   ]}
                   rows={variants}
                 />
@@ -370,6 +437,65 @@ export function StockListPage() {
   )
 }
 
+/** A product's / variant's stock: one block per location with its qty, packs, low level, status and lots. */
+function StockByLocation({ stocks, unit }) {
+  if (!(stocks || []).length) return <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
+  return (
+    <div className="space-y-4">
+      {stocks.map((stock) => (
+        <div key={stock.location?.id} className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3">
+            <span className="inline-flex items-center gap-2 font-bold text-slate-900">
+              <MapPin className="h-4 w-4 text-sky-600" aria-hidden="true" />
+              {stock.location?.name}
+            </span>
+            <span className="flex flex-wrap items-center gap-2 text-sm">
+              <Pill tone="brand" dot={false}>{qty(stock.qty)} {unit}</Pill>
+              {stock.pack_size ? <Pill tone="indigo" dot={false}>{stock.number_of_packs} packs × {stock.pack_size} + {stock.loose_items}</Pill> : null}
+              <Pill tone="zinc" dot={false}>Low at {stock.low_stock_threshold ?? "—"} {stock.low_stock_unit || ""}</Pill>
+              <Badge value={stock.stock_status} />
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="ui-table w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th>Lot</th>
+                  <th>Received</th>
+                  <th>Supplier</th>
+                  <th className="text-right">Qty</th>
+                  <th>Expiry</th>
+                  <th>Days left</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(stock.lots || []).length ? (
+                  stock.lots.map((lot) => (
+                    <tr key={lot.id}>
+                      <td><IdChip value={lot.id} /></td>
+                      <td>{lot.received_at ? new Date(lot.received_at).toLocaleDateString() : "—"}</td>
+                      <td>{lot.supplier?.name || "—"}</td>
+                      <td className="text-right font-bold tabular-nums">{qty(lot.qty)}</td>
+                      <td>{lot.expiry_date || "—"}</td>
+                      <td>{lot.days_to_expiry ?? "—"}</td>
+                      <td><Badge value={lot.expiry_status} /></td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="text-center text-slate-500">No lots.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function StockDetailPage() {
   const { id } = useParams()
   const { row, isPending, error, notFound } = useRowFromList("/api/v1/products/stock", id, {}, (entry) => entry.product?.id)
@@ -383,62 +509,7 @@ export function StockDetailPage() {
             <PageHeader back={<BackLink to="/stock" label="Stock" />} section={`Product #${product.id}`} title={product.title} description={[product.sku, product.unit].filter(Boolean).join(" · ")} />
             {lines.map((line) => (
               <DetailCard key={line.id ?? "product"} title={<ProductCell product={{ title: line.name || product.title, sku: line.sku }} image={line.image || product.image || null} />} actions={line.total_qty != null ? <Pill tone="brand" dot={false}>{qty(line.total_qty)} in stock</Pill> : null}>
-                {(line.stock || []).length ? (
-                  <div className="space-y-4">
-                    {line.stock.map((stock) => (
-                      <div key={stock.location?.id} className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
-                        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3">
-                          <span className="inline-flex items-center gap-2 font-bold text-slate-900">
-                            <MapPin className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                            {stock.location?.name}
-                          </span>
-                          <span className="flex flex-wrap items-center gap-2 text-sm">
-                            <Pill tone="brand" dot={false}>{qty(stock.qty)} {product.unit}</Pill>
-                            {stock.pack_size ? <Pill tone="indigo" dot={false}>{stock.number_of_packs} packs × {stock.pack_size} + {stock.loose_items}</Pill> : null}
-                            <Pill tone="zinc" dot={false}>Low at {stock.low_stock_threshold ?? "—"} {stock.low_stock_unit || ""}</Pill>
-                            <Badge value={stock.stock_status} />
-                          </span>
-                        </div>
-                        <div className="overflow-x-auto">
-                          <table className="ui-table w-full text-left text-sm">
-                            <thead>
-                              <tr>
-                                <th>Lot</th>
-                                <th>Received</th>
-                                <th>Supplier</th>
-                                <th className="text-right">Qty</th>
-                                <th>Expiry</th>
-                                <th>Days left</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {(stock.lots || []).length ? (
-                                stock.lots.map((lot) => (
-                                  <tr key={lot.id}>
-                                    <td><IdChip value={lot.id} /></td>
-                                    <td>{lot.received_at ? new Date(lot.received_at).toLocaleDateString() : "—"}</td>
-                                    <td>{lot.supplier?.name || "—"}</td>
-                                    <td className="text-right font-bold tabular-nums">{qty(lot.qty)}</td>
-                                    <td>{lot.expiry_date || "—"}</td>
-                                    <td>{lot.days_to_expiry ?? "—"}</td>
-                                    <td><Badge value={lot.expiry_status} /></td>
-                                  </tr>
-                                ))
-                              ) : (
-                                <tr>
-                                  <td colSpan={7} className="text-center text-slate-500">No lots.</td>
-                                </tr>
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
-                )}
+                <StockByLocation stocks={line.stock} unit={product.unit} />
               </DetailCard>
             ))}
           </section>

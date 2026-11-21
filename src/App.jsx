@@ -131,6 +131,7 @@ export default function App() {
             {/* Catalog */}
             <Route path="products/new" element={<ProductFormPage />} />
             <Route path="products/:id/edit" element={<ProductFormPage />} />
+            <Route path="products/:id/variants/:variantId" element={<Catalog.VariantDetailPage />} />
             <Route path="products/:id" element={<Catalog.ProductDetailPage />} />
             <Route path="products" element={<Catalog.ProductsListPage />} />
             <Route path="categories/:id" element={<Catalog.CategoryDetailPage />} />
