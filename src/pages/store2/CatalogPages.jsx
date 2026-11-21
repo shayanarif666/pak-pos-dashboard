@@ -598,9 +598,10 @@ function StockByLocation({ stocks, product }) {
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {lots.length ? (
-                                lots.map((item) => (
+                                // Stock # is the row's place in this location's list (1, 2, 3…); the API's lot number stays behind it.
+                                lots.map((item, index) => (
                                   <tr key={item.id}>
-                                    <td className="px-3 py-2"><IdChip value={item.id} /></td>
+                                    <td className="px-3 py-2"><IdChip value={index + 1} /></td>
                                     <td className="px-3 py-2">{item.received_at ? new Date(item.received_at).toLocaleDateString() : "—"}</td>
                                     <td className="px-3 py-2">{item.supplier?.name || "—"}</td>
                                     <td className="px-3 py-2 text-right font-semibold tabular-nums">{qty(item.qty)}</td>
@@ -610,8 +611,8 @@ function StockByLocation({ stocks, product }) {
                                     <td className="px-3 py-2 text-right">
                                       <button
                                         type="button"
-                                        onClick={() => setEditing({ stock: row, lot: item })}
-                                        aria-label={`Edit stock ${item.id}`}
+                                        onClick={() => setEditing({ stock: row, lot: item, number: index + 1 })}
+                                        aria-label={`Edit stock ${index + 1}`}
                                         title="Edit stock"
                                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-brand-700"
                                       >
@@ -640,7 +641,7 @@ function StockByLocation({ stocks, product }) {
       <FormModal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title={`Edit stock #${lot?.id ?? ""}${stock?.location?.name ? ` · ${stock.location.name}` : ""}`}
+        title={`Edit stock #${editing?.number ?? ""}${stock?.location?.name ? ` · ${stock.location.name}` : ""}`}
         description={`This stock's new total${pack ? " in packs and loose items" : ""} and its expiry. A qty change is saved as a stock movement for the difference.`}
         submitLabel="Save stock"
         initial={initial}
