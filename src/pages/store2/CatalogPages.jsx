@@ -466,7 +466,7 @@ function StockByLocation({ stocks, product }) {
     })
   const unit = product.unit || "units"
   const isPack = (stock) => Boolean(stock.pack_size) && product.isPack !== false
-  const columns = 8
+  const columns = 9
 
   // The fields of the lot modal: packs (+ loose) for a pack product, else the qty, and the lot's expiry.
   const editing$ = editing || {}
@@ -536,7 +536,8 @@ function StockByLocation({ stocks, product }) {
               <th className="w-10 px-3 py-2.5" aria-label="Open lots" />
               <th className="px-3 py-2.5">Location</th>
               <th className="px-3 py-2.5 text-right">Qty</th>
-              <th className="px-3 py-2.5 text-right">Packs</th>
+              <th className="px-3 py-2.5 text-right">Remaining packs</th>
+              <th className="px-3 py-2.5 text-right">Pack size</th>
               <th className="px-3 py-2.5 text-right">Loose items</th>
               <th className="px-3 py-2.5">Low stock at</th>
               <th className="px-3 py-2.5">Status</th>
@@ -571,7 +572,8 @@ function StockByLocation({ stocks, product }) {
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900">
                       {qty(row.qty)} <span className="text-xs font-normal text-slate-500">{unit}</span>
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? `${row.number_of_packs} × ${row.pack_size}` : "—"}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? qty(row.number_of_packs) : "—"}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? <>{qty(row.pack_size)} <span className="text-xs text-slate-500">{unit}</span></> : "—"}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? qty(row.loose_items) : "—"}</td>
                     <td className="px-3 py-2.5">{row.low_stock_threshold == null ? "—" : `${qty(row.low_stock_threshold)} ${lowUnitText(row, unit)}`}</td>
                     <td className="px-3 py-2.5"><Badge value={row.stock_status} /></td>
