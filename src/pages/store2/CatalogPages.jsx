@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { Ban, Boxes, CheckCircle2, ChevronRight, FolderTree, Layers, MapPin, Package, Pencil, Percent, Plus, Scale, Tag, Warehouse } from "lucide-react"
+import { Ban, Boxes, CheckCircle2, ChevronRight, FolderTree, Layers, MapPin, Package, Pencil, Percent, Plus, Scale, Tag, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -10,7 +10,8 @@ import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/cells.jsx"
-import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRemove } from "./common.jsx"
+import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
+import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
 
 const levelBadges = (list = [], tone = "emerald") =>
   list.length ? (
@@ -75,7 +76,9 @@ export function BulkStatusActions({ path, keys, noun, onDone }) {
 export function ProductsListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
+  const refresh = useRefreshAll()
   const [selected, setSelected] = useState([])
+  const [importOpen, setImportOpen] = useState(false)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "title", header: "Product", render: (row) => <ProductCell product={row} /> },
@@ -90,6 +93,8 @@ export function ProductsListPage() {
     })),
   ]
   return (
+    <>
+    <ProductImportModal open={importOpen} onClose={() => setImportOpen(false)} onImported={refresh} />
     <ListPage
       section="Catalog"
       title="Products"
@@ -105,11 +110,16 @@ export function ProductsListPage() {
       to={(row) => `/products/${row.id}`}
       selection={{ selected, onChange: setSelected, actions: (keys) => <BulkStatusActions path="/api/v1/products/bulk" keys={keys} noun="products" onDone={() => setSelected([])} /> }}
       actions={
-        <Link to="/products/new">
-          <Button>
-            <Plus className="h-4 w-4" /> Add Product
+        <>
+          <Button variant="ghost" onClick={() => setImportOpen(true)}>
+            <Upload className="h-4 w-4" /> Import
           </Button>
-        </Link>
+          <Link to="/products/new">
+            <Button>
+              <Plus className="h-4 w-4" /> Add Product
+            </Button>
+          </Link>
+        </>
       }
       kpis={({ rows, pagination }) => [
         { label: "Products", value: pagination?.total ?? rows.length, hint: "Matching the filters", icon: Package },
@@ -119,6 +129,7 @@ export function ProductsListPage() {
       ]}
       emptyText="No products yet."
     />
+    </>
   )
 }
 
