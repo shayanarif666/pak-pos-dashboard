@@ -493,7 +493,10 @@ export function SessionsListPage() {
   const staffOptions = useStaffOptions()
   const deviceOptions = useDeviceOptions()
   const patch = useBulkPatch()
+  // clock: "in" (the header button) or { out: session } (a row's Clock out: that staff member's shift).
   const [clock, setClock] = useState(null)
+  const clockOut = clock && clock !== "in" ? clock.out : null
+  const outDeviceOptions = useLocationDeviceOptions(clockOut?.location?.id ?? null)
   const [editing, setEditing] = useState(null)
   const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null, [editing?.clock_in_device_id, editing?.clock_out_device_id])
   const columns = [
@@ -509,6 +512,20 @@ export function SessionsListPage() {
       onView: () => navigate(`/sessions/${row.id}`, { state: { row } }),
       onEdit: () => setEditing(row),
       onDelete: () => remove(`/api/v1/staff-sessions/${row.id}`, `session #${row.id}`),
+      // Still on shift: end it from its own row.
+      children:
+        row.status === "clock_in" && row.staff?.id != null ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              setClock({ out: row })
+            }}
+            className="mr-1 inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Clock out
+          </button>
+        ) : null,
     })),
   ]
   return (
@@ -527,7 +544,6 @@ export function SessionsListPage() {
         actions={
           <>
             <Button variant="soft" onClick={() => setClock("in")}><LogIn className="h-4 w-4" /> Clock in</Button>
-            <Button variant="ghost" onClick={() => setClock("out")}><LogOut className="h-4 w-4" /> Clock out</Button>
           </>
         }
         kpis={({ rows, pagination }) => [
@@ -541,19 +557,21 @@ export function SessionsListPage() {
         open={Boolean(clock)}
         onClose={() => setClock(null)}
         title={clock === "in" ? "Clock in" : "Clock out"}
-        description={clock === "in" ? "Start a shift for a staff member. The time is now unless you change it." : "End a staff member's shift. The time is now unless you change it."}
+        description={clock === "in" ? "Start a shift for a staff member. The time is now unless you change it." : `End ${clockOut?.staff?.name || "this"}'s shift (session #${clockOut?.id ?? ""}). The time is now unless you change it.`}
         submitLabel={clock === "in" ? "Clock in" : "Clock out"}
         initial={{ clocked_at: localDateTime(new Date()) }}
         fields={[
-          { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
-          { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "No device", span: 2, hint: clock === "in" ? "The till they clock in on. It must be at their location." : "The till they clock out on. It must be at the shift's location." },
+          ...(clock === "in" ? [{ key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 }] : []),
+          { key: "deviceId", label: "Device", type: "select", options: clock === "in" ? deviceOptions : outDeviceOptions, placeholder: "No device", span: 2, hint: clock === "in" ? "The till they clock in on. It must be at their location." : "The till they clock out on. It must be at the shift's location." },
           { key: "clocked_at", label: clock === "in" ? "Clock in time" : "Clock out time", type: "datetime-local", required: true, span: 2, hint: "Change it to record a shift that started or ended earlier." },
         ]}
         onSubmit={(values) => {
           const at = new Date(values.clocked_at)
           if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
           if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
-          return post(`/api/v1/staff-sessions/clock-${clock}`, { staffId: Number(values.staffId), ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ clocked_at: at.toISOString() }] }, clock === "in" ? "Clocked in" : "Clocked out")
+          const mode = clock === "in" ? "in" : "out"
+          const staffId = mode === "in" ? Number(values.staffId) : Number(clockOut.staff.id)
+          return post(`/api/v1/staff-sessions/clock-${mode}`, { staffId, ...(values.deviceId ? { deviceId: Number(values.deviceId) } : {}), items: [{ clocked_at: at.toISOString() }] }, mode === "in" ? "Clocked in" : `${clockOut.staff?.name || "Staff"} clocked out`)
         }}
       />
       <FormModal
