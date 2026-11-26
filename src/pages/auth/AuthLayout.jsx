@@ -3,7 +3,7 @@ import { BarChart3, Boxes, Eye, EyeOff, Lock, Mail, MapPin, Store } from "lucide
 import { Spinner } from "../../ui/Spinner.jsx"
 
 export const AUTH_FIELD =
-  "h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-700 focus:bg-white focus:ring-4 focus:ring-brand-700/10"
+  "h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400 focus:bg-white"
 
 const FEATURES = [
   { icon: BarChart3, title: "Live reports", text: "Sales, profit and tax by day, month or year." },

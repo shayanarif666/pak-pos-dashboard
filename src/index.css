@@ -75,6 +75,13 @@ table,
   outline-offset: 2px;
 }
 
+/* Text fields show focus with their own light border, not the outline. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
 ::selection {
   background: var(--color-brand-100);
   color: var(--color-brand-950);

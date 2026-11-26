@@ -8,8 +8,8 @@ import { alignClass, table as ui } from "./tableStyles.js"
 const PAGE_SIZES = [10, 20, 50, 100]
 
 const fieldBase =
-  "h-10 w-full rounded-lg border px-3 text-sm outline-none transition focus:ring-4 focus:ring-brand-500/15"
-const inputClass = `${fieldBase} border-slate-300 bg-white text-slate-900 hover:border-slate-400 focus:border-brand-600`
+  "h-10 w-full rounded-lg border px-3 text-sm outline-none transition"
+const inputClass = `${fieldBase} border-slate-300 bg-white text-slate-900 hover:border-brand-300 focus:border-brand-400`
 // A dropdown with a value turns green, so the active filters stand out.
 const selectClass = (active) =>
   active ? `select-ui is-active ${fieldBase} border-brand-700 bg-brand-700 text-white` : `select-ui ${inputClass}`
@@ -323,7 +323,7 @@ export function DataTable({
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => event.key === "Escape" && (setQuery(""), setSearchOpen(false))}
         placeholder={search?.placeholder || "Search…"}
-        className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
+        className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-900 outline-none hover:border-brand-300 focus:border-brand-400"
       />
       <button
         type="button"
@@ -492,7 +492,7 @@ export function DataTable({
           <label className="flex items-center gap-2">
             <span>Rows:</span>
             <select
-              className="select-ui h-8 rounded-md border border-slate-300 bg-white pl-2.5 text-sm font-medium text-slate-900 outline-none hover:border-slate-400 focus:border-brand-600"
+              className="select-ui h-8 rounded-md border border-slate-300 bg-white pl-2.5 text-sm font-medium text-slate-900 outline-none hover:border-brand-300 focus:border-brand-400"
               value={limit}
               onChange={(event) => setLimit(Number(event.target.value))}
             >

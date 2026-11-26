@@ -238,6 +238,7 @@ export function TransferFormPage() {
                             type="number"
                             min="0"
                             step="0.01"
+                            placeholder="0"
                             value={qtys[key(product.id, location.id)] ?? ""}
                             onChange={(e) => setQtys((current) => ({ ...current, [key(product.id, location.id)]: e.target.value }))}
                             className="h-10 w-24 shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand-600"
@@ -274,6 +275,7 @@ export function TransferFormPage() {
                               type="number"
                               min="0"
                               step="0.01"
+                              placeholder="0"
                               aria-label={`${product.title} to ${location.name}`}
                               value={qtys[key(product.id, location.id)] ?? ""}
                               onChange={(e) => setQtys((current) => ({ ...current, [key(product.id, location.id)]: e.target.value }))}

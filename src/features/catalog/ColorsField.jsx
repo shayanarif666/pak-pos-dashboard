@@ -37,6 +37,7 @@ export function ColorsField({ value = [], onChange, label = "Colors" }) {
           />
         </label>
         <input
+          placeholder="#E11D48"
           value={text}
           onChange={(e) => {
             setText(e.target.value)

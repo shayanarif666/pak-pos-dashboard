@@ -26,7 +26,7 @@ export function LocationScopeField({ title, value, onChange, locations, allHint 
           <select
             value={selected ? "selected" : "all"}
             onChange={(event) => onChange({ ...value, location_scope: event.target.value })}
-            className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-10 text-sm text-slate-900 shadow-[0_1px_2px_rgba(16,24,40,0.04)] outline-none transition hover:border-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
+            className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-10 text-sm text-slate-900 outline-none transition hover:border-brand-300 focus:border-brand-400"
           >
             <option value="all">All locations</option>
             <option value="selected">Selected locations</option>

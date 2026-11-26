@@ -147,7 +147,7 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
             role="combobox"
             aria-expanded={open}
             aria-autocomplete="list"
-            className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-10 text-sm outline-none placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
+            className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-10 text-sm outline-none placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400"
           />
           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
             {search.loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ScanBarcode className="h-4 w-4" aria-hidden="true" />}

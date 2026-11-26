@@ -698,7 +698,7 @@ export function ReportingPage() {
                     if (e.key === "Escape") closeSearch()
                   }}
                   placeholder="Search the tables… (Enter)"
-                  className="h-11 w-full rounded-xl border border-brand-700 bg-white pl-10 pr-9 text-sm font-medium text-slate-900 shadow-sm outline-none focus:ring-4 focus:ring-brand-700/10"
+                  className="h-11 w-full rounded-xl border border-brand-700 bg-white pl-10 pr-9 text-sm font-medium text-slate-900 outline-none"
                 />
                 <button type="button" onClick={closeSearch} aria-label="Close search" className="absolute right-2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                   <X className="h-4 w-4" />

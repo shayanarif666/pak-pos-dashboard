@@ -293,7 +293,7 @@ function MovementItem({ index, item, onChange, onRemove, suppliers, locations, c
                               placeholder={inPacks ? "Packs" : unitShort(target.unit)}
                               value={cell.qty}
                               onChange={(e) => patchCell(target, location.id, "qty", e.target.value)}
-                              className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-sm tabular-nums outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                              className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-sm tabular-nums outline-none hover:border-brand-300 focus:border-brand-400 disabled:cursor-not-allowed disabled:bg-slate-100"
                             />
                             <span className="mt-1 block text-[11px] text-slate-500">
                               Now {withUnit(nowQty, target.unit)}
@@ -306,7 +306,7 @@ function MovementItem({ index, item, onChange, onRemove, suppliers, locations, c
                                 aria-label={`Stock # of ${target.label} at ${location.name}`}
                                 value={cell.lot_id || ""}
                                 onChange={(e) => patchCell(target, location.id, "lot_id", e.target.value)}
-                                className="mt-1 h-8 w-40 rounded-lg border border-slate-300 bg-white px-2 text-xs outline-none focus:border-brand-600"
+                                className="mt-1 h-8 w-40 rounded-lg border border-slate-300 bg-white px-2 text-xs outline-none hover:border-brand-300 focus:border-brand-400"
                               >
                                 <option value="">Soonest expiry first</option>
                                 {lots.map((lot) => (
@@ -327,7 +327,7 @@ function MovementItem({ index, item, onChange, onRemove, suppliers, locations, c
                               disabled={!ticked}
                               value={opts.stock_unit}
                               onChange={(e) => patchOpts(target, "stock_unit", e.target.value)}
-                              className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm outline-none focus:border-brand-600 disabled:bg-slate-100"
+                              className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400 disabled:bg-slate-100"
                             >
                               <option value="pack">Packs (× {target.packSize})</option>
                               <option value="unit">Loose ({unitShort(target.unit)})</option>
@@ -346,7 +346,7 @@ function MovementItem({ index, item, onChange, onRemove, suppliers, locations, c
                             disabled={!ticked}
                             value={opts.expiry_date}
                             onChange={(e) => patchOpts(target, "expiry_date", e.target.value)}
-                            className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm outline-none focus:border-brand-600 disabled:bg-slate-100"
+                            className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400 disabled:bg-slate-100"
                           />
                         </td>
                       ) : null}

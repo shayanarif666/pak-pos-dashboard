@@ -182,7 +182,7 @@ export function ReportsHomePage() {
           </div>
           <label className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Find a report…" className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15" />
+            <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Find a report…" className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400" />
           </label>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">

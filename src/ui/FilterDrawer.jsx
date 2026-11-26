@@ -63,7 +63,7 @@ function FilterField({ filter, value, onChange }) {
       value={value || ""}
       placeholder={filter.placeholder || ""}
       onChange={(event) => onChange(event.target.value)}
-      className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
+      className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition hover:border-brand-300 focus:border-brand-400"
     />
   )
 }
@@ -115,7 +115,7 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
                 {[["from", "From"], ["to", "To"]].map(([key, label]) => (
                   <label key={key} className="block">
                     <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
-                    <input type="date" value={draft[key] || ""} onChange={(event) => set(key, event.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15" />
+                    <input type="date" value={draft[key] || ""} onChange={(event) => set(key, event.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none hover:border-brand-300 focus:border-brand-400" />
                   </label>
                 ))}
               </div>

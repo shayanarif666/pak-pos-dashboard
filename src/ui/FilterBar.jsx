@@ -146,7 +146,7 @@ export function QuickFilter({ filter, options, value, onChange }) {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder={filter.placeholder || `Any ${String(filter.label).toLowerCase()}`}
-              className="h-9 w-full rounded-md border border-slate-300 px-2.5 text-sm outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
+              className="h-9 w-full rounded-md border border-slate-300 px-2.5 text-sm outline-none hover:border-brand-300 focus:border-brand-400"
             />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => { setDraft(""); onChange(""); close() }} className="rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100">Clear</button>
@@ -158,7 +158,7 @@ export function QuickFilter({ filter, options, value, onChange }) {
             {options.length > 7 ? (
               <div className="relative mb-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Search…" className="h-8 w-full rounded-md border border-slate-200 pl-8 pr-2 text-sm outline-none focus:border-brand-600" />
+                <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Search…" className="h-8 w-full rounded-md border border-slate-200 pl-8 pr-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" />
               </div>
             ) : null}
             <ul className="max-h-64 overflow-y-auto">
@@ -244,8 +244,8 @@ export function DateFilter({ from, to, onChange, label = "Date" }) {
           <div className="mt-1.5 border-t border-slate-100 p-1 pt-2">
             <p className="mb-1.5 text-xs font-medium text-slate-500">Custom range</p>
             <div className="grid grid-cols-2 gap-2">
-              <input type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => setDraft((current) => ({ ...current, from: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-brand-600" aria-label="From" />
-              <input type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => setDraft((current) => ({ ...current, to: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none focus:border-brand-600" aria-label="To" />
+              <input type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => setDraft((current) => ({ ...current, from: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" aria-label="From" />
+              <input type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => setDraft((current) => ({ ...current, to: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" aria-label="To" />
             </div>
             <div className="mt-2 flex justify-end gap-2">
               <button type="button" onClick={() => { onChange({ from: "", to: "" }); close() }} className="rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100">Clear</button>
@@ -282,7 +282,7 @@ export function FilterBar({ search, text, setText, onSearch, filters, values, lo
               onBlur={() => onSearch(text)}
               placeholder={search.placeholder || "Search…"}
               aria-label="Search"
-              className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15"
+              className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400"
             />
             {text ? (
               <button type="button" aria-label="Clear search" onClick={() => { setText(""); onSearch("") }} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
