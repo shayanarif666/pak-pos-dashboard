@@ -31,6 +31,7 @@ import {
   UserCircle,
   UserCog,
   Users,
+  Wallet,
   Warehouse,
 } from "lucide-react"
 
@@ -78,6 +79,7 @@ const storeNav = [
       { to: "/orders", label: "Orders", icon: History },
       { to: "/refunds", label: "Refunds", icon: Receipt },
       { to: "/transactions", label: "Transactions", icon: Banknote },
+      { to: "/cash-movements", label: "Cash movements", icon: Wallet },
     ],
   },
   {

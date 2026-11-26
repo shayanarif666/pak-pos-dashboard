@@ -58,6 +58,7 @@ import * as Sales from "./pages/store2/SalesPages.jsx"
 import * as Catalog from "./pages/store2/CatalogPages.jsx"
 import * as DI from "./pages/store2/DiscountInventoryPages.jsx"
 import * as People from "./pages/store2/PeoplePages.jsx"
+import * as Cash from "./pages/store2/CashPages.jsx"
 import * as Account from "./pages/store2/AccountPages.jsx"
 import * as Reports from "./pages/store2/ReportingPages.jsx"
 
@@ -170,6 +171,7 @@ export default function App() {
             <Route path="sessions" element={<People.SessionsListPage />} />
             <Route path="batches/:id" element={<People.BatchDetailPage />} />
             <Route path="batches" element={<People.BatchesListPage />} />
+            <Route path="cash-movements" element={<Cash.CashMovementsPage />} />
             <Route path="shifts" element={<Navigate to="/batches" replace />} />
             {/* Settings */}
             <Route path="settings/taxes" element={<Account.TaxesPage />} />

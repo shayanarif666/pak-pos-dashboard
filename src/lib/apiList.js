@@ -12,7 +12,8 @@ export function useApiList(path, params = {}, options = {}) {
     queryKey: ["api", path, params],
     queryFn: async () => {
       const json = await apiGet(withQuery(path, params), auth)
-      return { rows: Array.isArray(json.data) ? json.data : [], pagination: json.pagination || null, data: json.data }
+      // summary: the totals some lists send next to the page (e.g. cash movements).
+      return { rows: Array.isArray(json.data) ? json.data : [], pagination: json.pagination || null, summary: json.summary || null, data: json.data }
     },
     placeholderData: keepPreviousData,
     enabled: options.enabled !== false,
