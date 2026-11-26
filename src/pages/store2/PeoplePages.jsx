@@ -32,7 +32,8 @@ const DEVICE_COLUMNS = [
   { key: "clock_in_device_id", header: "In device", render: (row) => deviceCell(row.clock_in_device_id) },
   { key: "clock_out_device_id", header: "Out device", render: (row) => deviceCell(row.clock_out_device_id) },
 ]
-const deviceLabel = (row) => `${row.name} · #${row.id}${row.location?.name ? ` · ${row.location.name}` : ""}`
+// A device is shown by its number only (#1), never its name.
+const deviceLabel = (row) => `#${row.id}`
 const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
 /**
  * The tills a session at one location can use, as select options: the ones at that location and the
@@ -836,7 +837,7 @@ export function DevicesListPage() {
   const locations = useLocationOptions()
   const columns = [
     { key: "id", header: "Device #", render: (row) => <IdChip value={row.id} /> },
-    { key: "device_id", header: "Device Id", render: (row) => <span className="flex flex-col leading-tight"><span className="font-mono text-xs font-semibold text-slate-800">{row.device_id}</span><span className="text-xs text-slate-500">{row.name}</span></span> },
+    { key: "device_id", header: "Device Id", render: (row) => <span className="font-mono text-xs font-semibold text-slate-800">{row.device_id}</span> },
     { key: "location", header: "Location", render: (row) => row.location?.name || <Pill tone="amber" dot={false}>Not assigned</Pill> },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({ onEdit: () => setEditing(row) })),

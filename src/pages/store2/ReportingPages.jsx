@@ -239,7 +239,7 @@ const LOOKUP_LABEL = {
   category: (row) => row.name,
   supplier: (row) => row.name,
   batch: (row) => `Batch #${row.id}${row.staff?.name ? ` · ${row.staff.name}` : ""}${row.status ? ` · ${row.status}` : ""}`,
-  device: (row) => `${row.name || row.device_id || "Device"} #${row.id}`,
+  device: (row) => `#${row.id}`,
 }
 const optionLabel = (value) => ({ pos: "POS", web: "Web", cod: "COD", ok: "OK", true: "Yes", false: "No" })[value] || String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
 
