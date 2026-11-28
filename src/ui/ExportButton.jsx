@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, Download, FileSpreadsheet, FileText } from "lucide-react"
+import { ChevronDown, Download, FileDown, FileSpreadsheet, FileText } from "lucide-react"
 import { downloadTables } from "../lib/exportFile.js"
 import { useToast } from "./Toast.jsx"
 
 const FORMATS = [
   { id: "xlsx", label: "Excel (.xlsx)", icon: FileSpreadsheet },
   { id: "csv", label: "CSV (.csv)", icon: FileText },
+  { id: "pdf", label: "PDF (.pdf)", icon: FileDown },
 ]
 
 /**
@@ -37,7 +38,7 @@ export function ExportButton({ getTables, name, disabled = false, className = ""
     setBusy(true)
     try {
       const tables = await getTables()
-      downloadTables(tables, { name: typeof name === "function" ? name() : name, format })
+      await downloadTables(tables, { name: typeof name === "function" ? name() : name, format })
       toast("Export downloaded")
     } catch (err) {
       toast(err.message || "Export failed", "error")

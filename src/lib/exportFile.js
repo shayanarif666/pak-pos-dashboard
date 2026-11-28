@@ -318,13 +318,17 @@ function zipStored(files) {
   })
 }
 
-/** Downloads the tables as name.csv or name.xlsx. */
-export function downloadTables(tables, { name, format }) {
+/** Downloads the tables as name.csv, name.xlsx or name.pdf (a PDF resolves once it is saved). */
+export async function downloadTables(tables, { name, format }) {
   const list = tables.filter((table) => table.rows.length)
   const safe = list.length ? list : [{ title: name, rows: [{ Note: "No data for this selection" }] }]
   const stamp = formatDate(new Date()).slice(0, 10)
   const base = `${String(name).replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase()}-${stamp}`
   if (format === "xlsx") return saveBlob(tablesToXlsx(safe), `${base}.xlsx`)
+  if (format === "pdf") {
+    const { tablesToPdf } = await import("./exportPdf.js")
+    return saveBlob(await tablesToPdf(safe, { title: humanize(String(name).replace(/-+/g, " ")) }), `${base}.pdf`)
+  }
   // The BOM lets Excel read the CSV as UTF-8.
   return saveBlob(new Blob(["﻿" + tablesToCsv(safe)], { type: "text/csv;charset=utf-8" }), `${base}.csv`)
 }
