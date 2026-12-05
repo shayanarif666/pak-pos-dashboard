@@ -9,6 +9,7 @@ import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../na
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
 import { LicenseBar, useStoreLicense } from "./LicenseClock.jsx"
 import { useRealtimeSync } from "../lib/realtime.js"
+import logoUrl from "../assets/logo.png"
 
 const SIGN_OUT_DELAY_MS = 900
 const PRODUCT = "Bazar360"
@@ -46,30 +47,52 @@ function usePlanName() {
   return overview.data?.data?.plan?.name || null
 }
 
-/** Top of the sidebar: the store (or the platform), its plan and the location the user works at. */
-function StoreCard({ collapsed }) {
-  const { user, store, location } = useAuth()
+/** Top of the sidebar: the company's logo (Hisab Kitab). */
+function BrandLogo({ collapsed }) {
+  return (
+    <div className={["flex items-center border-b border-slate-100", collapsed ? "h-16 justify-center px-2" : "h-20 px-5"].join(" ")}>
+      <img src={logoUrl} alt="Hisab Kitab" width={300} height={174} className={collapsed ? "h-auto w-11" : "h-14 w-auto"} draggable={false} />
+    </div>
+  )
+}
+
+/** Bottom of the sidebar: the store (or the platform), its plan and business type, and sign out. */
+function StoreCard({ collapsed, onSignOut }) {
+  const { user, store } = useAuth()
   const plan = usePlanName()
   const isPlatform = user.role === "superadmin"
   const name = isPlatform ? PRODUCT : store?.name || "Store"
-  const place = store?.business_type
-  const logo = (
+  const place = isPlatform ? "Platform" : store?.business_type
+  const icon = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white">
       {isPlatform ? <ShieldCheck className="h-[18px] w-[18px]" /> : <Store className="h-[18px] w-[18px]" />}
     </span>
   )
-  if (collapsed) return <div className="flex justify-center px-2 py-4" title={`${name} · ${place}`}>{logo}</div>
+  const signOut = (
+    <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600">
+      <LogOut className="h-4 w-4" />
+    </button>
+  )
+  if (collapsed) {
+    return (
+      <div className="flex flex-col items-center gap-1 border-t border-slate-200 py-3">
+        <span title={[name, place].filter(Boolean).join(" · ")}>{icon}</span>
+        {signOut}
+      </div>
+    )
+  }
   return (
-    <div className="px-3 pb-2 pt-4">
+    <div className="border-t border-slate-200 p-3">
       <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-2">
-        {logo}
+        {icon}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
             {plan ? <span className="shrink-0 rounded bg-brand-50 px-1.5 py-px text-[10px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-200">{plan}</span> : null}
           </div>
-          <p className="truncate text-xs text-slate-500">{place}</p>
+          {place ? <p className="truncate text-xs text-slate-500">{place}</p> : null}
         </div>
+        {signOut}
       </div>
     </div>
   )
@@ -99,46 +122,13 @@ function NavItem({ item, items, collapsed, onNavigate }) {
   )
 }
 
-/** Bottom of the sidebar: the signed-in user (opens the profile) and sign out. */
-function UserCard({ collapsed, onNavigate, onSignOut }) {
-  const { user } = useAuth()
-  if (collapsed) {
-    return (
-      <div className="flex flex-col items-center gap-1 border-t border-slate-200 py-3">
-        <NavLink to="/profile" onClick={onNavigate} title={user.name} aria-label="Profile">
-          <Avatar name={user.name} />
-        </NavLink>
-        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600">
-          <LogOut className="h-4 w-4" />
-        </button>
-      </div>
-    )
-  }
-  return (
-    <div className="border-t border-slate-200 p-3">
-      <div className="flex items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50">
-        <NavLink to="/profile" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Avatar name={user.name} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-slate-900">{user.name}</span>
-            <span className="block truncate text-xs text-slate-500">{ROLE_LABEL[user.role]}</span>
-          </span>
-        </NavLink>
-        <button type="button" onClick={onSignOut} aria-label="Sign out" title="Sign out" className="rounded-md p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600">
-          <LogOut className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  )
-}
-
 function Sidebar({ collapsed = false, onNavigate, onSignOut }) {
   const { user } = useAuth()
   const groups = navForRole(user.role)
   const items = flattenNavItems(groups)
   return (
     <div className="flex h-full flex-col border-r border-slate-200 bg-white">
-      <StoreCard collapsed={collapsed} />
+      <BrandLogo collapsed={collapsed} />
       <nav className={["flex-1 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3"].join(" ")} aria-label="Main">
         {groups.map((group, index) => (
           <div key={group.title} className={index ? (collapsed ? "mt-2 border-t border-slate-100 pt-2" : "mt-4") : "mt-2"}>
@@ -151,7 +141,7 @@ function Sidebar({ collapsed = false, onNavigate, onSignOut }) {
           </div>
         ))}
       </nav>
-      <UserCard collapsed={collapsed} onNavigate={onNavigate} onSignOut={onSignOut} />
+      <StoreCard collapsed={collapsed} onSignOut={onSignOut} />
     </div>
   )
 }
@@ -372,6 +362,9 @@ export function AppShell() {
             <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setPalette(true)} aria-label="Search pages">
               <Search className="h-5 w-5" />
             </button>
+            <Link to="/profile" title={`${user.name} · ${ROLE_LABEL[user.role]}`} aria-label="Profile">
+              <Avatar name={user.name} />
+            </Link>
           </header>
           <TopBar collapsed={collapsed} onToggle={() => setFolded(!collapsed)} onSearch={() => setPalette(true)} barOffset={bar} />
           <main className={["min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6", bar ? "min-h-[calc(100vh-6rem)]" : "min-h-[calc(100vh-3.5rem)]"].join(" ")}>
