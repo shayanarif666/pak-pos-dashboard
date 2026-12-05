@@ -180,8 +180,8 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
                     <span className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium text-slate-900">{row.title}</span>
                       {row.matched_variant ? <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{row.matched_variant.name}</span> : null}
-                      {row.exact ? <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">Exact</span> : null}
-                      {addedIds.includes(row.id) ? <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">Added</span> : null}
+                      {row.exact ? <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Exact</span> : null}
+                      {addedIds.includes(row.id) ? <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">Added</span> : null}
                     </span>
                     <span className="block truncate font-mono text-[11px] text-slate-500">
                       #{row.id} · {row.matched_variant?.sku || row.sku}

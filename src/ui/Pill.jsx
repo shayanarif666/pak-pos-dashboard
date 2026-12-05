@@ -1,20 +1,20 @@
 /*
- * Badges: a small rounded label in a soft tint with its 700 / 800 text (readable on white). No dot unless asked.
+ * Badges: a pill in a soft 100 tint with bold 700 text (rose 600), no border. No dot unless asked.
  */
 const TONES = {
-  emerald: { wrap: "bg-emerald-50 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500" },
-  teal: { wrap: "bg-teal-50 text-teal-800 ring-teal-200", dot: "bg-teal-500" },
-  amber: { wrap: "bg-amber-50 text-amber-800 ring-amber-200", dot: "bg-amber-500" },
-  orange: { wrap: "bg-orange-50 text-orange-800 ring-orange-200", dot: "bg-orange-500" },
-  sky: { wrap: "bg-sky-50 text-sky-800 ring-sky-200", dot: "bg-sky-500" },
-  brand: { wrap: "bg-brand-50 text-brand-800 ring-brand-200", dot: "bg-brand-600" },
-  violet: { wrap: "bg-violet-50 text-violet-800 ring-violet-200", dot: "bg-violet-500" },
-  indigo: { wrap: "bg-indigo-50 text-indigo-800 ring-indigo-200", dot: "bg-indigo-500" },
-  rose: { wrap: "bg-rose-50 text-rose-800 ring-rose-200", dot: "bg-rose-500" },
-  blue: { wrap: "bg-blue-50 text-blue-800 ring-blue-200", dot: "bg-blue-500" },
-  fuchsia: { wrap: "bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-200", dot: "bg-fuchsia-500" },
-  cyan: { wrap: "bg-cyan-50 text-cyan-800 ring-cyan-200", dot: "bg-cyan-500" },
-  zinc: { wrap: "bg-slate-100 text-slate-700 ring-slate-200", dot: "bg-slate-400" },
+  emerald: { wrap: "bg-green-100 text-green-700", dot: "bg-green-500" },
+  teal: { wrap: "bg-teal-100 text-teal-700", dot: "bg-teal-500" },
+  amber: { wrap: "bg-amber-100 text-amber-700", dot: "bg-amber-500" },
+  orange: { wrap: "bg-orange-100 text-orange-700", dot: "bg-orange-500" },
+  sky: { wrap: "bg-sky-100 text-sky-700", dot: "bg-sky-500" },
+  brand: { wrap: "bg-brand-100 text-brand-700", dot: "bg-brand-600" },
+  violet: { wrap: "bg-violet-100 text-violet-700", dot: "bg-violet-500" },
+  indigo: { wrap: "bg-indigo-100 text-indigo-700", dot: "bg-indigo-500" },
+  rose: { wrap: "bg-rose-100 text-rose-600", dot: "bg-rose-500" },
+  blue: { wrap: "bg-blue-100 text-blue-700", dot: "bg-blue-500" },
+  fuchsia: { wrap: "bg-fuchsia-100 text-fuchsia-700", dot: "bg-fuchsia-500" },
+  cyan: { wrap: "bg-cyan-100 text-cyan-700", dot: "bg-cyan-500" },
+  zinc: { wrap: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
 }
 
 /** "stock_out" -> "Stock out", "clock_in" -> "Clock in". */
@@ -28,13 +28,13 @@ export function Pill({ tone = "zinc", label, children, className = "", dot = fal
   return (
     <span
       className={[
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-[3px] text-xs font-medium leading-4 ring-1 ring-inset",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold leading-4",
         style.wrap,
         className,
       ].join(" ")}
     >
       {dot ? <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden="true" /> : null}
-      {label ? <span className="font-medium opacity-70">{label}:</span> : null}
+      {label ? <span className="font-semibold opacity-75">{label}:</span> : null}
       <span className="inline-flex items-center gap-1">{typeof children === "string" ? prettyStatus(children) : children}</span>
     </span>
   )

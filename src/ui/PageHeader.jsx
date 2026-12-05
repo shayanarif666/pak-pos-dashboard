@@ -59,7 +59,7 @@ export function KpiCard({ label, value, hint, change = null, icon: Icon, tone = 
       <div className="flex items-start justify-between gap-3">
         <p className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-semibold uppercase tracking-[0.05em] text-slate-500">
           {label}
-          {badge ? <span className="rounded bg-brand-50 px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal text-brand-700 ring-1 ring-inset ring-brand-200">{badge}</span> : null}
+          {badge ? <span className="rounded-full bg-brand-100 px-2 py-px text-[10px] font-bold normal-case tracking-normal text-brand-700">{badge}</span> : null}
         </p>
         {Icon ? (
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${KPI_TONES[tone] || KPI_TONES.emerald}`}>

@@ -88,7 +88,7 @@ function StoreCard({ collapsed, onSignOut }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
-            {plan ? <span className="shrink-0 rounded bg-brand-50 px-1.5 py-px text-[10px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-200">{plan}</span> : null}
+            {plan ? <span className="shrink-0 rounded-full bg-brand-100 px-2 py-px text-[10px] font-bold text-brand-700">{plan}</span> : null}
           </div>
           {place ? <p className="truncate text-xs text-slate-500">{place}</p> : null}
         </div>

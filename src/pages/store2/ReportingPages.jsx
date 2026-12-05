@@ -166,7 +166,7 @@ export function ReportsHomePage() {
     <section className="space-y-5">
       <PageHeader
         title="Reports"
-        badge={plan?.name ? <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 ring-1 ring-inset ring-brand-200">Plan: {plan.name}</span> : null}
+        badge={plan?.name ? <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-bold text-brand-700">Plan: {plan.name}</span> : null}
         description="Sales, tax, payments, till batches and stock — for the dates and locations you pick."
       />
       <ReportToolbar params={params} />
@@ -176,7 +176,7 @@ export function ReportsHomePage() {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
               Report library
-              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{REPORT_SECTIONS.length} available</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{REPORT_SECTIONS.length} available</span>
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">Every report keeps the dates and locations picked above.</p>
           </div>
@@ -201,9 +201,9 @@ export function ReportsHomePage() {
                     <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   {locked ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600"><Lock className="h-3 w-3" /> {LEVEL_LABEL[card.level]}</span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"><Lock className="h-3 w-3" /> {LEVEL_LABEL[card.level]}</span>
                   ) : card?.level ? (
-                    <span className={`rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${card.level === "basic" ? "bg-slate-50 text-slate-600 ring-slate-200" : "bg-brand-50 text-brand-700 ring-brand-200"}`}>{LEVEL_LABEL[card.level]}</span>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${card.level === "basic" ? "bg-slate-100 text-slate-600" : "bg-brand-100 text-brand-700"}`}>{LEVEL_LABEL[card.level]}</span>
                   ) : null}
                 </div>
                 <h3 className="mt-3 text-sm font-semibold text-slate-900">{section.label}</h3>
@@ -444,7 +444,7 @@ export function ReportSectionPage() {
             {meta?.label || data?.label || section}
           </span>
         }
-        badge={card?.level ? <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{LEVEL_LABEL[card.level]}</span> : null}
+        badge={card?.level ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{LEVEL_LABEL[card.level]}</span> : null}
         description={data ? `${longDate(data.from)} – ${longDate(data.to)} · ${locationText(data.location)}${card?.about ? ` · ${card.about}` : ""}` : card?.about}
         actions={<ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />}
       />

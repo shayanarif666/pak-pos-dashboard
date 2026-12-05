@@ -462,7 +462,7 @@ export function StaffDetailPage() {
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold text-slate-900">Sessions history</h2>
-              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{staff.sessions_total ?? 0}</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{staff.sessions_total ?? 0}</span>
             </div>
             <DataTable
               columns={sessionColumns}
