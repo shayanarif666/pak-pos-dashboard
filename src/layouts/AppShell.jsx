@@ -8,6 +8,7 @@ import { useApiOne } from "../lib/apiList.js"
 import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../nav/nav.js"
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
 import { LicenseBar, useStoreLicense } from "./LicenseClock.jsx"
+import { useRealtimeSync } from "../lib/realtime.js"
 
 const SIGN_OUT_DELAY_MS = 900
 const PRODUCT = "Bazar360"
@@ -311,6 +312,8 @@ export function AppShell() {
   // The license countdown bar on top (store staff with a license): everything below moves down by its height.
   const license = useStoreLicense(isStoreStaff(user?.role))
   const bar = Boolean(license?.expires_at)
+  // Real-time sync: changes made on the tills or in another tab show up on the open page by themselves.
+  useRealtimeSync(isStoreStaff(user?.role), user?.id)
   const setFolded = (value) => {
     setCollapsed(value)
     saveCollapsed(value)

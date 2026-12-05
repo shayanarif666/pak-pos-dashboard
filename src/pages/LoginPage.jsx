@@ -1,9 +1,19 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight } from "lucide-react"
 import { useAuth } from "../auth/AuthContext.jsx"
 import { licenseBlockCode } from "../lib/http.js"
+import { SIGNED_OUT_REASON_KEY } from "../lib/realtime.js"
 import { AuthError, AuthLayout, AuthSubmit, EmailField, PasswordField } from "./auth/AuthLayout.jsx"
+
+// Why the last session was ended by the server (real-time "kicked"), shown once.
+function readSignedOutReason() {
+  try {
+    return sessionStorage.getItem(SIGNED_OUT_REASON_KEY) || ""
+  } catch {
+    return ""
+  }
+}
 
 // Dashboard sign-in is email + password only. PIN login belongs to the desktop POS,
 // where the license key scopes the PIN to one store.
@@ -12,7 +22,14 @@ export function LoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const [error, setError] = useState(readSignedOutReason)
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(SIGNED_OUT_REASON_KEY)
+    } catch {
+      // Blocked storage: nothing was saved.
+    }
+  }, [])
 
   async function onEmailSubmit(event) {
     event.preventDefault()

@@ -30,7 +30,8 @@ export function licenseBlockCode(error) {
 
 let refreshInFlight = null
 
-async function refreshAccessToken() {
+/** New access token from the refresh token (one request at a time); null when it cannot. */
+export async function refreshAccessToken() {
   if (refreshInFlight) return refreshInFlight
 
   refreshInFlight = (async () => {
