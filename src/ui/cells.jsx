@@ -6,6 +6,8 @@ import { Pill, StatusBadge } from "./Pill.jsx"
 
 /** Money with the store currency (Rs.). */
 export const money = (value, currency) => formatCurrency(value, currency ? { currency: currency === "PKR" ? "Rs." : currency } : {})
+/** A +/− amount (variance, change): keeps the minus sign that money() leaves out. */
+export const signedMoney = (value) => formatCurrency(value, { signed: true })
 export const Money = ({ value, currency, className = "" }) => <span className={`font-semibold tabular-nums text-slate-900 ${className}`}>{money(value, currency)}</span>
 export const qty = (value) => formatNumber(value, { maximumFractionDigits: 3 })
 

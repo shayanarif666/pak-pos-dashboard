@@ -10,7 +10,7 @@ import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, useRowFromList } from "../../ui/cells.jsx"
+import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney, useRowFromList } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
 
@@ -668,7 +668,7 @@ export function BatchesListPage() {
     { key: "opening_amount", header: "Opening", align: "right", render: (row) => money(row.opening_amount) },
     { key: "cash_sales", header: "Cash sales", align: "right", render: (row) => <Money value={row.cash_sales} /> },
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
-    { key: "variance", header: "Variance", align: "right", render: (row) => (row.cash_variance == null ? "—" : <span className={Number(row.cash_variance) < 0 ? "font-bold text-rose-700" : "font-bold text-emerald-700"}>{money(row.cash_variance)}</span>) },
+    { key: "variance", header: "Variance", align: "right", render: (row) => (row.cash_variance == null ? "—" : <span className={Number(row.cash_variance) < 0 ? "font-bold text-rose-700" : "font-bold text-emerald-700"}>{signedMoney(row.cash_variance)}</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     {
       key: "__actions",
@@ -707,7 +707,7 @@ export function BatchesListPage() {
           { label: "Batches", value: pagination?.total ?? rows.length, icon: Layers },
           { label: "Open", value: rows.filter((row) => row.status === "open").length, icon: KeyRound, tone: "teal" },
           { label: "Cash sales", value: money(rows.reduce((sum, row) => sum + Number(row.cash_sales || 0), 0)), hint: "On this page", icon: Banknote, tone: "amber" },
-          { label: "Variance", value: money(rows.reduce((sum, row) => sum + Number(row.cash_variance || 0), 0)), hint: "On this page", icon: Wallet, tone: "rose" },
+          { label: "Variance", value: signedMoney(rows.reduce((sum, row) => sum + Number(row.cash_variance || 0), 0)), hint: "On this page", icon: Wallet, tone: "rose" },
         ]}
       />
       <FormModal
@@ -843,7 +843,7 @@ export function BatchDetailPage() {
       {(batch) => (
         <section className="space-y-5">
           <PageHeader back={<BackLink to="/batches" label="Batch History" />} section={`Batch #${batch.id}`} title={batch.staff?.name} description={batch.location?.name} actions={<Badge value={batch.status} />} />
-          <StatCards items={[{ label: "Opening", value: money(batch.opening_amount), icon: Wallet }, { label: "Cash sales", value: money(batch.cash_sales), icon: Banknote, tone: "teal" }, { label: "Counted", value: batch.total_cash == null ? "—" : money(batch.total_cash), icon: Wallet, tone: "amber" }, { label: "Variance", value: batch.cash_variance == null ? "—" : money(batch.cash_variance), icon: Wallet, tone: "rose" }]} />
+          <StatCards items={[{ label: "Opening", value: money(batch.opening_amount), icon: Wallet }, { label: "Cash sales", value: money(batch.cash_sales), icon: Banknote, tone: "teal" }, { label: "Counted", value: batch.total_cash == null ? "—" : money(batch.total_cash), icon: Wallet, tone: "amber" }, { label: "Variance", value: batch.cash_variance == null ? "—" : signedMoney(batch.cash_variance), icon: Wallet, tone: "rose" }]} />
           <DetailCard title="Batch" icon={Layers}>
             <KeyValues items={[["Staff", batch.staff?.name], ["Location", batch.location?.name], ["Opened", dateTime(batch.opening_at)], ["In device", batch.opening_device_id == null ? "—" : `#${batch.opening_device_id}`], ["Closed", batch.closing_at ? dateTime(batch.closing_at) : "Still open"], ["Out device", batch.closing_device_id == null ? "—" : `#${batch.closing_device_id}`]]} />
           </DetailCard>

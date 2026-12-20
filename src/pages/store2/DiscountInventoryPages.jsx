@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useAuth } from "../../auth/AuthContext.jsx"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgePercent, Boxes, Gift, Layers, MapPin, Package, Plus, Truck, User } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
@@ -363,6 +364,9 @@ const TRANSFER_STATUS = ["pending", "on_the_way", "completed", "cancelled"].map(
 export function TransfersListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
+  // Making, changing and deleting a transfer is the store admin's (the API refuses a manager).
+  const { user } = useAuth()
+  const isAdmin = user?.role === "store_admin"
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
@@ -373,8 +377,8 @@ export function TransfersListPage() {
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/transfers/${row.id}`, { state: { row } }),
-      onEdit: row.status === "pending" || row.status === "on_the_way" ? () => navigate(`/transfers/${row.id}/edit`) : null,
-      onDelete: row.status !== "completed" ? () => remove(`/api/v1/stock-transfers/${row.id}`, `transfer #${row.id}`) : null,
+      onEdit: isAdmin && (row.status === "pending" || row.status === "on_the_way") ? () => navigate(`/transfers/${row.id}/edit`) : null,
+      onDelete: isAdmin && row.status !== "completed" ? () => remove(`/api/v1/stock-transfers/${row.id}`, `transfer #${row.id}`) : null,
     })),
   ]
   return (
@@ -389,7 +393,7 @@ export function TransfersListPage() {
       dateRange
       exportName="stock-transfers"
       to={(row) => `/transfers/${row.id}`}
-      actions={<Link to="/transfers/new"><Button><Plus className="h-4 w-4" /> New Transfer</Button></Link>}
+      actions={isAdmin ? <Link to="/transfers/new"><Button><Plus className="h-4 w-4" /> New Transfer</Button></Link> : null}
       kpis={({ rows, pagination }) => [
         { label: "Transfers", value: pagination?.total ?? rows.length, icon: Truck },
         { label: "On the way", value: rows.filter((row) => row.status === "on_the_way").length, icon: Truck, tone: "amber" },

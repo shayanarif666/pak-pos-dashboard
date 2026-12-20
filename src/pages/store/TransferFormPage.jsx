@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, Search } from "lucide-react"
-import { useCreateStockTransfer, useStockTransfersQuery, useUpdateStockTransfer } from "../../features/inventory/inventoryQuery.js"
-import { useLocationsQuery, useProductsQuery } from "../../features/catalog/catalogQuery.jsx"
+import { useCreateStockTransfer, useUpdateStockTransfer } from "../../features/inventory/inventoryQuery.js"
+import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
+import { useApiList } from "../../lib/apiList.js"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
 import { Input } from "../../ui/Input.jsx"
@@ -10,6 +11,7 @@ import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
+import { useRowFromList } from "../../ui/cells.jsx"
 
 /*
  * New stock transfer (/transfers/new) or edit one (/transfers/:transferNumber/edit — the same form,
@@ -30,22 +32,50 @@ function Section({ title, description, children }) {
   )
 }
 
-/** Stock of a product (or variant) at a location. */
-const stockAt = (product, locationId) =>
-  Number((product?.stocks || []).find((row) => row.location_id === locationId)?.qty || 0)
+/** A row's own key: product and variant numbers overlap (product 1 and variant 1 are different rows). */
+const rowKey = (productId, variantId) => (variantId ? `v${productId}-${variantId}` : `p${productId}`)
+
+/**
+ * GET /products/stock → one row per sellable item (a product without variants, or each variant),
+ * with its qty per location: { key, id, parent_product_id?, title, sku, barcode, qtyAt: { [locationId]: qty } }.
+ */
+function stockRows(products) {
+  const qtyAt = (stock) => Object.fromEntries((stock || []).map((row) => [row.location?.id, Number(row.qty || 0)]))
+  return (products || []).flatMap(({ product }) =>
+    product.variants?.length
+      ? product.variants.map((variant) => ({
+          key: rowKey(product.id, variant.id),
+          id: variant.id,
+          parent_product_id: product.id,
+          title: `${product.title} - ${variant.name}`,
+          sku: variant.sku,
+          barcode: variant.barcode,
+          qtyAt: qtyAt(variant.stock),
+        }))
+      : [{ key: rowKey(product.id), id: product.id, title: product.title, sku: product.sku, barcode: product.barcode, qtyAt: qtyAt(product.stock) }]
+  )
+}
+
+/** A transfer line (GET /stock-transfers) → its row key and destination. */
+const lineKey = (line) => rowKey(line.product?.id ?? line.product_id, line.product?.variant?.id ?? line.variant_id)
+const openLines = (transfer) =>
+  (transfer?.destinations || []).flatMap((dest) =>
+    (dest.products || []).filter((line) => line.status !== "cancelled").map((line) => ({ ...line, key: lineKey(line), to: dest.to_location?.id ?? dest.to_location_id }))
+  )
 
 export function TransferFormPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const locationsQuery = useLocationsQuery()
-  // Every sellable row: a product without variants, or each variant of one.
-  const productsQuery = useProductsQuery({}, { sellable: true })
+  // Every sellable row (a product without variants, or each variant of one) with its stock per location.
+  const productsQuery = useApiList("/api/v1/products/stock", { limit: 200 })
   const createTransfer = useCreateStockTransfer()
   const updateTransfer = useUpdateStockTransfer()
   const { transferNumber } = useParams()
   const editing = Boolean(transferNumber)
-  const transfersQuery = useStockTransfersQuery()
-  const existing = editing ? (transfersQuery.data || []).find((row) => String(row.transfer_number) === String(transferNumber)) : null
+  const transferQuery = useRowFromList("/api/v1/stock-transfers", editing ? transferNumber : "", {}, (row) => row.id ?? row.transfer_number)
+  const existing = editing ? transferQuery.row : null
+  const existingFrom = existing ? existing.from_location?.id ?? existing.from_location_id : null
   // Part received = its stock moved: it can no longer be changed.
   const locked = Boolean(existing?.destinations?.some((dest) => dest.products.some((line) => line.status === "completed")))
   const [filled, setFilled] = useState(false)
@@ -60,8 +90,8 @@ export function TransferFormPage() {
   const [error, setError] = useState("")
 
   const locations = (locationsQuery.data || []).filter((row) => row.is_active !== false)
-  const products = useMemo(() => (productsQuery.data || []).filter((row) => !row.has_variants), [productsQuery.data])
-  const productById = useMemo(() => new Map(products.map((row) => [row.id, row])), [products])
+  const products = useMemo(() => stockRows(productsQuery.data?.rows), [productsQuery.data])
+  const productById = useMemo(() => new Map(products.map((row) => [row.key, row])), [products])
   const destinations = locations.filter((row) => row.id !== fromId)
   const q = query.trim().toLowerCase()
   const shown = products.filter((row) => !q || `${row.title} ${row.sku || ""} ${row.barcode || ""}`.toLowerCase().includes(q))
@@ -71,25 +101,36 @@ export function TransferFormPage() {
   // Edit: start from the transfer as it is (the lines still on the way).
   useEffect(() => {
     if (!existing || filled) return
-    const open = (existing.destinations || []).flatMap((dest) =>
-      dest.products.filter((line) => line.status !== "cancelled").map((line) => ({ ...line, to: dest.to_location_id }))
-    )
-    setFromId(existing.from_location_id)
+    const open = openLines(existing)
+    setFromId(existingFrom)
     setNote(existing.note || "")
-    setProductIds([...new Set(open.map((line) => line.product_id))])
+    setProductIds([...new Set(open.map((line) => line.key))])
     setDestinationIds([...new Set(open.map((line) => line.to))])
-    setQtys(Object.fromEntries(open.map((line) => [`${line.product_id}|${line.to}`, String(Number(line.qty))])))
+    setQtys(Object.fromEntries(open.map((line) => [`${line.key}|${line.to}`, String(Number(line.qty))])))
     setFilled(true)
-  }, [existing, filled])
+  }, [existing, existingFrom, filled])
+
+  // Stock left the source when the transfer was made: editing, this transfer's own qty is available again.
+  const held = useMemo(() => {
+    const map = {}
+    for (const line of openLines(existing)) map[line.key] = (map[line.key] || 0) + Number(line.qty || 0)
+    return map
+  }, [existing])
+  /** Stock of a product (or variant) at a location (+ what this transfer holds, at its own source). */
+  const stockAt = (product, locationId) =>
+    Number(product?.qtyAt?.[locationId] || 0) + (existing && locationId === existingFrom ? held[product?.key] || 0 : 0)
 
   const toggle = (list, setList, id) => setList(list.includes(id) ? list.filter((value) => value !== id) : [...list, id])
   const key = (productId, locationId) => `${productId}|${locationId}`
   const totalOf = (productId) => pickedDestinations.reduce((sum, location) => sum + Number(qtys[key(productId, location.id)] || 0), 0)
 
-  function chooseFrom(id) {
+  function chooseFrom(value) {
+    // A select gives a string; location ids are numbers. Keep the real id so the
+    // source stock and the "not also a destination" checks match.
+    const id = locations.find((row) => String(row.id) === String(value))?.id ?? ""
     setFromId(id)
     // The source cannot also be a destination.
-    setDestinationIds((current) => current.filter((value) => value !== id))
+    setDestinationIds((current) => current.filter((other) => other !== id))
   }
 
   async function save(event) {
@@ -100,7 +141,7 @@ export function TransferFormPage() {
     if (!pickedDestinations.length) return setError("Pick at least one location to send to.")
     for (const product of picked) {
       const have = stockAt(product, fromId)
-      if (totalOf(product.id) > have) return setError(`${product.title}: only ${have} in stock at the source, ${totalOf(product.id)} sent.`)
+      if (totalOf(product.key) > have) return setError(`${product.title}: only ${have} in stock at the source, ${totalOf(product.key)} sent.`)
     }
     const body = {
       from_location_id: fromId,
@@ -109,7 +150,7 @@ export function TransferFormPage() {
         .map((location) => ({
           to_location_id: location.id,
           products: picked
-            .map((product) => ({ product, qty: Number(qtys[key(product.id, location.id)] || 0) }))
+            .map((product) => ({ product, qty: Number(qtys[key(product.key, location.id)] || 0) }))
             .filter((row) => row.qty > 0)
             .map(({ product, qty }) =>
               // A variant: its product + variant_id.
@@ -136,7 +177,7 @@ export function TransferFormPage() {
     }
   }
 
-  if (locationsQuery.isPending || productsQuery.isPending || (editing && transfersQuery.isPending)) return <PageLoader label="Loading…" />
+  if (locationsQuery.isPending || productsQuery.isPending || (editing && transferQuery.isPending)) return <PageLoader label="Loading…" />
   if (editing && (!existing || locked)) {
     return (
       <section className="space-y-6">
@@ -187,10 +228,10 @@ export function TransferFormPage() {
               </div>
               <div className="max-h-80 overflow-y-auto p-1">
                 {shown.map((row) => {
-                  const checked = productIds.includes(row.id)
+                  const checked = productIds.includes(row.key)
                   return (
-                    <label key={row.id} className={["flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-sm", checked ? "bg-brand-50" : "hover:bg-slate-50"].join(" ")}>
-                      <input type="checkbox" checked={checked} onChange={() => toggle(productIds, setProductIds, row.id)} className="h-4 w-4 accent-[#135c4c]" />
+                    <label key={row.key} className={["flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-sm", checked ? "bg-brand-50" : "hover:bg-slate-50"].join(" ")}>
+                      <input type="checkbox" checked={checked} onChange={() => toggle(productIds, setProductIds, row.key)} className="h-4 w-4 accent-[#135c4c]" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-slate-900">{row.title}</span>
                         {fromId ? <span className="block text-xs text-slate-500">{stockAt(row, fromId)} in stock</span> : null}
@@ -223,9 +264,9 @@ export function TransferFormPage() {
             <div className="space-y-3 sm:hidden">
               {picked.map((product) => {
                 const have = stockAt(product, fromId)
-                const total = totalOf(product.id)
+                const total = totalOf(product.key)
                 return (
-                  <div key={product.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
+                  <div key={product.key} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
                     <div className="flex items-start justify-between gap-2">
                       <p className="min-w-0 text-sm font-semibold text-slate-900">{product.title}</p>
                       <p className="shrink-0 text-xs text-slate-500">{fromId ? `${have} at source` : ""}</p>
@@ -239,8 +280,8 @@ export function TransferFormPage() {
                             min="0"
                             step="0.01"
                             placeholder="0"
-                            value={qtys[key(product.id, location.id)] ?? ""}
-                            onChange={(e) => setQtys((current) => ({ ...current, [key(product.id, location.id)]: e.target.value }))}
+                            value={qtys[key(product.key, location.id)] ?? ""}
+                            onChange={(e) => setQtys((current) => ({ ...current, [key(product.key, location.id)]: e.target.value }))}
                             className="h-10 w-24 shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand-600"
                           />
                         </label>
@@ -264,9 +305,9 @@ export function TransferFormPage() {
                 <tbody>
                   {picked.map((product) => {
                     const have = stockAt(product, fromId)
-                    const total = totalOf(product.id)
+                    const total = totalOf(product.key)
                     return (
-                      <tr key={product.id} className="border-b border-slate-100 last:border-0">
+                      <tr key={product.key} className="border-b border-slate-100 last:border-0">
                         <td className="px-5 py-2 font-medium text-slate-950 sm:px-6">{product.title}</td>
                         <td className="px-3 py-2 text-right tabular-nums text-slate-600">{fromId ? have : "—"}</td>
                         {pickedDestinations.map((location) => (
@@ -277,8 +318,8 @@ export function TransferFormPage() {
                               step="0.01"
                               placeholder="0"
                               aria-label={`${product.title} to ${location.name}`}
-                              value={qtys[key(product.id, location.id)] ?? ""}
-                              onChange={(e) => setQtys((current) => ({ ...current, [key(product.id, location.id)]: e.target.value }))}
+                              value={qtys[key(product.key, location.id)] ?? ""}
+                              onChange={(e) => setQtys((current) => ({ ...current, [key(product.key, location.id)]: e.target.value }))}
                               className="h-10 w-24 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-brand-600"
                             />
                           </td>
