@@ -170,6 +170,7 @@ const CUSTOMER_FIELDS = [
 
 export function CustomersListPage() {
   const navigate = useNavigate()
+  const remove = useRemove()
   const post = usePost()
   const patch = useBulkPatch()
   const [form, setForm] = useState(null)
@@ -181,7 +182,12 @@ export function CustomersListPage() {
     { key: "total_debt", header: "Udhaar given", align: "right", render: (row) => money(row.total_debt) },
     { key: "remaining_debt", header: "Still owed", align: "right", render: (row) => (Number(row.remaining_debt) > 0 ? <Money value={row.remaining_debt} className="text-rose-700" /> : <span className="font-semibold text-emerald-700">Settled</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
-    actionsColumn((row) => ({ onView: () => navigate(`/customers/${row.id}`, { state: { row } }), onEdit: () => setForm({ id: row.id, initial: { ...row } }) })),
+    actionsColumn((row) => ({
+      onView: () => navigate(`/customers/${row.id}`, { state: { row } }),
+      onEdit: () => setForm({ id: row.id, initial: { ...row } }),
+      // Soft delete: the customer leaves the lists; their sales and udhaar ledger stay.
+      onDelete: () => remove(`/api/v1/customers/${row.id}`, `customer #${row.id}`),
+    })),
   ]
   return (
     <>
