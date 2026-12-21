@@ -21,13 +21,14 @@ export function formatCurrency(value, options = {}) {
   const {
     currency = DEFAULT_CURRENCY,
     fallback = "—",
-    signed = false,
   } = options
   const n = Number(value)
   if (Number.isNaN(n)) return fallback
   const formatted = formatNumber(Math.abs(n), { fallback })
   if (formatted === fallback) return fallback
-  const sign = signed && n < 0 ? "−" : ""
+  // A negative amount always keeps its minus: without it a loss (gross profit −3,759) read as a
+  // profit and a short cash count as an over count. (options.signed is no longer needed.)
+  const sign = n < 0 && Number(formatted.replace(/[^0-9.]/g, "")) !== 0 ? "−" : ""
   const prefix = currency ? `${currency} ` : ""
   return `${sign}${prefix}${formatted}`
 }

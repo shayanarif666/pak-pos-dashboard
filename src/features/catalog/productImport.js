@@ -697,7 +697,11 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
       if (has("tax") && line.tax) out.taxes = [line.tax]
       if (has("discount") && line.discount) Object.assign(out, { discount_type: line.discount.type, discount_value: line.discount.value, discount_name: "Discount" })
       if (has("status") && cell(line.raw, "status")) out.is_active = line.isActive
-    } else if (has("status") && cell(line.raw, "status")) out.is_active = line.isActive
+    } else {
+      if (has("status") && cell(line.raw, "status")) out.is_active = line.isActive
+      if (has("tax") && line.tax) out.taxes = [line.tax]
+      if (has("discount") && line.discount) out.discount = { type: line.discount.type, value: line.discount.value, name: "Discount" }
+    }
     if (has("selling_price") && line.selling != null) out.selling_price = line.selling
     if (has("cost_price") && cell(line.raw, "cost_price")) out.cost_price = line.cost
     if (line.pack) Object.assign(out, { is_pack_product: true, pack_size: line.pack.size, pack_cost_price: line.pack.cost, pack_selling_price: line.pack.price, sell_loose: line.pack.sellLoose })
@@ -800,6 +804,9 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
         barcode,
         ...priceFields(line),
         ...(line.isWeight ? { is_weight_based: true } : {}),
+        // Its own tax (on top of the product's) and its own discount, from its own row.
+        ...(line.tax ? { taxes: [line.tax] } : {}),
+        ...(line.discount ? { discount: { type: line.discount.type, value: line.discount.value, name: "Discount" } } : {}),
         ...(line.lowStock != null ? { low_stock_threshold: line.lowStock } : {}),
         ...(line.isActive ? {} : { is_active: false }),
         ...(line.image ? { image: line.image } : {}),
@@ -867,8 +874,17 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     const fresh = ready.filter((line) => !line.errors.length)
     if (!fresh.length) continue
     const category = categoryFor(head)
-    const body = { ...productFields(head, category.ref), variants: fresh.map(newVariant) }
-    // Each variant has its own discount and tax rows in the sheet: the product takes the first row's.
+    // Each variant keeps its own tax and discount (newVariant). The product itself gets a tax or a
+    // discount only from its own product row; taken from the first variant row, it reached every
+    // variant (17% on all four sizes when only one had it) and the other rows' values were lost.
+    const own = group.parentLines[0]
+    const { taxes: _taxes, discount_type: _type, discount_value: _value, discount_name: _name, ...fields } = productFields(head, category.ref)
+    const body = {
+      ...fields,
+      ...(own?.tax ? { taxes: [own.tax] } : {}),
+      ...(own?.discount ? { discount_type: own.discount.type, discount_value: own.discount.value, discount_name: "Discount" } : {}),
+      variants: fresh.map(newVariant),
+    }
     creates.push({ lines: [...fresh, ...group.parentLines], categoryKeys: category.newKey ? [category.newKey] : [], body })
     for (const line of fresh) line.message = `Variant of new product ${group.title}${line.madeBarcode ? ` (barcode ${line.madeBarcode} made for it)` : ""}`
   }
