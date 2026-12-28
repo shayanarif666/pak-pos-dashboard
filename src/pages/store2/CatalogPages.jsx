@@ -448,6 +448,7 @@ export function ProductDetailPage() {
                 ]}
               />
             </DetailCard>
+            {product.has_variants ? null : <ProductStockCard key={product.id} productId={product.id} />}
             {product.has_variants ? null : <PricingCards row={product} unit={product.unit} />}
             {variants.length ? (
               <DetailCard title="Variants" icon={Layers} hint={`${variants.length} ${variants.length === 1 ? "variant" : "variants"}`}>
@@ -482,6 +483,7 @@ export function ProductDetailPage() {
                 />
               </DetailCard>
             ) : null}
+            {product.has_variants ? <ProductStockCard key={product.id} productId={product.id} /> : null}
           </section>
         )
       }}
@@ -669,10 +671,11 @@ const lowUnitText = (stock, unit) => (stock.low_stock_unit === "pack" ? "packs" 
  * A product's / variant's stock: one row per location (qty, packs, loose items, low stock level, status),
  * the arrow at its start opens its lots. Stock is updated lot by lot (PATCH /product-stocks/bulk with lot_id).
  * product = { id (product number), variantId (variant number or null), unit, isPack, sellLoose }.
+ * lotsOpen: the lots of every location show from the start.
  */
-function StockByLocation({ stocks, product }) {
+function StockByLocation({ stocks, product, lotsOpen = false }) {
   const patch = useBulkPatch()
-  const [open, setOpen] = useState(() => new Set())
+  const [open, setOpen] = useState(() => new Set(lotsOpen ? (stocks || []).filter((row) => row.lots?.length).map((row) => row.location?.id) : []))
   const [editing, setEditing] = useState(null)
   const list = stocks || []
   if (!list.length) return <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
@@ -872,6 +875,56 @@ function StockByLocation({ stocks, product }) {
         onSubmit={submit}
       />
     </>
+  )
+}
+
+/** The Stock card of the product page (GET /products/stock?product_id): each location with its lots, per variant when it has them. */
+function ProductStockCard({ productId }) {
+  const query = useApiList("/api/v1/products/stock", { product_id: productId, limit: 1 })
+  // While another product loads the query still holds the previous one.
+  const product = (query.data?.rows || []).map((row) => row.product).find((row) => String(row.id) === String(productId)) || null
+  const lines = product ? stockLines(product) : []
+  const total = lines.reduce((sum, line) => sum + Number(line.total_qty || 0), 0)
+  const loading = query.isPending || (query.isPlaceholderData && !product)
+  return (
+    <DetailCard
+      title="Stock"
+      icon={Warehouse}
+      actions={
+        product ? (
+          <span className="flex flex-wrap items-center gap-3">
+            <Pill tone="brand" dot={false}>{qty(total)} {product.unit || ""} in stock</Pill>
+            <Link to={`/stock/${productId}`} className="text-sm font-medium text-brand-700 hover:underline">Open in Stock</Link>
+          </span>
+        ) : null
+      }
+    >
+      {loading ? (
+        <p className="py-6 text-center text-sm text-slate-500">Loading stock…</p>
+      ) : query.error ? (
+        <p role="alert" className="py-6 text-center text-sm text-rose-600">{query.error.message}</p>
+      ) : !product ? (
+        <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
+      ) : (
+        <div className="space-y-6">
+          {lines.map((line) => (
+            <div key={line.id ?? "product"}>
+              {line.id != null ? (
+                <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+                  {line.name}
+                  <span className="text-xs font-normal text-slate-500">{qty(line.total_qty || 0)} {product.unit} in stock</span>
+                </p>
+              ) : null}
+              <StockByLocation
+                lotsOpen
+                stocks={line.stock}
+                product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: line.sell_loose !== false }}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </DetailCard>
   )
 }
 
