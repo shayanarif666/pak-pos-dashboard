@@ -409,7 +409,8 @@ export function StockMovementFormPage() {
           return {
             location_id: location.id,
             qty: Number(cell.qty),
-            ...(inPacks ? { stock_unit: "pack" } : {}),
+            // Packs move sealed packs, units loose ones.
+            ...(target.packSize ? { stock_unit: inPacks ? "pack" : "unit" } : {}),
             ...(opts.expiry_date && item.movement_type === "stock_in" ? { expiry_date: opts.expiry_date } : {}),
             // The lot to take from (stock out / adjustment); left out = the one that expires first.
             ...(cell.lot_id && item.movement_type !== "stock_in" ? { lot_id: Number(cell.lot_id) } : {}),

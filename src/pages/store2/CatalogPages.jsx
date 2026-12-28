@@ -693,12 +693,15 @@ function StockByLocation({ stocks, product }) {
   const stock = editing$.stock
   const lot = editing$.lot || null
   const pack = stock ? isPack(stock) : false
+  // Packs and loose units are counted for the location: a lot that is all of its stock shows them; one of
+  // several lots shows its whole packs and what is left over.
+  const wholeStock = !lot || Number(lot.qty) === Number(stock?.qty)
   const lotPacks = lot && pack ? Math.floor(Number(lot.qty) / Number(stock.pack_size)) : 0
   const initial = !stock
     ? {}
     : {
         ...(pack
-          ? lot
+          ? !wholeStock
             ? { number_of_packs: String(lotPacks), loose_units: String(Math.round((Number(lot.qty) - lotPacks * Number(stock.pack_size)) * 10000) / 10000) }
             : { number_of_packs: String(stock.number_of_packs ?? 0), loose_units: String(stock.loose_items ?? 0) }
           : { qty: String(lot ? lot.qty : stock.qty) }),

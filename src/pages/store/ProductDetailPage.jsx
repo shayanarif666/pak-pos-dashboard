@@ -157,7 +157,7 @@ function StockTable({ stocks, isPack, packSize, unit }) {
             const key = row.id || row.location_id
             const lots = row.lots || []
             const isOpen = open.has(key)
-            const loose = isPack ? Math.round((Number(row.qty) - Number(row.number_of_packs || 0) * Number(packSize || 0)) * 1000) / 1000 : 0
+            const loose = isPack ? Number(row.loose_units || 0) : 0
             return (
               <Fragment key={key}>
                 <tr className={`border-b border-slate-100 ${lots.length ? "cursor-pointer hover:bg-slate-50" : ""}`} onClick={lots.length ? () => toggle(key) : undefined}>

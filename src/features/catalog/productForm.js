@@ -152,16 +152,15 @@ export function productToForm(product) {
   }
 }
 
-/** Stock inputs of a product as { "key|locationId": { qty, expiry_date } } (key = variant id or "product"). */
+/** Stock inputs of a product as { "key|locationId": { qty, packs, loose, expiry_date } } (key = variant id or "product"). */
 export function stockToForm(product) {
   const rows = {}
   const add = (key, stocks) => {
     for (const row of stocks || []) {
       rows[`${key}|${row.location_id}`] = {
+        ...emptyOpeningStock(),
         qty: row.qty == null ? "" : String(Number(row.qty)),
         expiry_date: row.expiry_date ? String(row.expiry_date).slice(0, 10) : "",
-        // Saved stock is in loose items.
-        stock_unit: "unit",
       }
     }
   }
@@ -317,10 +316,13 @@ export function productPayload(form, { withScope = false, stockFor = () => undef
   return body
 }
 
-// stock_unit: what the qty counts — unit (loose items) or pack (whole packs; pack products only).
-export function emptyOpeningStock(stock_unit = "unit") {
-  return { qty: "", expiry_date: "", stock_unit }
+// A pack product fills in packs and loose (single units on top of the packs), any other product qty.
+export function emptyOpeningStock() {
+  return { qty: "", packs: "", loose: "", expiry_date: "" }
 }
+
+/** Sealed packs and loose units as one number of units. */
+export const packTotal = (packs, loose, packSize) => Math.round((Number(packs || 0) * packSize + Number(loose || 0)) * 10000) / 10000
 
 export function money(value) {
   return formatCurrency(value)

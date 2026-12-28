@@ -15,6 +15,7 @@ import {
   PRODUCT_UNITS,
   discountAppliesToOptions,
   emptyOpeningStock,
+  packTotal,
   emptyProductForm,
   emptyTax,
   emptyVariant,
@@ -289,7 +290,6 @@ export function ProductFormPage() {
 
   const [form, setForm] = useState(emptyProductForm)
   const [stock, setStock] = useState({})
-  const [initialStock, setInitialStock] = useState({})
   const [imageFile, setImageFile] = useState(null)
   const [removeImage, setRemoveImage] = useState(false)
   // Variants put aside when the Variants switch is turned off: turning it on again brings them back.
@@ -325,9 +325,7 @@ export function ProductFormPage() {
   useEffect(() => {
     if (!product || product.parent_product_id) return
     setForm(productToForm(product))
-    const rows = stockToForm(product)
-    setStock(rows)
-    setInitialStock(rows)
+    setStock(stockToForm(product))
   }, [product])
 
   const patch = (key, value) => setForm((current) => ({ ...current, [key]: value }))
@@ -347,34 +345,30 @@ export function ProductFormPage() {
     const size = Number(row?.pack_size)
     return row?.is_pack_product && size >= 2 ? size : null
   }
-  // New stock of a pack product is counted in packs by default; saved stock is shown in loose items.
-  const blankStock = (key, isNew) => emptyOpeningStock(isNew && packSizeOf(key) ? "pack" : "unit")
+  // Sold as single units too: its loose units are counted next to its packs.
+  const sellsLoose = (key) => Boolean((key === "product" ? form : form.variants.find((variant) => (variant.id || variant.key) === key))?.sell_loose)
   const isNewTarget = (key) => !isEdit || (key !== "product" && !savedKeys.has(key))
   const patchStock = (key, locationId, field, value) =>
     setStock((current) => {
       const id = stockKey(key, locationId)
-      return { ...current, [id]: { ...(current[id] || blankStock(key, isNewTarget(key))), [field]: value } }
+      return { ...current, [id]: { ...(current[id] || emptyOpeningStock()), [field]: value } }
     })
 
-  /**
-   * The stock rows sent with the product for one variant (its id / key) or "product": on create
-   * (or a new variant) what was filled in, as opening stock; on edit what changed, as the count.
-   */
-  function stockFor(key, isNew) {
+  /** The opening stock rows sent with the product for one variant (its id / key) or "product": what was filled in. */
+  function stockFor(key) {
     const packSize = packSizeOf(key)
     const rows = stockLocations
       .map((location) => {
-        const row = stock[stockKey(key, location.id)] || blankStock(key, isNew)
-        const before = initialStock[stockKey(key, location.id)] || emptyOpeningStock()
-        const inPacks = Boolean(packSize) && row.stock_unit === "pack"
-        const changed = !isNew
-          ? row.qty !== before.qty || row.expiry_date !== before.expiry_date || inPacks
-          : row.qty !== "" || row.expiry_date
-        if (!changed) return null
+        const row = stock[stockKey(key, location.id)] || emptyOpeningStock()
+        const loose = sellsLoose(key) ? row.loose : ""
+        const filled = packSize ? row.packs !== "" || loose !== "" : row.qty !== ""
+        if (!filled && !row.expiry_date) return null
         return {
           location_id: location.id,
-          qty: Number(row.qty || 0),
-          ...(inPacks ? { stock_unit: "pack" } : {}),
+          // A pack product: sealed packs and loose units, qty = their total.
+          ...(packSize
+            ? { number_of_packs: Number(row.packs || 0), loose_units: Number(loose || 0), qty: packTotal(row.packs, loose, packSize) }
+            : { qty: Number(row.qty || 0) }),
           ...(row.expiry_date ? { expiry_date: row.expiry_date } : {}),
         }
       })
@@ -383,7 +377,7 @@ export function ProductFormPage() {
   }
   // Stock is only given here as opening stock: for a new product, or a variant added while editing. The stock
   // of what is saved is changed from Stock (update / lots) or Stock movements, never from this form.
-  const stockOf = (key) => (isNewTarget(key) ? stockFor(key, true) : undefined)
+  const stockOf = (key) => (isNewTarget(key) ? stockFor(key) : undefined)
   // Stock rows to fill in: each new variant (or the new product itself).
   const stockTargets = (
     hasVariants
@@ -629,6 +623,8 @@ export function ProductFormPage() {
                 <div className="space-y-5">
                   {stockTargets.map((target) => {
                     const packSize = packSizeOf(target.key)
+                    const withLoose = Boolean(packSize) && sellsLoose(target.key)
+                    const unit = unitShort(form.unit)
                     return (
                       <div key={target.key}>
                         {hasVariants ? (
@@ -639,8 +635,9 @@ export function ProductFormPage() {
                         ) : null}
                         <div className="space-y-3">
                           {stockLocations.map((location) => {
-                            const row = stock[stockKey(target.key, location.id)] || blankStock(target.key, isNewTarget(target.key))
-                            const inPacks = Boolean(packSize) && row.stock_unit === "pack"
+                            const row = stock[stockKey(target.key, location.id)] || emptyOpeningStock()
+                            const setStockField = (field) => (e) => patchStock(target.key, location.id, field, e.target.value)
+                            const looseCount = withLoose ? row.loose : ""
                             return (
                               <div key={location.id} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                                 <p className="mb-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
@@ -648,25 +645,22 @@ export function ProductFormPage() {
                                   {location.name}
                                   {location.is_default ? <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Default location</span> : null}
                                 </p>
-                                <div className={`grid items-start gap-4 ${packSize ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
+                                <div className={`grid items-start gap-4 ${withLoose ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
                                   {packSize ? (
-                                    <Select label="Count in" value={row.stock_unit || "unit"} onChange={(e) => patchStock(target.key, location.id, "stock_unit", e.target.value)}>
-                                      <option value="pack">Packs (× {packSize} {unitShort(form.unit)})</option>
-                                      <option value="unit">Loose ({unitShort(form.unit)})</option>
-                                    </Select>
+                                    <Input label={`Packs (1 pack = ${packSize} ${unit})`} placeholder="0" type="number" min="0" step="1" value={row.packs} onChange={setStockField("packs")} />
+                                  ) : (
+                                    <Input label={`Quantity (${unit})`} placeholder="0" type="number" min="0" step="0.01" value={row.qty} onChange={setStockField("qty")} />
+                                  )}
+                                  {withLoose ? (
+                                    <Input label={`Loose (${unit})`} placeholder="0" type="number" min="0" step="0.01" value={row.loose} onChange={setStockField("loose")} />
                                   ) : null}
-                                  <Input
-                                    label={`Quantity (${inPacks ? "packs" : unitShort(form.unit)})`}
-                                    placeholder="0"
-                                    hint={inPacks && row.qty !== "" ? `= ${Number(row.qty) * packSize} ${unitShort(form.unit)}` : null}
-                                    type="number"
-                                    min="0"
-                                    step={inPacks ? "1" : "0.01"}
-                                    value={row.qty}
-                                    onChange={(e) => patchStock(target.key, location.id, "qty", e.target.value)}
-                                  />
                                   <Input label="Expiry date (optional)" type="date" value={row.expiry_date} onChange={(e) => patchStock(target.key, location.id, "expiry_date", e.target.value)} />
                                 </div>
+                                {packSize && (row.packs !== "" || looseCount !== "") ? (
+                                  <p className="mt-3 text-sm text-slate-600" aria-live="polite">
+                                    Total: <span className="font-semibold tabular-nums text-slate-900">{packTotal(row.packs, looseCount, packSize)} {unit}</span>
+                                  </p>
+                                ) : null}
                               </div>
                             )
                           })}

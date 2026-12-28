@@ -178,11 +178,16 @@ export function StockEntryEditModal({ entry, lot = null, onClose }) {
   // The level that applies now: this location's own, else the one set when the product was created.
   const defaultThreshold = stock?.effective_threshold ?? (entry?.low_stock_threshold == null ? null : Number(entry.low_stock_threshold))
   const [form, setForm] = useState({ qty: "", packs: "", loose: "", expiry_date: "", low_stock_threshold: "", reason: "count", reason_note: "" })
+  const [oldPacks, setOldPacks] = useState(0)
   const [error, setError] = useState("")
   useEffect(() => {
     if (!stock) return
     const qty = Number(stock.qty || 0)
-    const packs = kind === "loose" ? 0 : Math.floor(qty / packSize)
+    // Counted for the location: a lot that is all of its stock (or no lot) shows the saved packs and loose
+    // units; one of several lots shows its whole packs and what is left over.
+    const counted = kind !== "loose" && baseStock.number_of_packs != null && qty === Number(baseStock.qty || 0)
+    const packs = kind === "loose" ? 0 : counted ? Number(baseStock.number_of_packs) : Math.floor(qty / packSize)
+    setOldPacks(packs)
     setForm({
       qty: qtyText(qty),
       packs: String(packs),
@@ -203,6 +208,8 @@ export function StockEntryEditModal({ entry, lot = null, onClose }) {
       ? Number(form.qty || 0)
       : Number(form.packs || 0) * packSize + (kind === "pack_loose" ? Number(form.loose || 0) : 0)
   const qtyChanged = Boolean(stock) && total !== oldQty
+  // Same total, other packs / loose units: saved too, without a movement.
+  const splitChanged = Boolean(stock) && kind === "pack_loose" && !qtyChanged && Number(form.packs || 0) !== oldPacks
   // A pack-only item with single units left over (e.g. after a damage): saving packs drops them.
   const leftover = kind === "pack" ? Math.round((oldQty - Math.floor(oldQty / packSize) * packSize) * 10000) / 10000 : 0
 
@@ -217,7 +224,7 @@ export function StockEntryEditModal({ entry, lot = null, onClose }) {
 
     const item = { product_id: entry.product_number ?? entry.id, location_id: stock.location_number ?? entry.location_number, ...(lot ? { lot_id: lot.id } : {}) }
     const baseKeys = Object.keys(item).length
-    if (qtyChanged) {
+    if (qtyChanged || splitChanged) {
       if (kind === "loose") item.qty = Number(form.qty)
       else {
         item.number_of_packs = Number(form.packs)
