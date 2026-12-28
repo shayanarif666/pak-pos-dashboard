@@ -28,6 +28,7 @@ import { Checkbox } from "../../ui/Checkbox.jsx"
 import { Input, Textarea } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
+import { Switch } from "../../ui/Switch.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { unitShort } from "../../ui/units.js"
@@ -48,11 +49,24 @@ function BarcodeField({ label, required, value, onChange, hint = null }) {
   )
 }
 
-/** One part of the form: a card with a tinted title bar (icon, title, what it is for) and its fields below. */
+/** The On / Off switch of a part of the form that is only shown when it is needed. */
+function SectionSwitch({ label, checked, onChange, disabled = false }) {
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      <span className={`text-sm font-semibold ${checked ? "text-brand-700" : "text-slate-600"}`} aria-hidden="true">{checked ? "On" : "Off"}</span>
+      <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} className={disabled ? "!cursor-not-allowed" : ""} />
+    </span>
+  )
+}
+
+/**
+ * One part of the form: a card with a tinted title bar (icon, title, what it is for) and its fields below.
+ * Without children (its switch is off) only the title bar is shown.
+ */
 function Section({ icon: Icon, title, description, children, actions = null }) {
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.08)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3.5 sm:px-6">
+      <div className={`flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3.5 sm:px-6 ${children ? "border-b border-slate-200" : ""}`}>
         <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white">
             <Icon className="h-5 w-5" aria-hidden="true" />
@@ -64,7 +78,7 @@ function Section({ icon: Icon, title, description, children, actions = null }) {
         </div>
         {actions}
       </div>
-      <div className="p-4 sm:p-6">{children}</div>
+      {children ? <div className="p-4 sm:p-6">{children}</div> : null}
     </section>
   )
 }
@@ -278,6 +292,8 @@ export function ProductFormPage() {
   const [initialStock, setInitialStock] = useState({})
   const [imageFile, setImageFile] = useState(null)
   const [removeImage, setRemoveImage] = useState(false)
+  // Variants put aside when the Variants switch is turned off: turning it on again brings them back.
+  const [parkedVariants, setParkedVariants] = useState([])
   const [error, setError] = useState("")
 
   // Inactive categories are not offered (a product being edited keeps the one it is in).
@@ -318,7 +334,12 @@ export function ProductFormPage() {
   const savedKeys = new Set(form.variants.filter((row) => row.id).map((row) => row.id))
   const patchVariant = (index, key, value) =>
     setForm((current) => ({ ...current, variants: current.variants.map((row, i) => (i === index ? { ...row, [key]: value } : row)) }))
+  // The Variants switch is on when there are variants: on shows them, off shows the product's own price, colours…
   const hasVariants = form.variants.length > 0
+  const toggleVariants = (on) => {
+    if (!on) setParkedVariants(form.variants)
+    patch("variants", on ? (parkedVariants.length ? parkedVariants : [emptyVariant()]) : [])
+  }
   const stockKey = (key, locationId) => `${key}|${locationId}`
   // A pack product / pack variant: units per pack (null = loose). Its stock can be given in packs.
   const packSizeOf = (key) => {
@@ -484,8 +505,14 @@ export function ProductFormPage() {
         <Section
           icon={Layers}
           title="Variants"
-          description="Only for a product that comes in sizes, colours or flavours."
-          actions={hasVariants ? null : addVariantButton}
+          description={
+            savedKeys.size
+              ? "This product has saved variants, so this stays on."
+              : hasVariants
+                ? "Each variant has its own barcode, price, colours and stock."
+                : "Turn on if this product comes in sizes, colours or flavours."
+          }
+          actions={<SectionSwitch label="This product has variants" checked={hasVariants} disabled={savedKeys.size > 0} onChange={toggleVariants} />}
         >
           {hasVariants ? (
             <div className="space-y-5">
@@ -524,8 +551,12 @@ export function ProductFormPage() {
                         onRemove={() => setForm((current) => ({ ...current, variants: current.variants.map((v, i) => (i === index ? { ...v, imageFile: null, removeImage: true } : v)) }))}
                       />
                     </Group>
-                    <Group title="Colors">
-                      <ColorsField label="Colors of this variant" value={row.colors} onChange={(colors) => patchVariant(index, "colors", colors)} />
+                    <Group
+                      title="Colors"
+                      hint={row.has_colors ? null : "Turn on to add the colours of this variant."}
+                      actions={<SectionSwitch label={`Variant ${index + 1} has colours`} checked={row.has_colors} onChange={(on) => patchVariant(index, "has_colors", on)} />}
+                    >
+                      {row.has_colors ? <ColorsField label="Pick a colour, then press Add color" value={row.colors} onChange={(colors) => patchVariant(index, "colors", colors)} /> : null}
                     </Group>
                     <Group
                       title="Extra taxes"
@@ -544,9 +575,7 @@ export function ProductFormPage() {
               {addVariantButton}
               <p className="text-sm text-slate-600">A barcode already used by another product is replaced with a new one when you save.</p>
             </div>
-          ) : (
-            <p className={emptyBox}>No variants. This product is sold as one item.</p>
-          )}
+          ) : null}
         </Section>
 
         {hasVariants ? null : (
@@ -690,8 +719,13 @@ export function ProductFormPage() {
         </Section>
 
         {hasVariants ? null : (
-          <Section icon={Palette} title="Colors" description="Optional. The colours this product comes in.">
-            <ColorsField label="Pick a colour, then press Add color" value={form.colors} onChange={(colors) => patch("colors", colors)} />
+          <Section
+            icon={Palette}
+            title="Colors"
+            description={form.has_colors ? "The colours this product comes in." : "Turn on if this product comes in colours."}
+            actions={<SectionSwitch label="This product has colours" checked={form.has_colors} onChange={(on) => patch("has_colors", on)} />}
+          >
+            {form.has_colors ? <ColorsField label="Pick a colour, then press Add color" value={form.colors} onChange={(colors) => patch("colors", colors)} /> : null}
           </Section>
         )}
 

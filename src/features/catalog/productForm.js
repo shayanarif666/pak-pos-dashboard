@@ -32,6 +32,8 @@ export const emptyVariant = () => ({
   taxes: [],
   // The colours it comes in (hex codes).
   colors: [],
+  // The Colors switch: off = no colours are saved.
+  has_colors: false,
   // Its own image: image = the saved URL; imageFile = a new file to upload; removeImage = drop it.
   image: "",
   imageFile: null,
@@ -63,6 +65,8 @@ export const emptyProductForm = {
   taxes: [],
   // The colours it comes in (hex codes); with variants each variant has its own.
   colors: [],
+  // The Colors switch: off = no colours are saved.
+  has_colors: false,
   variants: [],
   is_active: true,
   is_pos_visible: true,
@@ -95,6 +99,7 @@ export function productToForm(product) {
     sell_loose: Boolean(product.sell_loose),
     is_weight_based: Boolean(product.is_weight_based),
     colors: product.colors || [],
+    has_colors: Boolean(product.colors?.length),
     discount_type: product.has_product_discount ? product.discount_type || "" : "",
     discount_value: product.has_product_discount ? text(product.discount_value) : "",
     discount_name: product.discount_name || "",
@@ -125,6 +130,7 @@ export function productToForm(product) {
       low_stock_unit: row.low_stock_unit === "pack" ? "pack" : "unit",
       is_weight_based: Boolean(row.is_weight_based),
       colors: row.colors || [],
+      has_colors: Boolean(row.colors?.length),
       image: row.image || "",
       imageFile: null,
       removeImage: false,
@@ -245,7 +251,7 @@ export function productPayload(form, { withScope = false, stockFor = () => undef
     sell_loose: Boolean(form.sell_loose),
     is_weight_based: Boolean(form.is_weight_based),
     // With variants the colours are each variant's.
-    colors: hasVariants ? [] : form.colors,
+    colors: hasVariants || !form.has_colors ? [] : form.colors,
     // With variants the product's own level is 0: each variant sends its own.
     low_stock_threshold: hasVariants ? 0 : form.low_stock_threshold === "" ? 10 : Math.max(0, Math.round(Number(form.low_stock_threshold))),
     // Only a pack + loose product has a choice; the others are decided by how they are sold.
@@ -268,7 +274,7 @@ export function productPayload(form, { withScope = false, stockFor = () => undef
       barcode: row.barcode.trim(),
       is_pack_product: Boolean(row.is_pack_product),
       is_weight_based: Boolean(row.is_weight_based),
-      colors: row.colors,
+      colors: row.has_colors ? row.colors : [],
       low_stock_threshold: row.low_stock_threshold === "" ? 10 : Math.max(0, Math.round(Number(row.low_stock_threshold))),
       ...(row.is_pack_product && row.sell_loose ? { low_stock_unit: row.low_stock_unit === "pack" ? "pack" : "unit" } : {}),
       ...(row.is_pack_product
