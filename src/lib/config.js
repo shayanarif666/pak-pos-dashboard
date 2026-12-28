@@ -2,10 +2,10 @@
  * Dashboard talks to the Express API: `npm run dev` to the local API, the deployed build to
  * production. VITE_API_BASE_URL overrides either. Hosts without a scheme get https://.
  */
-const PRODUCTION_API = "https://pak-pos-backend.onrender.com"
+const PRODUCTION_API = "https://api.hysabpos.com"
 const LOCAL_API = "http://localhost:5000"
-// The API moved from Railway to Render; a host still set to the Railway URL uses the default.
-const RETIRED_HOSTS = ["pak-pos-backend-production.up.railway.app"]
+// Earlier API servers (Railway, Render): a host still set to one of these uses the default.
+const RETIRED_HOSTS = ["pak-pos-backend-production.up.railway.app", "pak-pos-backend.onrender.com"]
 
 function configuredBase() {
   const value = String(import.meta.env.VITE_API_BASE_URL || "").trim()
