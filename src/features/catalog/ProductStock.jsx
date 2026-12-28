@@ -274,7 +274,8 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
       ...(isAdmin ? { location_id: Number(location_id) } : {}),
       ...(packSize ? { number_of_packs: packs, loose_units: loose } : {}),
       qty: total,
-      ...(values.expiry_date ? { expiry_date: values.expiry_date } : {}),
+      // null = no expiry date: a lot of its own, not the latest one.
+      expiry_date: values.expiry_date || null,
     }
     await post(
       "/api/v1/stock-movements/bulk",

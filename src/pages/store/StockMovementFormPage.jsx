@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { ArrowLeft, Loader2, Plus, Trash2, X } from "lucide-react"
+import { useQueries } from "@tanstack/react-query"
+import { ArrowLeft, ClipboardCheck, CopyPlus, PackageMinus, PackagePlus, Trash2, Truck, Undo2 } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { resolveDashboardLocation } from "../../features/catalog/dashboardLocation.js"
-import { useLocationsQuery, useProductQuery } from "../../features/catalog/catalogQuery.jsx"
-import { useCreateStockMovementsBulk, useSuppliersQuery } from "../../features/inventory/inventoryQuery.js"
-import { useStaffQuery } from "../../features/operations/operationsQuery.js"
-import { useApiList } from "../../lib/apiList.js"
+import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
 import { ProductSearch, Thumb } from "../../features/catalog/ProductSearch.jsx"
+import { useCreateStockMovementsBulk, useSuppliersQuery } from "../../features/inventory/inventoryQuery.js"
+import { LOSS_REASONS, MOVEMENT_KINDS, lineItem, lineResult, stockNow, targetsOf } from "../../features/inventory/movementLines.js"
+import { useStaffQuery } from "../../features/operations/operationsQuery.js"
+import { apiGet, withQuery } from "../../lib/http.js"
+import { useRefreshAll } from "../store2/common.jsx"
 import { Button } from "../../ui/Button.jsx"
-import { Checkbox } from "../../ui/Checkbox.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
@@ -18,346 +20,121 @@ import { useToast } from "../../ui/Toast.jsx"
 import { unitShort, withUnit } from "../../ui/units.js"
 
 /*
- * New stock movement (/movements/new) — the Bulk Stock Movements body:
- * { staffId, items: [{ product_id, movement_type, reason, supplier_id?, reason_note?,
- *   variants: [{ id, stock: [{ location_id, qty, stock_unit?, expiry_date?, lot_id? }] }] | stock: [...] }] }.
- *
- * Products are found with GET /products/search (name, SKU or barcode — a page at a time, never the whole
- * catalog); the picked product's detail is fetched on its own. Its variants are a checklist table: the ticked
- * variants × the ticked locations, one qty per cell (an empty cell is skipped).
+ * New stock movement (/movements/new). One entry = one thing that happened at one branch:
+ *   1. what happened (sets the type and the reason), 2. its details once, 3. the products, a line each.
+ * Saved with POST /stock-movements/bulk, one item per line. Lines the API refuses stay in the form with
+ * their message; the saved ones leave it, so nothing is saved twice.
  */
 
-const TYPES = [
-  { value: "stock_in", label: "Stock in" },
-  { value: "stock_out", label: "Stock out" },
-  { value: "adjustment", label: "Adjustment (count)" },
-]
-// Reasons per type (opening_balance is written when a product is created).
-const REASONS_BY_TYPE = {
-  stock_in: ["purchase", "customer_return", "other"],
-  stock_out: ["damage", "expiry", "waste", "theft", "return_to_supplier", "other"],
-  adjustment: ["count", "other"],
-}
-// A supplier goes with a purchase or a return to the supplier.
-const SUPPLIER_REASONS = new Set(["purchase", "return_to_supplier"])
-const label = (value) => String(value || "").replaceAll("_", " ")
-
-// A pack product / pack variant: units per pack (null = loose). Its qty can be given in packs.
-function packSizeOf(row) {
-  const size = Number(row?.pack_size)
-  return row?.is_pack_product && size >= 2 ? size : null
-}
+const KIND_ICONS = { receive: PackagePlus, loss: PackageMinus, supplier_return: Truck, customer_return: Undo2, count: ClipboardCheck }
 
 let nextKey = 1
-const newItem = () => ({
-  key: nextKey++,
-  // The search row picked: { id (product number), title, sku, image, ... } and the variant a scan matched.
-  picked: null,
-  movement_type: "stock_in",
-  reason: "purchase",
-  // Empty = the supplier / note given once above.
-  supplier_id: "",
-  reason_note: "",
-  // { "targetKey|locationId": { qty, lot_id } } and { targetKey: { stock_unit, expiry_date } }.
-  qtys: {},
-  rowOpts: {},
-  // The ticked variants (target keys); a product without variants has one target, "product".
-  selected: [],
-  // Filled from the product's detail: what can be moved and where it is sold.
-  targets: [],
-  soldAt: null,
-  hasVariants: false,
-})
+const newLine = (productId, variantId) => ({ key: nextKey++, productId, variantId, packs: "", loose: "", expiry_date: "", lot_id: "", base: null })
+const sameTarget = (a, b) => a.productId === b.productId && a.variantId === b.variantId
+const signed = (value) => (value > 0 ? `+${value}` : String(value).replace("-", "−"))
 
-function Section({ title, description, actions, children }) {
+function Step({ number, title, hint, children }) {
   return (
-    <section className="rounded-[24px] border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-950">{title}</h2>
-          {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(16,24,40,0.08)] sm:p-6">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-semibold text-white" aria-hidden="true">{number}</span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold leading-6 text-slate-950">{title}</h2>
+          {hint ? <p className="text-sm text-slate-600">{hint}</p> : null}
         </div>
-        {actions}
       </div>
       {children}
     </section>
   )
 }
 
-/** One product of the movement: its type, reason, supplier and the qty per ticked variant and location. */
-function MovementItem({ index, item, onChange, onRemove, suppliers, locations, canRemove, addedIds, defaults }) {
-  const productId = item.picked?.id ?? null
-  // The product (variants, packs, where it is sold) and, apart, its stock with the lots per location.
-  const productQuery = useProductQuery(productId, {}, { enabled: Boolean(productId) })
-  const stockQuery = useApiList("/api/v1/products/stock", { product_id: productId, limit: 1 }, { enabled: Boolean(productId) })
-  const product = productId ? productQuery.data : null
-  const stockRow = productId ? stockQuery.data?.rows?.[0]?.product || null : null
-  const initialised = useRef(null)
-
-  // Keep what the body needs on the item; a scanned variant comes ticked alone (only when a product is picked).
-  useEffect(() => {
-    if (!product || Number(product.id) !== Number(productId)) return
-    const stocksOf = (list) => (list || []).map((stock) => ({ location_id: stock.location?.id, qty: stock.qty, lots: stock.lots || [] }))
-    const targets = product.has_variants
-      ? (product.variants || []).map((variant) => ({
-          key: String(variant.id),
-          label: variant.name,
-          sku: variant.sku,
-          image: variant.image || null,
-          stocks: stocksOf(stockRow?.variants?.find((row) => Number(row.id) === Number(variant.id))?.stock),
-          packSize: packSizeOf(variant),
-          unit: product.unit,
-          active: variant.is_active !== false,
-        }))
-      : [{ key: "product", label: product.title, sku: product.sku, image: null, stocks: stocksOf(stockRow?.stock), packSize: packSizeOf(product), unit: product.unit, active: true }]
-    const first = initialised.current !== productId
-    initialised.current = productId
-    const matched = item.picked?.matched_variant?.id
-    onChange((current) => ({
-      ...current,
-      targets,
-      hasVariants: Boolean(product.has_variants),
-      soldAt: product.location_scope === "selected" ? (product.location_ids || []).map(Number) : null,
-      ...(first
-        ? { selected: !product.has_variants ? ["product"] : matched && targets.some((target) => target.key === String(matched)) ? [String(matched)] : [] }
-        : {}),
-    }))
-    // onChange updates this item only; the product and its stock are what change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [product, stockRow])
-
-  const set = (fields) => onChange((current) => ({ ...current, ...fields }))
-  const shownLocations = locations.filter((location) => !item.soldAt || item.soldAt.includes(location.id))
-  const skipped = locations.filter((location) => item.soldAt && !item.soldAt.includes(location.id))
-  const cellOf = (target, locationId) => item.qtys[`${target.key}|${locationId}`] || { qty: "", lot_id: "" }
-  const optsOf = (target) => item.rowOpts[target.key] || { stock_unit: target.packSize ? "pack" : "unit", expiry_date: "" }
-  const patchCell = (target, locationId, field, value) =>
-    onChange((current) => {
-      const id = `${target.key}|${locationId}`
-      return { ...current, qtys: { ...current.qtys, [id]: { ...(current.qtys[id] || { qty: "", lot_id: "" }), [field]: value } } }
-    })
-  const patchOpts = (target, field, value) =>
-    onChange((current) => ({ ...current, rowOpts: { ...current.rowOpts, [target.key]: { ...optsOf(target), ...(current.rowOpts[target.key] || {}), [field]: value } } }))
-  const toggle = (key) => set({ selected: item.selected.includes(key) ? item.selected.filter((value) => value !== key) : [...item.selected, key] })
-  const allTicked = item.targets.length > 0 && item.selected.length === item.targets.length
-  const anyPack = item.targets.some((target) => target.packSize)
-  const isIn = item.movement_type === "stock_in"
-  const defaultSupplier = suppliers.find((row) => String(row.id) === String(defaults.supplier_id))
-
+/** A cell of a line: its label shows only when the lines are cards (small screens). */
+function Cell({ label, children, className = "" }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-slate-900">Product {index + 1}</p>
-        {canRemove ? (
-          <Button variant="icon" type="button" aria-label={`Remove product ${index + 1}`} title="Remove" onClick={onRemove}>
-            <Trash2 className="h-4 w-4 text-rose-600" />
-          </Button>
-        ) : null}
-      </div>
+    <div className={className}>
+      <span className="mb-1 block text-xs font-semibold text-slate-600 xl:hidden">{label}</span>
+      {children}
+    </div>
+  )
+}
 
-      {item.picked ? (
-        <div className="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
-          <Thumb src={item.picked.image} title={item.picked.title} size="h-11 w-11" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-900">{item.picked.title}</p>
-            <p className="truncate font-mono text-[11px] text-slate-500">
-              #{item.picked.id} · {item.picked.sku}
-              {item.picked.category?.name ? ` · ${item.picked.category.name}` : ""}
+const cellInput = "h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums text-slate-900 outline-none disabled:opacity-60"
+
+/** The columns of the lines for a kind of entry (the grid from xl up). */
+const columnsOf = (kind) =>
+  ["minmax(11rem,1fr)", "8rem", "6.5rem", "7rem", ...(kind.mode === "in" ? ["10rem"] : kind.mode === "out" ? ["12rem"] : []), "7rem", kind.mode === "count" ? "2.75rem" : "5.5rem"].join(" ")
+
+function MovementLine({ line, kind, target, title, now, after, result, error, notSold, onChange, onRemove, onRepeat }) {
+  const name = target.label ? `${title} · ${target.label}` : title
+  const short = unitShort(target.unit)
+  const withLoose = !target.packSize || target.sellLoose
+  const shown = kind.mode === "count" && line.base ? line.base : now
+  const count = kind.mode === "count"
+  // The first number typed in a count keeps the stock it was counted against.
+  const type = (field) => (event) => {
+    const next = { ...line, [field]: event.target.value }
+    onChange({ [field]: event.target.value, base: next.packs === "" && next.loose === "" ? null : line.base || now })
+  }
+  const number = (field, label, props) => (
+    <input id={`${field}-${line.key}`} type="number" min="0" inputMode="decimal" placeholder="0" aria-label={`${label}: ${name}`} disabled={notSold} value={line[field]} onChange={type(field)} className={cellInput} {...props} />
+  )
+  return (
+    <div className="px-3 py-4 sm:px-4 xl:py-3">
+      <div className="grid grid-cols-2 items-end gap-3 xl:items-center xl:[grid-template-columns:var(--cols)]">
+        <div className="col-span-2 flex min-w-0 items-center gap-3 xl:col-span-1">
+          <Thumb src={target.image} title={name} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900" title={name}>{name}</p>
+            <p className="truncate text-xs text-slate-500">
+              {target.sku}
+              {target.packSize ? ` · pack of ${withUnit(target.packSize, target.unit)}` : ""}
             </p>
           </div>
-          <Button type="button" variant="ghost" onClick={() => set({ picked: null, qtys: {}, rowOpts: {}, selected: [], targets: [], soldAt: null, hasVariants: false })}>
-            <X className="h-4 w-4" /> Change
+        </div>
+        <Cell label={count ? "In the system" : "In stock now"} className="col-span-2 xl:col-span-1">
+          <p className="text-sm tabular-nums text-slate-900">{withUnit(shown.qty, target.unit)}</p>
+          {target.packSize ? <p className="text-xs tabular-nums text-slate-500">{shown.packs} packs + {shown.loose}</p> : null}
+        </Cell>
+        {target.packSize ? <Cell label={count ? "Packs on the shelf" : "Packs"}>{number("packs", "Packs", { step: "1", inputMode: "numeric" })}</Cell> : <span className="hidden text-center text-slate-400 xl:block" aria-hidden="true">—</span>}
+        {withLoose ? (
+          <Cell label={target.packSize ? `Loose (${short})` : `Quantity (${short})`}>{number("loose", target.packSize ? "Loose units" : "Quantity", { step: "any" })}</Cell>
+        ) : (
+          <span className="hidden text-center text-slate-400 xl:block" aria-hidden="true">—</span>
+        )}
+        {kind.mode === "in" ? (
+          <Cell label="Expiry (optional)">
+            <input type="date" aria-label={`Expiry: ${name}`} disabled={notSold} value={line.expiry_date} onChange={(event) => onChange({ expiry_date: event.target.value })} className={cellInput} />
+          </Cell>
+        ) : null}
+        {kind.mode === "out" ? (
+          <Cell label="Take from" className="col-span-2 xl:col-span-1">
+            <select aria-label={`Take from: ${name}`} disabled={notSold || !now.lots.length} value={line.lot_id} onChange={(event) => onChange({ lot_id: event.target.value })} className={cellInput}>
+              <option value="">Soonest expiry first</option>
+              {now.lots.map((lot, index) => (
+                <option key={lot.id} value={lot.id}>
+                  #{index + 1} · {Number(lot.qty)} left · {lot.expiry_date ? `exp. ${lot.expiry_date}` : "no expiry"}
+                </option>
+              ))}
+            </select>
+          </Cell>
+        ) : null}
+        <Cell label={count ? "Difference" : "Stock after"}>
+          <p className={`text-sm font-semibold tabular-nums ${after < 0 ? "text-rose-700" : "text-slate-900"}`} aria-live="polite">
+            {result.row === undefined ? <span className="font-normal text-slate-400">—</span> : count ? (result.delta ? signed(result.delta) : result.row ? "Pack opened" : "Matches") : withUnit(after, target.unit)}
+          </p>
+        </Cell>
+        <div className="col-start-2 flex justify-end gap-1 xl:col-start-auto">
+          {count ? null : (
+            <Button variant="icon" title={kind.mode === "in" ? "Add another expiry date" : "Take from another stock entry"} aria-label={`${kind.mode === "in" ? "Add another expiry date" : "Take from another stock entry"}: ${name}`} onClick={onRepeat}>
+              <CopyPlus className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+          <Button variant="icon" title="Remove" aria-label={`Remove ${name}`} onClick={onRemove}>
+            <Trash2 className="h-4 w-4 text-rose-600" aria-hidden="true" />
           </Button>
         </div>
-      ) : (
-        <div className="mb-3">
-          <ProductSearch addedIds={addedIds} onPick={(row) => set({ picked: row, qtys: {}, rowOpts: {}, selected: [], targets: [], soldAt: null, hasVariants: false })} />
-        </div>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Select label="Type" value={item.movement_type} onChange={(e) => set({ movement_type: e.target.value, reason: REASONS_BY_TYPE[e.target.value][0] })}>
-          {TYPES.map((type) => (
-            <option key={type.value} value={type.value}>
-              {type.label}
-            </option>
-          ))}
-        </Select>
-        <Select label="Reason" value={item.reason} onChange={(e) => set({ reason: e.target.value })}>
-          {REASONS_BY_TYPE[item.movement_type].map((reason) => (
-            <option key={reason} value={reason}>
-              {label(reason)}
-            </option>
-          ))}
-        </Select>
-        {SUPPLIER_REASONS.has(item.reason) ? (
-          <Select label="Supplier" value={item.supplier_id} onChange={(e) => set({ supplier_id: e.target.value })}>
-            <option value="">{defaultSupplier ? `Same as above (${defaultSupplier.name})` : "Same as above (none)"}</option>
-            {suppliers.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </Select>
-        ) : null}
-        <Input
-          className={SUPPLIER_REASONS.has(item.reason) ? "" : "lg:col-span-2"}
-          label="Note"
-          placeholder={defaults.reason_note ? `Same as above: ${defaults.reason_note}` : "e.g. Bill #4521"}
-          value={item.reason_note}
-          onChange={(e) => set({ reason_note: e.target.value })}
-        />
       </div>
-
-      {!item.picked ? null : productQuery.isPending ? (
-        <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading product…
-        </p>
-      ) : productQuery.error ? (
-        <p className="mt-4 text-sm text-rose-600">{productQuery.error.message}</p>
-      ) : !locations.length ? (
-        <p className="mt-4 text-sm text-amber-700">Tick a location above to enter quantities.</p>
-      ) : !shownLocations.length ? (
-        <p className="mt-4 text-sm text-amber-700">This product is not sold at the locations ticked above.</p>
-      ) : (
-        <div className="mt-4 space-y-2">
-          <p className="text-xs text-slate-500">
-            {item.hasVariants ? "Tick the variants to move. " : ""}
-            {item.movement_type === "adjustment" ? "Qty with a sign: +5 adds, -5 takes away." : "Positive qty."} Leave a location empty to skip it.
-            {skipped.length ? ` Not sold at ${skipped.map((row) => row.name).join(", ")}.` : ""}
-          </p>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  {item.hasVariants ? (
-                    <th className="w-10 px-3 py-2.5">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all variants"
-                        className="h-4 w-4 rounded border-slate-300 accent-brand-700"
-                        checked={allTicked}
-                        onChange={() => set({ selected: allTicked ? [] : item.targets.map((target) => target.key) })}
-                      />
-                    </th>
-                  ) : null}
-                  <th className="px-3 py-2.5">{item.hasVariants ? "Variant" : "Product"}</th>
-                  {shownLocations.map((location) => (
-                    <th key={location.id} className="px-3 py-2.5">{location.name}</th>
-                  ))}
-                  {anyPack ? <th className="px-3 py-2.5">Qty in</th> : null}
-                  {isIn ? <th className="px-3 py-2.5">Expiry</th> : null}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {item.targets.map((target) => {
-                  const ticked = item.selected.includes(target.key)
-                  const opts = optsOf(target)
-                  const inPacks = Boolean(target.packSize) && opts.stock_unit === "pack"
-                  return (
-                    <tr key={target.key} className={ticked ? "" : "bg-slate-50/60"}>
-                      {item.hasVariants ? (
-                        <td className="px-3 py-2.5 align-top">
-                          <input type="checkbox" aria-label={`Select ${target.label}`} className="mt-2 h-4 w-4 rounded border-slate-300 accent-brand-700" checked={ticked} onChange={() => toggle(target.key)} />
-                        </td>
-                      ) : null}
-                      <td className="px-3 py-2.5 align-top">
-                        <span className="flex min-w-[10rem] items-center gap-2.5">
-                          {item.hasVariants ? <Thumb src={target.image || item.picked.image} title={target.label} size="h-8 w-8" /> : null}
-                          <span className="min-w-0">
-                            <span className={`block truncate font-medium ${ticked ? "text-slate-900" : "text-slate-500"}`}>
-                              {item.hasVariants ? <span className="mr-1.5 text-xs font-normal text-slate-400">#{target.key}</span> : null}
-                              {target.label}
-                            </span>
-                            <span className="block truncate text-[11px] text-slate-500">
-                              {target.sku}
-                              {target.packSize ? ` · pack of ${withUnit(target.packSize, target.unit)}` : ""}
-                              {!target.active ? " · inactive" : ""}
-                            </span>
-                          </span>
-                        </span>
-                      </td>
-                      {shownLocations.map((location) => {
-                        const cell = cellOf(target, location.id)
-                        const stockHere = target.stocks.find((stock) => stock.location_id === location.id)
-                        const nowQty = Number(stockHere?.qty || 0)
-                        const lots = stockHere?.lots || []
-                        return (
-                          <td key={location.id} className="px-3 py-2.5 align-top">
-                            <input
-                              type="number"
-                              aria-label={`${target.label} at ${location.name}`}
-                              disabled={!ticked}
-                              min={item.movement_type === "adjustment" ? undefined : "0"}
-                              step={inPacks ? "1" : "0.01"}
-                              placeholder={inPacks ? "Packs" : unitShort(target.unit)}
-                              value={cell.qty}
-                              onChange={(e) => patchCell(target, location.id, "qty", e.target.value)}
-                              className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-sm tabular-nums outline-none hover:border-brand-300 focus:border-brand-400 disabled:cursor-not-allowed disabled:bg-slate-100"
-                            />
-                            <span className="mt-1 block text-[11px] text-slate-500">
-                              Now {withUnit(nowQty, target.unit)}
-                              {target.packSize ? ` (${Math.floor(nowQty / target.packSize)} packs)` : ""}
-                              {inPacks && cell.qty !== "" ? ` · = ${Number(cell.qty) * target.packSize} ${unitShort(target.unit)}` : ""}
-                            </span>
-                            {!isIn && ticked && lots.length ? (
-                              // Stock out / adjustment: which lot (default: the one that expires first).
-                              <select
-                                aria-label={`Stock # of ${target.label} at ${location.name}`}
-                                value={cell.lot_id || ""}
-                                onChange={(e) => patchCell(target, location.id, "lot_id", e.target.value)}
-                                className="mt-1 h-8 w-40 rounded-lg border border-slate-300 bg-white px-2 text-xs outline-none hover:border-brand-300 focus:border-brand-400"
-                              >
-                                <option value="">Soonest expiry first</option>
-                                {lots.map((lot) => (
-                                  <option key={lot.id} value={lot.id}>
-                                    #{lot.id} · {lot.qty} left{lot.expiry_date ? ` · exp. ${lot.expiry_date}` : ""}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : null}
-                          </td>
-                        )
-                      })}
-                      {anyPack ? (
-                        <td className="px-3 py-2.5 align-top">
-                          {target.packSize ? (
-                            <select
-                              aria-label={`Qty in for ${target.label}`}
-                              disabled={!ticked}
-                              value={opts.stock_unit}
-                              onChange={(e) => patchOpts(target, "stock_unit", e.target.value)}
-                              className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400 disabled:bg-slate-100"
-                            >
-                              <option value="pack">Packs (× {target.packSize})</option>
-                              <option value="unit">Loose ({unitShort(target.unit)})</option>
-                            </select>
-                          ) : (
-                            <span className="text-xs text-slate-400">{unitShort(target.unit)}</span>
-                          )}
-                        </td>
-                      ) : null}
-                      {isIn ? (
-                        <td className="px-3 py-2.5 align-top">
-                          {/* A new expiry date makes a new lot; the same date adds to that lot. */}
-                          <input
-                            type="date"
-                            aria-label={`Expiry of ${target.label}`}
-                            disabled={!ticked}
-                            value={opts.expiry_date}
-                            onChange={(e) => patchOpts(target, "expiry_date", e.target.value)}
-                            className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400 disabled:bg-slate-100"
-                          />
-                        </td>
-                      ) : null}
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {notSold ? <p className="mt-2 text-sm font-medium text-amber-700">Not sold at this branch: it will not be saved.</p> : error ? <p role="alert" className="mt-2 text-sm font-medium text-rose-700">{error}</p> : null}
     </div>
   )
 }
@@ -366,111 +143,168 @@ export function StockMovementFormPage() {
   const auth = useAuth()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const refreshApi = useRefreshAll()
   const isAdmin = auth.user.role === "store_admin"
-  const tokenLocation = resolveDashboardLocation(auth)
+  const ownLocation = resolveDashboardLocation(auth)
   const locationsQuery = useLocationsQuery({ enabled: isAdmin })
   const suppliersQuery = useSuppliersQuery()
   const staffQuery = useStaffQuery()
   const saveBulk = useCreateStockMovementsBulk()
 
-  // A store admin ticks the locations; a manager moves stock at their own location only.
-  const allLocations = useMemo(
-    () => (isAdmin ? (locationsQuery.data || []).filter((row) => row.is_active !== false) : tokenLocation ? [tokenLocation] : []),
-    [isAdmin, locationsQuery.data, tokenLocation]
-  )
-  const [locationIds, setLocationIds] = useState(null)
-  const pickedIds = locationIds ?? (allLocations.length === 1 ? [allLocations[0].id] : [])
-  const pickedLocations = allLocations.filter((row) => pickedIds.includes(row.id))
-  const allPicked = allLocations.length > 0 && pickedLocations.length === allLocations.length
+  // The admin picks the branch; a manager works at their own (the API uses it when none is named).
+  const branches = useMemo(() => (locationsQuery.data || []).filter((row) => row.is_active !== false), [locationsQuery.data])
+  const [branchId, setBranchId] = useState("")
+  const branch = isAdmin ? (branches.length === 1 ? branches[0] : branches.find((row) => String(row.id) === branchId) || null) : ownLocation
+
+  const [kindValue, setKindValue] = useState("receive")
+  const kind = MOVEMENT_KINDS.find((row) => row.value === kindValue)
+  const [reason, setReason] = useState("damage")
+  const [supplierId, setSupplierId] = useState("")
+  const [note, setNote] = useState("")
   const [staffId, setStaffId] = useState("")
-  // The supplier and note of the whole bill; a product can still give its own.
-  const [defaults, setDefaults] = useState({ supplier_id: "", reason_note: "" })
-  const [items, setItems] = useState(() => [newItem()])
+  const [lines, setLines] = useState([])
+  // Products picked whose lines are made once they are loaded: { id, variantId (a scanned variant) }.
+  const [picking, setPicking] = useState([])
+  const [errors, setErrors] = useState({})
   const [error, setError] = useState("")
+  const focusNext = useRef(null)
 
-  const staff = (staffQuery.data || []).filter((row) => row.is_active !== false)
-  const suppliers = suppliersQuery.data || []
-  const addedIds = items.map((item) => item.picked?.id).filter((id) => id != null)
+  // Each product with its packs and variants, and its stock at every branch (kept fresh by the live sync).
+  const productIds = [...new Set([...lines.map((line) => line.productId), ...picking.map((row) => row.id)])]
+  const one = (path, params = {}) => ({ queryKey: ["api", path, params], queryFn: async () => { const json = await apiGet(withQuery(path, params), { auth: true }); return { data: json.data ?? null, rows: Array.isArray(json.data) ? json.data : [], pagination: json.pagination || null } } })
+  const productQueries = useQueries({ queries: productIds.map((id) => one(`/api/v1/products/${id}`)) })
+  const stockQueries = useQueries({ queries: productIds.map((id) => one("/api/v1/products/stock", { product_id: id, limit: 1 })) })
+  const loaded = new Map()
+  const failedLoads = []
+  productIds.forEach((id, index) => {
+    const product = productQueries[index].data?.data
+    const problem = productQueries[index].error || stockQueries[index].error
+    if (product && stockQueries[index].data) loaded.set(id, { product, targets: targetsOf(product), stock: stockQueries[index].data.rows[0]?.product || null })
+    else if (problem) failedLoads.push({ id, message: problem.message })
+  })
+  const loadedKey = [...loaded.keys()].join(",")
 
-  const toggleLocation = (id) => setLocationIds(pickedIds.includes(id) ? pickedIds.filter((value) => value !== id) : [...pickedIds, id])
-  const updateItem = (key) => (update) =>
-    setItems((current) => current.map((row) => (row.key === key ? (typeof update === "function" ? update(row) : update) : row)))
+  const addLines = (fresh) => {
+    // Already in the list: go to its line instead of a second one.
+    const added = fresh.filter((line) => !lines.some((row) => sameTarget(row, line)))
+    focusNext.current = lines.find((row) => sameTarget(row, fresh[0]))?.key ?? added[0]?.key ?? null
+    setLines((current) => [...current, ...added])
+  }
+  useEffect(() => {
+    const ready = picking.find((row) => loaded.has(row.id))
+    if (!ready) return
+    const targets = loaded.get(ready.id).targets
+    const scanned = targets.filter((target) => target.variantId === ready.variantId)
+    addLines((scanned.length ? scanned : targets).map((target) => newLine(ready.id, target.variantId)))
+    setPicking((current) => current.filter((row) => row !== ready))
+    // loaded is built on every render; loadedKey says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picking, loadedKey])
+  useEffect(() => {
+    if (focusNext.current == null) return
+    const field = document.getElementById(`packs-${focusNext.current}`) || document.getElementById(`loose-${focusNext.current}`)
+    if (!field) return
+    focusNext.current = null
+    field.focus()
+  })
 
-  /** The item as the API takes it, or null when no qty was entered. */
-  function itemBody(item) {
-    const rowsOf = (target) => {
-      const opts = item.rowOpts[target.key] || { stock_unit: target.packSize ? "pack" : "unit", expiry_date: "" }
-      const inPacks = Boolean(target.packSize) && opts.stock_unit === "pack"
-      return pickedLocations
-        .filter((location) => !item.soldAt || item.soldAt.includes(location.id))
-        .map((location) => {
-          const cell = item.qtys[`${target.key}|${location.id}`]
-          if (!cell || cell.qty === "" || Number(cell.qty) === 0) return null
-          return {
-            location_id: location.id,
-            qty: Number(cell.qty),
-            // Packs move sealed packs, units loose ones.
-            ...(target.packSize ? { stock_unit: inPacks ? "pack" : "unit" } : {}),
-            ...(opts.expiry_date && item.movement_type === "stock_in" ? { expiry_date: opts.expiry_date } : {}),
-            // The lot to take from (stock out / adjustment); left out = the one that expires first.
-            ...(cell.lot_id && item.movement_type !== "stock_in" ? { lot_id: Number(cell.lot_id) } : {}),
-          }
-        })
-        .filter(Boolean)
-    }
-    const supplier = item.supplier_id || defaults.supplier_id
-    const note = item.reason_note.trim() || defaults.reason_note.trim()
-    const body = {
-      product_id: item.picked.id,
-      movement_type: item.movement_type,
-      reason: item.reason,
-      ...(SUPPLIER_REASONS.has(item.reason) && supplier ? { supplier_id: supplier } : {}),
-      ...(note ? { reason_note: note } : {}),
-    }
-    const ticked = item.targets.filter((target) => item.selected.includes(target.key))
-    if (item.hasVariants) {
-      body.variants = ticked.map((target) => ({ id: Number(target.key), stock: rowsOf(target) })).filter((row) => row.stock.length)
-      return body.variants.length ? body : null
-    }
-    body.stock = ticked.length ? rowsOf(ticked[0]) : []
-    return body.stock.length ? body : null
+  const branchNumber = branch ? Number(branch.id) : null
+  // One view per line: its product, its stock at the branch and what it does.
+  const views = lines
+    .filter((line) => loaded.has(line.productId))
+    .map((line) => {
+      const { product, targets, stock } = loaded.get(line.productId)
+      const target = targets.find((row) => row.variantId === line.variantId)
+      if (!target) return null
+      const held = line.variantId == null ? stock : (stock?.variants || []).find((row) => Number(row.id) === line.variantId)
+      // A manager's reply holds their own branch only.
+      const row = isAdmin ? (held?.stock || []).find((entry) => Number(entry.location?.id) === branchNumber) : held?.stock?.[0]
+      const now = stockNow(row)
+      const notSold = isAdmin && product.location_scope === "selected" && !(product.location_ids || []).map(Number).includes(branchNumber)
+      return { line, title: product.title, target, now, notSold, result: notSold ? { empty: true } : lineResult(kind, line, target, now) }
+    })
+    .filter(Boolean)
+  const afterOf = (view) => Math.round((view.now.qty + views.filter((row) => sameTarget(row.line, view.line)).reduce((sum, row) => sum + (row.result.delta || 0), 0)) * 10000) / 10000
+  const filled = views.filter((view) => view.result.row !== undefined)
+  const toSave = filled.filter((view) => view.result.row)
+  const units = Math.round(toSave.reduce((sum, view) => sum + Math.abs(view.result.delta), 0) * 10000) / 10000
+
+  const clearError = (key) => setErrors((current) => (current[key] ? { ...current, [key]: undefined } : current))
+  const patchLine = (key, fields) => {
+    clearError(key)
+    setError("")
+    setLines((current) => current.map((line) => (line.key === key ? { ...line, ...fields } : line)))
+  }
+  // Another kind means other numbers (received ≠ counted): the products stay, the numbers are cleared.
+  const resetLines = (fields) => {
+    setErrors({})
+    setError("")
+    setLines((current) => current.map((line) => ({ ...line, ...fields })))
+  }
+  const pickKind = (value) => {
+    if (value === kindValue) return
+    setKindValue(value)
+    resetLines({ packs: "", loose: "", expiry_date: "", lot_id: "", base: null })
+  }
+  const pickBranch = (value) => {
+    setBranchId(value)
+    // A count belongs to the branch it was made at.
+    resetLines({ lot_id: "", base: null, ...(kind.mode === "count" ? { packs: "", loose: "" } : {}) })
+  }
+  const repeat = (line) => {
+    const copy = newLine(line.productId, line.variantId)
+    focusNext.current = copy.key
+    setLines((current) => current.flatMap((row) => (row.key === line.key ? [row, copy] : [row])))
   }
 
   async function save(event) {
     event.preventDefault()
+    if (saveBulk.isPending) return
     setError("")
-    if (!pickedLocations.length) return setError("Tick at least one location the stock came in at (or left from).")
-    const chosen = items.filter((item) => item.picked)
-    if (!chosen.length) return setError("Search and pick at least one product.")
-    const noVariant = chosen.find((item) => item.hasVariants && !item.selected.length)
-    if (noVariant) return setError(`Product ${items.indexOf(noVariant) + 1}: tick at least one variant.`)
-    const bodies = chosen.map(itemBody)
-    const empty = bodies.findIndex((body) => !body)
-    if (empty >= 0) return setError(`Product ${items.indexOf(chosen[empty]) + 1}: enter a quantity for at least one location.`)
-    try {
-      const json = await saveBulk.mutateAsync({ ...(staffId ? { staffId } : {}), items: bodies })
-      const failed = json?.data?.failed || []
-      if (failed.length) {
-        // "Product 1 · 1.5L · Defense View: …" — which row failed, each message once.
-        const locationName = (ref) => allLocations.find((row) => row.id === ref || String(row.location_number) === String(ref))?.name
-        const lines = failed.map((row) => {
-          const item = chosen[row.index]
-          const variant = item?.targets.find((target) => target.key === String(row.variant_id))?.label
-          const where = [`Product ${items.indexOf(item) + 1}`, variant, locationName(row.location_id)].filter(Boolean).join(" · ")
-          return `${where}: ${row.message}`
-        })
-        setError([...new Set(lines)].join("\n"))
-        toast(`Saved ${json?.data?.created_count ?? 0}, ${failed.length} failed`, "error")
-        return
-      }
-      toast("Stock movement recorded")
-      navigate("/movements")
-    } catch (err) {
-      setError(err.message)
+    if (!branch) return setError("Choose the branch.")
+    if (!lines.length) return setError("Add at least one product.")
+    const problems = {}
+    for (const view of views) {
+      if (view.result.error) problems[view.line.key] = view.result.error
+      else if (kind.mode === "out" && view.result.delta && afterOf(view) < 0) problems[view.line.key] = `Only ${withUnit(view.now.qty, view.target.unit)} in stock.`
     }
+    setErrors(problems)
+    if (Object.keys(problems).length) return setError("Fix the lines marked in red.")
+    if (!filled.length) return setError(kind.mode === "count" ? "Enter what you counted for at least one product." : "Enter a quantity for at least one product.")
+    if (!toSave.length) return setError("The count matches the system: there is nothing to save.")
+
+    const body = {
+      ...(staffId ? { staffId } : {}),
+      items: toSave.map((view) => lineItem(kind, view.line, view.result.row, { locationId: isAdmin ? branch.id : null, reason, supplierId, note: note.trim() })),
+    }
+    let failed
+    try {
+      failed = (await saveBulk.mutateAsync(body))?.failed || []
+    } catch (err) {
+      // Every line was refused: each has its own message.
+      failed = err.body?.failed || []
+      if (!failed.length) return setError(err.message)
+    }
+    refreshApi()
+    if (!failed.length) {
+      toast(kind.done)
+      navigate("/movements")
+      return
+    }
+    const refused = Object.fromEntries(failed.map((row) => [toSave[row.index]?.line.key, row.message]))
+    const savedKeys = new Set(toSave.map((view) => view.line.key).filter((key) => !(key in refused)))
+    setLines((current) => current.filter((line) => !savedKeys.has(line.key)))
+    setErrors(refused)
+    const left = Object.keys(refused).length
+    setError(`${savedKeys.size ? `${savedKeys.size} saved. ` : ""}${left} ${left === 1 ? "line was" : "lines were"} not saved: see the message at the line.`)
   }
 
   if (isAdmin && locationsQuery.isPending) return <PageLoader label="Loading…" />
+
+  const staff = (staffQuery.data || []).filter((row) => row.is_active !== false && row.id !== auth.user.id)
+  const count = kind.mode === "count"
+  const heads = ["Product", count ? "In the system" : "In stock now", count ? "Packs counted" : "Packs", count ? "Units counted" : "Loose / qty", ...(kind.mode === "in" ? ["Expiry (optional)"] : kind.mode === "out" ? ["Take from"] : []), count ? "Difference" : "Stock after", ""]
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
 
   return (
     <section className="space-y-6">
@@ -478,91 +312,135 @@ export function StockMovementFormPage() {
         <ArrowLeft className="h-4 w-4" />
         Back to stock movements
       </Link>
-      <PageHeader
-        section="Inventory"
-        title="Record stock movement"
-        description="Stock in, stock out or a count for one or more products, at all, one or several locations. Search a product by name, SKU or barcode (or scan it), then tick its variants."
-      />
+      <PageHeader section="Inventory" title="Record stock movement" description="One entry is one thing that happened at one branch, for as many products as you need." />
 
-      <form onSubmit={save} className="space-y-6">
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Section title="Locations" description={isAdmin ? "Where the stock came in (or left): all, one or several." : "Your location."}>
-            {allLocations.length ? (
-              <div className="space-y-3">
-                {isAdmin && allLocations.length > 1 ? (
-                  <Checkbox label="All locations" checked={allPicked} onChange={() => setLocationIds(allPicked ? [] : allLocations.map((row) => row.id))} />
-                ) : null}
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {allLocations.map((row) => (
-                    <Checkbox key={row.id} label={row.name} checked={pickedIds.includes(row.id)} disabled={!isAdmin} onChange={() => toggleLocation(row.id)} />
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-500">No location on this account.</p>
-            )}
-          </Section>
-          <Section title="Bill details" description="The supplier and note for every product below; a product can still give its own.">
-            <div className="space-y-3">
-              <Select label="Supplier" value={defaults.supplier_id} onChange={(e) => setDefaults((current) => ({ ...current, supplier_id: e.target.value }))}>
-                <option value="">No supplier</option>
-                {suppliers.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
+      <form
+        onSubmit={save}
+        // Enter in a number box (or a scanner's) must not save a half filled entry.
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.target.tagName === "INPUT") event.preventDefault()
+        }}
+        className="product-form space-y-6"
+      >
+        <Step number={1} title="What happened?">
+          <div role="radiogroup" aria-label="What happened?" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {MOVEMENT_KINDS.map((row) => {
+              const Icon = KIND_ICONS[row.value]
+              const on = row.value === kindValue
+              return (
+                <button
+                  key={row.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => pickKind(row.value)}
+                  className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition xl:flex-col xl:items-start ${on ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600" : "border-slate-300 bg-white hover:bg-slate-50"}`}
+                >
+                  <Icon className={`h-6 w-6 shrink-0 ${on ? "text-brand-700" : "text-slate-500"}`} aria-hidden="true" />
+                  <span>
+                    <span className="block text-sm font-semibold text-slate-900">{row.title}</span>
+                    <span className="block text-xs text-slate-600">{row.hint}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </Step>
+
+        <Step number={2} title="Details" hint="Once for the whole entry.">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {isAdmin && branches.length !== 1 ? (
+              <Select label="Branch *" value={branchId} onChange={(event) => pickBranch(event.target.value)}>
+                <option value="">Choose the branch</option>
+                {branches.map((row) => (
+                  <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
               </Select>
-              <Input label="Note" placeholder="e.g. Bill #4521" value={defaults.reason_note} onChange={(e) => setDefaults((current) => ({ ...current, reason_note: e.target.value }))} />
-              <p className="text-xs text-slate-500">The supplier is saved on purchases and returns to the supplier.</p>
-            </div>
-          </Section>
-          <Section title="Done by" description="The staff member who received or removed the stock.">
-            <Select label="Staff" value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-              <option value="">Me ({auth.user.name})</option>
-              {staff
-                .filter((row) => row.id !== auth.user.id)
-                .map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name} · {label(row.role)}
-                  </option>
+            ) : (
+              <div>
+                <span className="mb-1.5 block text-sm font-semibold text-slate-700">Branch</span>
+                <p className="flex min-h-11 items-center text-sm text-slate-900">{branch?.name || "No branch on this account"}</p>
+              </div>
+            )}
+            {kind.reasons ? (
+              <Select label="Reason" value={reason} onChange={(event) => setReason(event.target.value)}>
+                {kind.reasons.map((value) => (
+                  <option key={value} value={value}>{LOSS_REASONS[value]}</option>
                 ))}
+              </Select>
+            ) : null}
+            {kind.supplier ? (
+              <Select label="Supplier (optional)" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
+                <option value="">No supplier</option>
+                {(suppliersQuery.data || []).filter((row) => row.is_active !== false).map((row) => (
+                  <option key={row.id} value={row.id}>{row.name}</option>
+                ))}
+              </Select>
+            ) : null}
+            <Input label={kind.value === "receive" ? "Bill number or note (optional)" : "Note (optional)"} placeholder={kind.supplier ? "e.g. Bill #4521" : count ? "e.g. Monthly count" : "e.g. Broke while unloading"} value={note} onChange={(event) => setNote(event.target.value)} />
+            <Select label="Done by" value={staffId} onChange={(event) => setStaffId(event.target.value)}>
+              <option value="">Me ({auth.user.name})</option>
+              {staff.map((row) => (
+                <option key={row.id} value={row.id}>{row.name} · {String(row.role || "").replaceAll("_", " ")}</option>
+              ))}
             </Select>
-          </Section>
-        </div>
-
-        <Section
-          title="Products"
-          description="One block per product and reason. Each ticked variant gets a quantity per ticked location."
-          actions={
-            <Button type="button" variant="ghost" onClick={() => setItems((current) => [...current, newItem()])}>
-              <Plus className="h-4 w-4" /> Add product
-            </Button>
-          }
-        >
-          <div className="space-y-4">
-            {items.map((item, index) => (
-              <MovementItem
-                key={item.key}
-                index={index}
-                item={item}
-                onChange={updateItem(item.key)}
-                onRemove={() => setItems((current) => current.filter((row) => row.key !== item.key))}
-                suppliers={suppliers}
-                locations={pickedLocations}
-                canRemove={items.length > 1}
-                addedIds={addedIds}
-                defaults={defaults}
-              />
-            ))}
           </div>
-        </Section>
+        </Step>
 
-        {error ? <p className="whitespace-pre-line rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
-        <div className="flex justify-end gap-3">
-          <Link to="/movements">
-            <Button variant="ghost" type="button">Cancel</Button>
+        <Step number={3} title="Products" hint={count ? "Enter what is on the shelf now. The difference is worked out for you." : "Search or scan each product, then enter how much. A line left empty is skipped."}>
+          {!branch ? (
+            <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-sm text-slate-600">Choose the branch above to add products.</p>
+          ) : (
+            <div className="space-y-4">
+              <ProductSearch
+                label="Add a product"
+                placeholder="Search by name, SKU or barcode, or scan it"
+                addedIds={lines.map((line) => line.productId)}
+                onPick={(row) => setPicking((current) => [...current, { id: row.id, variantId: row.matched_variant ? Number(row.matched_variant.id) : undefined }])}
+              />
+              {failedLoads.map((row) => (
+                <p key={row.id} role="alert" className="text-sm font-medium text-rose-700">Product #{row.id} could not be loaded: {row.message}</p>
+              ))}
+              {picking.some((row) => !failedLoads.some((bad) => bad.id === row.id)) ? <p className="text-sm text-slate-600">Loading product…</p> : null}
+              {views.length ? (
+                <div className="overflow-hidden rounded-xl border border-slate-200" style={{ "--cols": columnsOf(kind) }}>
+                  <div className="hidden gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600 xl:grid xl:[grid-template-columns:var(--cols)]" aria-hidden="true">
+                    {heads.map((head, index) => <span key={index}>{head}</span>)}
+                  </div>
+                  <div className="divide-y divide-slate-200">
+                    {views.map((view) => (
+                      <MovementLine
+                        key={view.line.key}
+                        {...view}
+                        kind={kind}
+                        after={afterOf(view)}
+                        error={errors[view.line.key]}
+                        onChange={(fields) => patchLine(view.line.key, fields)}
+                        onRemove={() => setLines((current) => current.filter((line) => line.key !== view.line.key))}
+                        onRepeat={() => repeat(view.line)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </Step>
+
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 rounded-t-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(16,24,40,0.08)] sm:px-6">
+          {error ? (
+            <p role="alert" className="min-w-0 flex-1 basis-60 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">{error}</p>
+          ) : (
+            <p className="mr-auto text-sm tabular-nums text-slate-700" aria-live="polite">
+              {filled.length
+                ? [count ? `${filled.length} counted, ${toSave.length} different` : `${plural(filled.length, "line")}, ${plural(units, "unit")}`, branch?.name].filter(Boolean).join(" · ")
+                : "Nothing entered yet"}
+            </p>
+          )}
+          <Link to="/movements" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            Cancel
           </Link>
-          <Button type="submit" disabled={saveBulk.isPending}>{saveBulk.isPending ? "Saving…" : "Record movement"}</Button>
+          <Button type="submit" className="min-h-11 px-5" disabled={saveBulk.isPending}>{saveBulk.isPending ? "Saving…" : kind.submit}</Button>
         </div>
       </form>
     </section>
