@@ -439,7 +439,7 @@ export function ProductFormPage() {
   )
 
   return (
-    <section className="mx-auto max-w-5xl space-y-6">
+    <section className="space-y-6">
       <Link to={isEdit ? `/products/${id}` : "/products"} className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-brand-700">
         <ArrowLeft className="h-4 w-4" />
         {isEdit ? "Back to product" : "Back to products"}
