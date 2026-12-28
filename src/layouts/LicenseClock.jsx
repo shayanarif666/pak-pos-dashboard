@@ -34,7 +34,7 @@ const pad = (value) => String(value).padStart(2, "0")
 function Unit({ value, label, short, wide = false }) {
   return (
     <span className="flex items-baseline gap-1">
-      <span className={`inline-flex h-6 ${wide ? "min-w-[2.25rem]" : "min-w-[1.75rem]"} items-center justify-center rounded-md bg-white/15 px-1.5 font-mono text-[13px] font-semibold tabular-nums ring-1 ring-inset ring-white/20`}>
+      <span className={`inline-flex h-6 ${wide ? "min-w-[2.25rem]" : "min-w-[1.75rem]"} items-center justify-center rounded-md bg-snow/15 px-1.5 font-mono text-[13px] font-semibold tabular-nums ring-1 ring-inset ring-white/20`}>
         {value}
       </span>
       <span className="text-[11px] font-medium uppercase tracking-wide text-white/70">
@@ -63,7 +63,7 @@ export function LicenseBar({ license, isAdmin }) {
       className={`fixed inset-x-0 top-0 z-40 flex ${LICENSE_BAR_HEIGHT} items-center gap-3 bg-gradient-to-r ${palette} px-3 text-white shadow-[0_1px_0_rgba(0,0,0,0.08)] sm:px-5`}
     >
       <span className="flex min-w-0 items-center gap-2">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-snow/15">
           <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
         <span className="hidden truncate text-sm font-medium md:inline">

@@ -7,7 +7,7 @@ import { formatCurrency, formatNumber } from "../../ui/Currency.jsx"
  * (validated for colour-blind separation on a white surface), never cycled by rank.
  */
 
-export const BRAND = "#135c4c"
+export const BRAND = "var(--chart-brand)"
 // Categorical slots (light surface), in this fixed order. Slots 3–5 are under 3:1 contrast on
 // white, so every chart that uses them also prints its labels and values.
 export const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
@@ -147,8 +147,8 @@ export function ColumnChart({ items = [], valueKey = "sales", labelKey = "bucket
         <svg width={width} height={height} role="img" aria-label="Column chart">
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#cbd5e1" : "#eef2f6"} />
-              <text x={m.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize="11" fill="#64748b">{axisFormat(t)}</text>
+              <line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-cursor)" : "var(--chart-grid)"} />
+              <text x={m.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize="11" fill="var(--chart-label)">{axisFormat(t)}</text>
             </g>
           ))}
           {rows.map((r, i) => {
@@ -163,7 +163,7 @@ export function ColumnChart({ items = [], valueKey = "sales", labelKey = "bucket
               <g key={`${r.label}-${i}`}>
                 {path ? <path d={path} fill={color} opacity={hover == null || hover === i ? 1 : 0.45} /> : null}
                 {i % every === 0 ? (
-                  <text x={m.left + band * i + band / 2} y={height - 10} textAnchor="middle" fontSize="11" fill="#64748b">{shortLabel(r.label)}</text>
+                  <text x={m.left + band * i + band / 2} y={height - 10} textAnchor="middle" fontSize="11" fill="var(--chart-label)">{shortLabel(r.label)}</text>
                 ) : null}
                 {/* The hit target is the whole column slot, not only the painted bar. */}
                 <rect
@@ -361,7 +361,7 @@ export function Heatmap({ rows = [], days = ["Mon", "Tue", "Wed", "Thu", "Fri", 
                       }}
                       onBlur={() => setHover(null)}
                       className="flex h-8 w-12 items-center justify-center rounded-md text-[11px] font-semibold tabular-nums outline-none"
-                      style={{ background: value ? `rgba(19, 92, 76, ${0.15 + level * 0.85})` : "#f1f5f9", color: level > 0.5 ? "#fff" : "#0f172a" }}
+                      style={{ background: value ? `color-mix(in srgb, var(--chart-brand) ${Math.round(15 + level * 85)}%, transparent)` : "var(--chart-track)", color: level > 0.5 ? "#fff" : "var(--ui-ink)" }}
                     >
                       {value || ""}
                     </div>

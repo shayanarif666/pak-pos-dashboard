@@ -1,6 +1,8 @@
 import { useState } from "react"
-import { BarChart3, Boxes, Eye, EyeOff, Lock, Mail, MapPin, Store } from "lucide-react"
+import { BarChart3, Boxes, Eye, EyeOff, Lock, Mail, MapPin } from "lucide-react"
+import { Logo } from "../../ui/Logo.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
+import { ThemeToggle } from "../../ui/ThemeToggle.jsx"
 
 export const AUTH_FIELD =
   "h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400 focus:bg-white"
@@ -18,13 +20,10 @@ export function AuthLayout({ title, subtitle, children }) {
       <aside className="brand-pattern relative hidden w-[46%] max-w-[640px] flex-col justify-between overflow-hidden p-12 text-white lg:flex">
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full border border-white/10" />
         <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-white/10" />
-        <div className="pointer-events-none absolute -bottom-40 -left-24 h-[28rem] w-[28rem] rounded-full bg-white/5" />
+        <div className="pointer-events-none absolute -bottom-40 -left-24 h-[28rem] w-[28rem] rounded-full bg-snow/5" />
 
-        <div className="relative flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20">
-            <Store className="h-5 w-5" />
-          </span>
-          <span className="text-lg font-semibold tracking-tight">Point of Sale</span>
+        <div className="relative">
+          <Logo mono className="text-[30px]" />
         </div>
 
         <div className="relative">
@@ -35,7 +34,7 @@ export function AuthLayout({ title, subtitle, children }) {
           <ul className="mt-10 space-y-4">
             {FEATURES.map(({ icon: Icon, title: name, text }) => (
               <li key={name} className="flex items-start gap-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-snow/10 ring-1 ring-white/15">
                   <Icon className="h-5 w-5" />
                 </span>
                 <span>
@@ -47,15 +46,16 @@ export function AuthLayout({ title, subtitle, children }) {
           </ul>
         </div>
 
-        <p className="relative text-sm text-white/50">© {new Date().getFullYear()} All rights reserved.</p>
+        <p className="relative text-sm text-white/50">© {new Date().getFullYear()} HysabPOS. All rights reserved.</p>
       </aside>
 
       <main className="relative flex flex-1 items-center justify-center px-5 py-12 sm:px-8">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-brand-50 to-transparent lg:hidden" />
+        <ThemeToggle className="!absolute right-5 top-5" />
         <section className="relative w-full max-w-[400px]">
-          <span className="mb-8 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-[0_10px_30px_rgba(19,92,76,0.35)] lg:hidden">
-            <Store className="h-6 w-6" />
-          </span>
+          <div className="mb-10 lg:hidden">
+            <Logo className="text-[28px]" />
+          </div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-950">{title}</h1>
           {subtitle ? <p className="mt-2 text-sm text-slate-500">{subtitle}</p> : null}
           {children}

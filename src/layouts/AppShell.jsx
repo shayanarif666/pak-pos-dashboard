@@ -9,10 +9,11 @@ import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../na
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
 import { LicenseBar, useStoreLicense } from "./LicenseClock.jsx"
 import { useRealtimeSync } from "../lib/realtime.js"
-import logoUrl from "../assets/logo.png"
+import { Logo, LogoMark } from "../ui/Logo.jsx"
+import { ThemeToggle } from "../ui/ThemeToggle.jsx"
 
 const SIGN_OUT_DELAY_MS = 900
-const PRODUCT = "Bazar360"
+const PRODUCT = "HysabPOS"
 // Laptop / desktop: the sidebar can fold to icons only. The choice is remembered in this browser.
 const COLLAPSE_KEY = "dashboard.sidebarCollapsed"
 function readCollapsed() {
@@ -47,11 +48,11 @@ function usePlanName() {
   return overview.data?.data?.plan?.name || null
 }
 
-/** Top of the sidebar: the company's logo (Hisab Kitab). */
+/** Top of the sidebar: the HysabPOS logo (the mark alone when folded). */
 function BrandLogo({ collapsed }) {
   return (
-    <div className={["flex items-center border-b border-slate-100", collapsed ? "h-16 justify-center px-2" : "h-20 px-5"].join(" ")}>
-      <img src={logoUrl} alt="Hisab Kitab" width={300} height={174} className={collapsed ? "h-auto w-11" : "h-14 w-auto"} draggable={false} />
+    <div className={["flex items-center border-b border-slate-100", collapsed ? "h-14 justify-center px-2" : "h-14 px-5"].join(" ")}>
+      {collapsed ? <LogoMark className="h-7 w-7" /> : <Logo />}
     </div>
   )
 }
@@ -271,6 +272,7 @@ function TopBar({ collapsed, onToggle, onSearch, barOffset = false }) {
         <span className="flex-1 text-left">Search pages…</span>
         <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Ctrl K</kbd>
       </button>
+      <ThemeToggle />
       <Link to="/profile" title={`${user.name} · ${ROLE_LABEL[user.role]}`} aria-label="Profile">
         <Avatar name={user.name} />
       </Link>
@@ -362,6 +364,7 @@ export function AppShell() {
             <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setPalette(true)} aria-label="Search pages">
               <Search className="h-5 w-5" />
             </button>
+            <ThemeToggle />
             <Link to="/profile" title={`${user.name} · ${ROLE_LABEL[user.role]}`} aria-label="Profile">
               <Avatar name={user.name} />
             </Link>

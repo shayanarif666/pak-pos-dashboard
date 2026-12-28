@@ -18,7 +18,7 @@ export function Switch({ checked, onChange, disabled = false, label, className =
         className,
       ].join(" ")}
     >
-      <span className={["inline-block h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200", checked ? "translate-x-5" : "translate-x-0.5"].join(" ")} />
+      <span className={["inline-block h-5 w-5 rounded-full bg-snow shadow-md transition-transform duration-200", checked ? "translate-x-5" : "translate-x-0.5"].join(" ")} />
     </button>
   )
 }

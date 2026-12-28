@@ -55,8 +55,8 @@ export function AreaChart({ points, height = 220, format = (value) => compactMon
         </defs>
         {grid.map((value) => (
           <g key={value}>
-            <line x1={pad.left} x2={width - pad.right} y1={y(value)} y2={y(value)} stroke="#eef0f2" strokeWidth="1" />
-            <text x={pad.left - 8} y={y(value) + 4} textAnchor="end" fontSize="11" fill="#9ca3af">{compactMoney(value, "")}</text>
+            <line x1={pad.left} x2={width - pad.right} y1={y(value)} y2={y(value)} stroke="var(--chart-grid)" strokeWidth="1" />
+            <text x={pad.left - 8} y={y(value) + 4} textAnchor="end" fontSize="11" fill="var(--chart-axis)">{compactMoney(value, "")}</text>
           </g>
         ))}
         {area ? <path d={area} fill="url(#area-fill)" /> : null}
@@ -65,14 +65,14 @@ export function AreaChart({ points, height = 220, format = (value) => compactMon
           <g key={`${point.label}-${index}`}>
             <rect x={x(index) - (width - pad.left - pad.right) / Math.max(1, points.length) / 2} y={pad.top} width={(width - pad.left - pad.right) / Math.max(1, points.length)} height={height - pad.top - pad.bottom} fill="transparent" onMouseEnter={() => setHover(index)} />
             {hover === index || points.length <= 14 ? (
-              <circle cx={x(index)} cy={y(Number(point.value || 0))} r={hover === index ? 4.5 : 3} fill="#fff" stroke="#16a34a" strokeWidth="2" pointerEvents="none" />
+              <circle cx={x(index)} cy={y(Number(point.value || 0))} r={hover === index ? 4.5 : 3} fill="var(--ui-surface)" stroke="#16a34a" strokeWidth="2" pointerEvents="none" />
             ) : null}
             {(index % every === 0 && points.length - 1 - index >= every / 2) || index === points.length - 1 ? (
-              <text x={x(index)} y={height - 8} textAnchor={index === 0 && points.length > 1 ? "start" : index === points.length - 1 && points.length > 1 ? "end" : "middle"} fontSize="11" fill="#6b7280">{point.label}</text>
+              <text x={x(index)} y={height - 8} textAnchor={index === 0 && points.length > 1 ? "start" : index === points.length - 1 && points.length > 1 ? "end" : "middle"} fontSize="11" fill="var(--chart-label)">{point.label}</text>
             ) : null}
           </g>
         ))}
-        {hover != null ? <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={height - pad.bottom} stroke="#d1d5db" strokeDasharray="3 3" pointerEvents="none" /> : null}
+        {hover != null ? <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={height - pad.bottom} stroke="var(--chart-cursor)" strokeDasharray="3 3" pointerEvents="none" /> : null}
       </svg>
       {hover != null && points[hover] ? (
         <div className="pointer-events-none absolute top-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-sm" style={{ left: `${Math.min(80, Math.max(0, (x(hover) / width) * 100 - 8))}%` }}>
@@ -105,7 +105,7 @@ export function Donut({ slices, size = 168, thickness = 22, center = null, forma
   return (
     <div className="relative mx-auto" style={{ width: size, height: size }}>
       <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label="Share chart" className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#f1f2f4" strokeWidth={thickness} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--chart-track)" strokeWidth={thickness} />
         {total > 0
           ? slices.map((slice, index) => {
               const part = Math.max(0, Number(slice.value || 0)) / total

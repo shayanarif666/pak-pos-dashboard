@@ -257,7 +257,7 @@ export function TaxesPage() {
                       const checked = form.product_ids.includes(row.id)
                       return (
                         <label key={row.id} className={["flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-sm", row.indent ? "pl-8" : "", checked ? "bg-brand-50" : "hover:bg-slate-50"].join(" ")}>
-                          <input type="checkbox" checked={checked} onChange={() => toggleProduct(row.id)} className="h-4 w-4 accent-[#135c4c]" />
+                          <input type="checkbox" checked={checked} onChange={() => toggleProduct(row.id)} className="h-4 w-4 accent-brand-700" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-slate-900">{row.label}</span>
                             {row.hint ? <span className="block truncate text-xs text-slate-500">{row.hint}</span> : null}

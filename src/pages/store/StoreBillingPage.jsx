@@ -33,7 +33,7 @@ function CopyKey({ value }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex items-center gap-1 rounded-lg border border-white/25 px-2 py-1 text-xs font-semibold text-white/90 hover:bg-white/10"
+      className="inline-flex items-center gap-1 rounded-lg border border-white/25 px-2 py-1 text-xs font-semibold text-white/90 hover:bg-snow/10"
     >
       {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       {copied ? "Copied" : "Copy"}
@@ -52,7 +52,7 @@ function CurrentLicense({ license }) {
     <div className="rounded-[24px] bg-brand-700 p-6 text-white">
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-snow/10">
             <KeyRound className="h-5 w-5" />
           </span>
           <div className="min-w-0">

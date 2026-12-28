@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Design tokens. A white and green business theme: white surfaces, a cool grey canvas, 1 px borders
  * and one green used with restraint. "brand" is the green scale: brand-700 (#15803d, 5:1 on white) is
@@ -22,11 +24,126 @@
   /* The page behind the cards: a cool, very light grey so white cards stand out. */
   --color-canvas: #f7f8f7;
 
+  /* bg-white is a surface and turns dark in the dark theme; bg-snow is white in both (on green panels). */
+  --background-color-white: #ffffff;
+  /* Filled buttons and bars keep their colour in the dark theme, while the same shades as text get lighter. */
+  --background-color-red-600: #dc2626; --background-color-red-700: #b91c1c;
+  --background-color-rose-600: #e11d48; --background-color-rose-700: #be123c; --background-color-rose-800: #9f1239;
+  --background-color-amber-600: #d97706; --background-color-amber-700: #b45309;
+  --background-color-brand-600: #16a34a; --background-color-brand-700: #15803d; --background-color-brand-800: #166534;
+  --text-color-slate-300: #cad5e2;
+  --background-color-slate-900: #0f172a; --background-color-slate-950: #020617;
+  --color-snow: #ffffff;
+
+  --font-brand: "Plus Jakarta Sans", "Inter", ui-sans-serif, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --animate-fade-up: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-fade-in: fade-in 0.25s ease-out both;
+}
+
+/* Colours used outside the utility classes: hand-built tables, scrollbars and SVG charts. */
+:root {
+  --ui-surface: #ffffff;
+  --ui-raised: #f9fafb;
+  --ui-ink: #0f172a;
+  --ui-cell: #111827;
+  --ui-head: #6b7280;
+  --ui-line: #e5e7eb;
+  --ui-line-soft: #f1f2f4;
+  --ui-thumb: #d1d5db;
+  --ui-thumb-hover: #9ca3af;
+  --chart-brand: #135c4c;
+  --chart-grid: #eef0f2;
+  --chart-track: #f1f2f4;
+  --chart-cursor: #d1d5db;
+  --chart-axis: #9ca3af;
+  --chart-label: #6b7280;
+}
+
+/*
+ * Dark theme (<html class="dark">): the same classes, other values. The slate scale is turned over
+ * (50 = darkest surface tint, 900 = brightest text), 50-300 of each hue become dark tints and
+ * 600-900 light text. Screen only: a printed page always uses the light colours.
+ */
+@media screen {
+  .dark {
+    color-scheme: dark;
+    --color-canvas: #080d0a;
+    --background-color-white: #0f1713;
+    --background-color-slate-900: #020504;
+    --background-color-slate-950: #020504;
+
+    --color-slate-50: #141d18;
+    --color-slate-100: #1b2620;
+    --color-slate-200: #26332c;
+    --color-slate-300: #3a4a41;
+    --text-color-slate-300: #62736a;
+    --color-slate-400: #82938a;
+    --color-slate-500: #98a89f;
+    --color-slate-600: #b3c0b9;
+    --color-slate-700: #cbd5cf;
+    --color-slate-800: #dde5e0;
+    --color-slate-900: #eef3f0;
+    --color-slate-950: #f7faf8;
+
+    --color-brand-50: #0f2418;
+    --color-brand-100: #143021;
+    --color-brand-200: #1c4630;
+    --color-brand-300: #27633f;
+    --color-brand-600: #22c55e;
+    --color-brand-700: #4ade80;
+    --color-brand-800: #86efac;
+    --color-brand-900: #bbf7d0;
+    --color-brand-950: #dcfce7;
+
+    /* red */
+    --color-red-50: #251c18; --color-red-100: #371f1c; --color-red-200: #572523; --color-red-300: #7b2d2b; --color-red-600: #f87171; --color-red-700: #fca5a5; --color-red-800: #fca5a5; --color-red-900: #fecaca;
+    /* rose */
+    --color-rose-50: #261b1a; --color-rose-100: #381e20; --color-rose-200: #58242b; --color-rose-300: #7d2a37; --color-rose-600: #fb7185; --color-rose-700: #fda4af; --color-rose-800: #fda4af; --color-rose-900: #fecdd3;
+    /* orange */
+    --color-orange-50: #262013; --color-orange-100: #392814; --color-orange-200: #5a3414; --color-orange-300: #7f4314; --color-orange-600: #fb923c; --color-orange-700: #fdba74; --color-orange-800: #fdba74; --color-orange-900: #fed7aa;
+    /* amber */
+    --color-amber-50: #262412; --color-amber-100: #382f12; --color-amber-200: #594210; --color-amber-300: #7d580f; --color-amber-600: #fbbf24; --color-amber-700: #fcd34d; --color-amber-800: #fcd34d; --color-amber-900: #fde68a;
+    /* green */
+    --color-green-50: #11281a; --color-green-100: #123620; --color-green-200: #154f2b; --color-green-300: #186b37; --color-green-600: #4ade80; --color-green-700: #4ade80; --color-green-800: #86efac; --color-green-900: #bbf7d0;
+    /* emerald */
+    --color-emerald-50: #0f271e; --color-emerald-100: #0f3427; --color-emerald-200: #0f4b36; --color-emerald-300: #0f6548; --color-emerald-600: #34d399; --color-emerald-700: #34d399; --color-emerald-800: #6ee7b7; --color-emerald-900: #a7f3d0;
+    /* teal */
+    --color-teal-50: #102722; --color-teal-100: #10342d; --color-teal-200: #114b42; --color-teal-300: #11645a; --color-teal-600: #2dd4bf; --color-teal-700: #5eead4; --color-teal-800: #5eead4; --color-teal-900: #99f6e4;
+    /* cyan */
+    --color-cyan-50: #0e2726; --color-cyan-100: #0d3436; --color-cyan-200: #0c4a51; --color-cyan-300: #0b6370; --color-cyan-600: #22d3ee; --color-cyan-700: #67e8f9; --color-cyan-800: #67e8f9; --color-cyan-900: #a5f3fc;
+    /* sky */
+    --color-sky-50: #0f2528; --color-sky-100: #0f313a; --color-sky-200: #0f4457; --color-sky-300: #0f5b7a; --color-sky-600: #38bdf8; --color-sky-700: #7dd3fc; --color-sky-800: #7dd3fc; --color-sky-900: #bae6fd;
+    /* blue */
+    --color-blue-50: #13222a; --color-blue-100: #172a3c; --color-blue-200: #1d395c; --color-blue-300: #244a80; --color-blue-600: #60a5fa; --color-blue-700: #93c5fd; --color-blue-800: #93c5fd; --color-blue-900: #bfdbfe;
+    /* indigo */
+    --color-indigo-50: #171f29; --color-indigo-100: #1e253b; --color-indigo-200: #2a305a; --color-indigo-300: #373d7e; --color-indigo-600: #818cf8; --color-indigo-700: #a5b4fc; --color-indigo-800: #a5b4fc; --color-indigo-900: #c7d2fe;
+    /* violet */
+    --color-violet-50: #1b1e2a; --color-violet-100: #25233c; --color-violet-200: #372d5c; --color-violet-300: #4b3880; --color-violet-600: #a78bfa; --color-violet-700: #c4b5fd; --color-violet-800: #c4b5fd; --color-violet-900: #ddd6fe;
+    /* fuchsia */
+    --color-fuchsia-50: #231c29; --color-fuchsia-100: #331f3b; --color-fuchsia-200: #502659; --color-fuchsia-300: #702e7d; --color-fuchsia-600: #e879f9; --color-fuchsia-700: #f0abfc; --color-fuchsia-800: #f0abfc; --color-fuchsia-900: #f5d0fe;
+
+    --ui-surface: #0f1713;
+    --ui-raised: #141d18;
+    --ui-ink: #eef3f0;
+    --ui-cell: #dde5e0;
+    --ui-head: #98a89f;
+    --ui-line: #26332c;
+    --ui-line-soft: #1b2620;
+    --ui-thumb: #3a4a41;
+    --ui-thumb-hover: #52655a;
+    --chart-brand: #1f9d68;
+    --chart-grid: #1b2620;
+    --chart-track: #1b2620;
+    --chart-cursor: #3a4a41;
+    --chart-axis: #82938a;
+    --chart-label: #98a89f;
+  }
+  .dark .brand-pattern {
+    background: radial-gradient(120% 80% at 0% 0%, #0b5a3c 0%, #083a28 45%, #06170f 100%);
+  }
 }
 
 /* Solid green panel (login side panel). */
@@ -37,6 +154,7 @@
 /* The browser default 16px root: the dashboard is a dense business tool. */
 html {
   font-size: 16px;
+  color-scheme: light;
 }
 
 html,
@@ -48,7 +166,7 @@ body,
 body {
   margin: 0;
   background: var(--color-canvas);
-  color: #0f172a;
+  color: var(--ui-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -90,7 +208,7 @@ textarea:focus-visible {
 /* ---- Scrollbars: thin, rounded, green-tinted (tables, sidebar, drawers, the page) ---- */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #d1d5db transparent;
+  scrollbar-color: var(--ui-thumb) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
@@ -100,13 +218,13 @@ textarea:focus-visible {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: #d1d5db;
+  background-color: var(--ui-thumb);
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #9ca3af;
+  background-color: var(--ui-thumb-hover);
 }
 /* The dark sidebar gets a light-on-dark thumb. */
 .scroll-dark {
@@ -137,16 +255,16 @@ textarea:focus-visible {
   /* A white card on the canvas. */
   .card {
     border-radius: 0.75rem;
-    border: 1px solid #e5e7eb;
-    background: #ffffff;
+    border: 1px solid var(--ui-line);
+    background: var(--ui-surface);
     box-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
   }
 }
 
 /* Unlayered rules beat Tailwind utilities: only the options are set here. */
 select option {
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--ui-surface);
+  color: var(--ui-ink);
 }
 
 /* ---- Motion: short and calm; nothing moves for people who ask for less motion ---- */
@@ -226,22 +344,22 @@ select option {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: #6b7280;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
+  color: var(--ui-head);
+  background: var(--ui-raised);
+  border-bottom: 1px solid var(--ui-line);
 }
 .ui-table tbody tr {
   transition: background-color 150ms;
 }
 .ui-table tbody tr:hover {
-  background: #f9fafb;
+  background: var(--ui-raised);
 }
 .ui-table tbody td {
   padding: 0.75rem 1rem;
   vertical-align: middle;
-  border-bottom: 1px solid #f1f2f4;
+  border-bottom: 1px solid var(--ui-line-soft);
   white-space: nowrap;
-  color: #111827;
+  color: var(--ui-cell);
 }
 .ui-table tbody tr:last-child td {
   border-bottom: 0;
@@ -249,6 +367,6 @@ select option {
 .ui-table tfoot td,
 .ui-table tfoot th {
   padding: 0.7rem 1rem;
-  background: #f9fafb;
-  border-top: 1px solid #e5e7eb;
+  background: var(--ui-raised);
+  border-top: 1px solid var(--ui-line);
 }

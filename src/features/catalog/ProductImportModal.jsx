@@ -540,7 +540,7 @@ function LinesTable({ lines, filter, setFilter, done = false }) {
             key={key}
             type="button"
             onClick={() => setFilter(key)}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${filter === key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${filter === key ? "bg-slate-900 text-white dark:bg-brand-700" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
           >
             {label} {counts[key]}
           </button>

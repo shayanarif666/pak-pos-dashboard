@@ -36,7 +36,7 @@ export function Tabs({ tabs, value, onChange, className = "" }) {
             >
               {label}
               {count != null ? (
-                <span className={["rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums", active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"].join(" ")}>
+                <span className={["rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums", active ? "bg-snow/20 text-white" : "bg-slate-100 text-slate-600"].join(" ")}>
                   {count}
                 </span>
               ) : null}
