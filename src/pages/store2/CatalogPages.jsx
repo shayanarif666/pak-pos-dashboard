@@ -1,6 +1,6 @@
-import { Fragment, useState } from "react"
+import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { Ban, Boxes, CheckCircle2, ChevronRight, FolderTree, Layers, MapPin, Package, Pencil, Percent, Plus, Scale, Tag, Upload, Warehouse } from "lucide-react"
+import { Ban, Boxes, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -12,6 +12,8 @@ import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../u
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/cells.jsx"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
+import { ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
+import { stockLines } from "../../features/catalog/stockLines.js"
 
 const levelBadges = (list = [], tone = "emerald") =>
   list.length ? (
@@ -448,7 +450,11 @@ export function ProductDetailPage() {
                 ]}
               />
             </DetailCard>
-            {product.has_variants ? null : <ProductStockCard key={product.id} productId={product.id} />}
+            {product.has_variants ? null : (
+              <DetailCard title="Stock" icon={Warehouse} actions={<Link to={`/stock/${product.id}`} className="text-sm font-medium text-brand-700 hover:underline">Open in Stock</Link>}>
+                <ProductStock key={product.id} product={product} />
+              </DetailCard>
+            )}
             {product.has_variants ? null : <PricingCards row={product} unit={product.unit} />}
             {variants.length ? (
               <DetailCard title="Variants" icon={Layers} hint={`${variants.length} ${variants.length === 1 ? "variant" : "variants"}`}>
@@ -483,7 +489,11 @@ export function ProductDetailPage() {
                 />
               </DetailCard>
             ) : null}
-            {product.has_variants ? <ProductStockCard key={product.id} productId={product.id} /> : null}
+            {product.has_variants ? (
+              <DetailCard title="Stock" icon={Warehouse} actions={<Link to={`/stock/${product.id}`} className="text-sm font-medium text-brand-700 hover:underline">Open in Stock</Link>}>
+                <ProductStock key={product.id} product={product} />
+              </DetailCard>
+            ) : null}
           </section>
         )
       }}
@@ -618,7 +628,6 @@ export function CategoryDetailPage() {
 
 // ---------------------------------------------------------------- Stock
 
-const stockLines = (product) => (product.variants?.length ? product.variants : [{ ...product, id: null, name: null, stock: product.stock || [] }])
 const locationNames = (product) => stockLines(product).flatMap((line) => (line.stock || []).map((stock) => stock.location?.name))
 
 const STOCK_STATUS = [
@@ -656,275 +665,6 @@ export function StockListPage() {
         { label: "Lots", value: rows.reduce((sum, row) => sum + stockLines(row.product).reduce((s, line) => s + (line.stock || []).reduce((n, stock) => n + (stock.lots || []).length, 0), 0), 0), hint: "On this page", icon: Boxes, tone: "amber" },
       ]}
     />
-  )
-}
-
-// Reasons a stock change can be saved with (PATCH /product-stocks/bulk); count = a shelf count.
-const STOCK_EDIT_REASONS = ["count", "purchase", "customer_return", "damage", "expiry", "waste", "theft", "return_to_supplier", "other"].map((value) => ({
-  value,
-  label: value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()),
-}))
-// The low stock level counts packs, or single units (shown with the product's unit, e.g. bottle).
-const lowUnitText = (stock, unit) => (stock.low_stock_unit === "pack" ? "packs" : unit || "units")
-
-/**
- * A product's / variant's stock: one row per location (qty, packs, loose items, low stock level, status),
- * the arrow at its start opens its lots. Stock is updated lot by lot (PATCH /product-stocks/bulk with lot_id).
- * product = { id (product number), variantId (variant number or null), unit, isPack, sellLoose }.
- * lotsOpen: the lots of every location show from the start.
- */
-function StockByLocation({ stocks, product, lotsOpen = false }) {
-  const patch = useBulkPatch()
-  const [open, setOpen] = useState(() => new Set(lotsOpen ? (stocks || []).filter((row) => row.lots?.length).map((row) => row.location?.id) : []))
-  const [editing, setEditing] = useState(null)
-  const list = stocks || []
-  if (!list.length) return <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
-
-  const toggle = (id) =>
-    setOpen((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  const unit = product.unit || "units"
-  const isPack = (stock) => Boolean(stock.pack_size) && product.isPack !== false
-  const columns = 9
-
-  // The fields of the lot modal: packs (+ loose) for a pack product, else the qty, and the lot's expiry.
-  const editing$ = editing || {}
-  const stock = editing$.stock
-  const lot = editing$.lot || null
-  const pack = stock ? isPack(stock) : false
-  // Packs and loose units are counted for the location: a lot that is all of its stock shows them; one of
-  // several lots shows its whole packs and what is left over.
-  const wholeStock = !lot || Number(lot.qty) === Number(stock?.qty)
-  const lotPacks = lot && pack ? Math.floor(Number(lot.qty) / Number(stock.pack_size)) : 0
-  const initial = !stock
-    ? {}
-    : {
-        ...(pack
-          ? !wholeStock
-            ? { number_of_packs: String(lotPacks), loose_units: String(Math.round((Number(lot.qty) - lotPacks * Number(stock.pack_size)) * 10000) / 10000) }
-            : { number_of_packs: String(stock.number_of_packs ?? 0), loose_units: String(stock.loose_items ?? 0) }
-          : { qty: String(lot ? lot.qty : stock.qty) }),
-        expiry_date: lot?.expiry_date || "",
-        reason: "count",
-        reason_note: "",
-      }
-  const fields = !stock
-    ? []
-    : [
-        ...(pack
-          ? [
-              { key: "number_of_packs", label: `Packs (× ${stock.pack_size} ${unit})`, type: "number", required: true },
-              ...(product.sellLoose ? [{ key: "loose_units", label: `Loose ${unit}`, type: "number" }] : []),
-            ]
-          : [{ key: "qty", label: `Quantity (${unit})`, type: "number", required: true }]),
-        { key: "expiry_date", label: "Expiry date", type: "date", hint: "Empty = no expiry" },
-        { key: "reason", label: "Reason (for a qty change)", type: "select", options: STOCK_EDIT_REASONS },
-        { key: "reason_note", label: "Note", placeholder: "e.g. Shelf count" },
-      ]
-
-  const submit = (values) => {
-    const row = { product_id: product.id, ...(product.variantId != null ? { variant_id: product.variantId } : {}), location_id: stock.location?.id, lot_id: lot.id }
-    let changed = false
-    if (pack) {
-      const packs = Number(values.number_of_packs || 0)
-      const loose = Number(values.loose_units || 0)
-      if (String(packs) !== String(Number(initial.number_of_packs)) || String(loose) !== String(Number(initial.loose_units || 0))) {
-        Object.assign(row, { number_of_packs: packs, ...(product.sellLoose ? { loose_units: loose } : {}) })
-        changed = true
-      }
-    } else if (Number(values.qty) !== Number(initial.qty)) {
-      if (values.qty === "" || Number.isNaN(Number(values.qty)) || Number(values.qty) < 0) throw new Error("Quantity must be 0 or more")
-      row.qty = Number(values.qty)
-      changed = true
-    }
-    if ((values.expiry_date || "") !== (initial.expiry_date || "")) {
-      row.expiry_date = values.expiry_date || null
-      changed = true
-    }
-    if (!changed) throw new Error("Nothing changed")
-    if (row.qty !== undefined || row.number_of_packs !== undefined) {
-      row.reason = values.reason || "count"
-      if (values.reason_note?.trim()) row.reason_note = values.reason_note.trim()
-    }
-    return patch("/api/v1/product-stocks/bulk", row, "Stock updated")
-  }
-
-  return (
-    <>
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="w-10 px-3 py-2.5" aria-label="Open stock entries" />
-              <th className="px-3 py-2.5">Location</th>
-              <th className="px-3 py-2.5 text-right">Qty</th>
-              <th className="px-3 py-2.5 text-right">Remaining packs</th>
-              <th className="px-3 py-2.5 text-right">Pack size</th>
-              <th className="px-3 py-2.5 text-right">Loose items</th>
-              <th className="px-3 py-2.5">Low stock at</th>
-              <th className="px-3 py-2.5">Status</th>
-              <th className="px-3 py-2.5 text-right">Stocks</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {list.map((row) => {
-              const id = row.location?.id
-              const expanded = open.has(id)
-              const lots = row.lots || []
-              return (
-                <Fragment key={id}>
-                  <tr className={expanded ? "bg-brand-50/40" : "hover:bg-slate-50"}>
-                    <td className="px-3 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => toggle(id)}
-                        aria-expanded={expanded}
-                        aria-label={`${expanded ? "Hide" : "Show"} stock at ${row.location?.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                      >
-                        <ChevronRight className={`h-4 w-4 transition-transform ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />
-                      </button>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span className="inline-flex items-center gap-2 font-semibold text-slate-900">
-                        <MapPin className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                        {row.location?.name}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900">
-                      {qty(row.qty)} <span className="text-xs font-normal text-slate-500">{unit}</span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? qty(row.number_of_packs) : "—"}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? <>{qty(row.pack_size)} <span className="text-xs text-slate-500">{unit}</span></> : "—"}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{isPack(row) ? qty(row.loose_items) : "—"}</td>
-                    <td className="px-3 py-2.5">{row.low_stock_threshold == null ? "—" : `${qty(row.low_stock_threshold)} ${lowUnitText(row, unit)}`}</td>
-                    <td className="px-3 py-2.5"><Badge value={row.stock_status} /></td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{lots.length}</td>
-                  </tr>
-                  {expanded ? (
-                    <tr>
-                      <td colSpan={columns} className="bg-slate-50/70 px-4 py-3">
-                        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                          <table className="w-full text-left text-sm">
-                            <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                              <tr className="border-b border-slate-100">
-                                <th className="px-3 py-2">Stock #</th>
-                                <th className="px-3 py-2">Received</th>
-                                <th className="px-3 py-2">Supplier</th>
-                                <th className="px-3 py-2 text-right">Qty</th>
-                                <th className="px-3 py-2">Expiry</th>
-                                <th className="px-3 py-2 text-right">Days left</th>
-                                <th className="px-3 py-2">Status</th>
-                                <th className="px-3 py-2 text-right">Actions</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {lots.length ? (
-                                // Stock # is the row's place in this location's list (1, 2, 3…); the API's lot number stays behind it.
-                                lots.map((item, index) => (
-                                  <tr key={item.id}>
-                                    <td className="px-3 py-2"><IdChip value={index + 1} /></td>
-                                    <td className="px-3 py-2">{item.received_at ? new Date(item.received_at).toLocaleDateString() : "—"}</td>
-                                    <td className="px-3 py-2">{item.supplier?.name || "—"}</td>
-                                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{qty(item.qty)}</td>
-                                    <td className="px-3 py-2">{item.expiry_date || "—"}</td>
-                                    <td className="px-3 py-2 text-right tabular-nums">{item.days_to_expiry ?? "—"}</td>
-                                    <td className="px-3 py-2"><Badge value={item.expiry_status} /></td>
-                                    <td className="px-3 py-2 text-right">
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditing({ stock: row, lot: item, number: index + 1 })}
-                                        aria-label={`Edit stock ${index + 1}`}
-                                        title="Edit stock"
-                                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-brand-700"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))
-                              ) : (
-                                <tr>
-                                  <td colSpan={8} className="px-3 py-4 text-center text-slate-500">No stock entries.</td>
-                                </tr>
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      <FormModal
-        open={Boolean(editing)}
-        onClose={() => setEditing(null)}
-        title={`Edit stock #${editing?.number ?? ""}${stock?.location?.name ? ` · ${stock.location.name}` : ""}`}
-        description={`This stock's new total${pack ? " in packs and loose items" : ""} and its expiry. A qty change is saved as a stock movement for the difference.`}
-        submitLabel="Save stock"
-        initial={initial}
-        fields={fields}
-        onSubmit={submit}
-      />
-    </>
-  )
-}
-
-/** The Stock card of the product page (GET /products/stock?product_id): each location with its lots, per variant when it has them. */
-function ProductStockCard({ productId }) {
-  const query = useApiList("/api/v1/products/stock", { product_id: productId, limit: 1 })
-  // While another product loads the query still holds the previous one.
-  const product = (query.data?.rows || []).map((row) => row.product).find((row) => String(row.id) === String(productId)) || null
-  const lines = product ? stockLines(product) : []
-  const total = lines.reduce((sum, line) => sum + Number(line.total_qty || 0), 0)
-  const loading = query.isPending || (query.isPlaceholderData && !product)
-  return (
-    <DetailCard
-      title="Stock"
-      icon={Warehouse}
-      actions={
-        product ? (
-          <span className="flex flex-wrap items-center gap-3">
-            <Pill tone="brand" dot={false}>{qty(total)} {product.unit || ""} in stock</Pill>
-            <Link to={`/stock/${productId}`} className="text-sm font-medium text-brand-700 hover:underline">Open in Stock</Link>
-          </span>
-        ) : null
-      }
-    >
-      {loading ? (
-        <p className="py-6 text-center text-sm text-slate-500">Loading stock…</p>
-      ) : query.error ? (
-        <p role="alert" className="py-6 text-center text-sm text-rose-600">{query.error.message}</p>
-      ) : !product ? (
-        <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
-      ) : (
-        <div className="space-y-6">
-          {lines.map((line) => (
-            <div key={line.id ?? "product"}>
-              {line.id != null ? (
-                <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
-                  {line.name}
-                  <span className="text-xs font-normal text-slate-500">{qty(line.total_qty || 0)} {product.unit} in stock</span>
-                </p>
-              ) : null}
-              <StockByLocation
-                lotsOpen
-                stocks={line.stock}
-                product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: line.sell_loose !== false }}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-    </DetailCard>
   )
 }
 

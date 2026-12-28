@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, BadgePercent, Banknote, Barcode, Boxes, Eye, ImagePlus, Layers, MapPin, Package, Palette, Plus, ReceiptText, Trash2, X } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
@@ -34,6 +34,7 @@ import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { unitShort } from "../../ui/units.js"
 import { ColorsField } from "../../features/catalog/ColorsField.jsx"
+import { ProductStock } from "../../features/catalog/ProductStock.jsx"
 
 /** Barcode input with a Generate button (a new 13-digit barcode). */
 function BarcodeField({ label, required, value, onChange, hint = null }) {
@@ -295,6 +296,12 @@ export function ProductFormPage() {
   // Variants put aside when the Variants switch is turned off: turning it on again brings them back.
   const [parkedVariants, setParkedVariants] = useState([])
   const [error, setError] = useState("")
+  // The form as the product filled it in, and as it is now: the same object = nothing was changed yet.
+  const filled = useRef(null)
+  const formNow = useRef(form)
+  useEffect(() => {
+    formNow.current = form
+  }, [form])
 
   // Inactive categories are not offered (a product being edited keeps the one it is in).
   const categories = (categoriesQuery.data || []).filter((row) => row.is_active !== false || row.id === form.category_id)
@@ -324,7 +331,12 @@ export function ProductFormPage() {
 
   useEffect(() => {
     if (!product || product.parent_product_id) return
-    setForm(productToForm(product))
+    // The product is loaded again when stock is added or the till sells it: what was typed here stays.
+    const last = filled.current
+    if (last?.id === product.id && last.form !== formNow.current) return
+    const next = productToForm(product)
+    filled.current = { id: product.id, form: next }
+    setForm(next)
     setStock(stockToForm(product))
   }, [product])
 
@@ -535,7 +547,7 @@ export function ProductFormPage() {
                     <Group title="Price">
                       <PricingFields row={row} unit={form.unit} onChange={(key, value) => patchVariant(index, key, value)} />
                     </Group>
-                    <Group title="Low stock" hint="Its quantities are filled in under Opening stock below.">
+                    <Group title="Low stock" hint={row.id ? "Its quantities are under Stock below." : "Its quantities are filled in under Opening stock below."}>
                       <LowStockFields row={row} unit={form.unit} onChange={(key, value) => patchVariant(index, key, value)} />
                     </Group>
                     <Group title="Image">
@@ -593,21 +605,22 @@ export function ProductFormPage() {
 
         <Section
           icon={Boxes}
-          title={isEdit ? "Stock settings" : "Opening stock"}
+          title={isEdit ? "Stock" : "Opening stock"}
           description={
             isEdit
-              ? "Where its stock is held and when it counts as low. Quantities are changed from Stock or Stock movements."
+              ? "What you have at each branch. Added stock is saved right away, without Save product."
               : "How much you have right now at each branch. Leave empty for 0."
           }
           actions={
             isEdit ? (
               <Link to={`/stock/${id}`} className="text-sm font-medium text-brand-700 hover:underline">
-                Update stock →
+                Open in Stock
               </Link>
             ) : null
           }
         >
           <div className="space-y-5">
+            {isEdit && product ? <ProductStock key={product.id} product={product} /> : null}
             {isAdmin ? (
               <LocationScopeField
                 title="Stock held at"

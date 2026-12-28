@@ -11,9 +11,10 @@ import { Switch } from "./Switch.jsx"
  * An add / edit form in a dialog, built from fields:
  *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
  * multi: several of options (a list of values), shown as tick chips. showIf: the field shows (and is checked) only when it returns true.
+ * summary(values): a line of text under the fields (e.g. a total).
  * onSubmit(values) returns a promise; its error message shows above the buttons and the form stays filled.
  */
-export function FormModal({ open, onClose, title, description, fields, initial = {}, submitLabel = "Save", onSubmit }) {
+export function FormModal({ open, onClose, title, description, fields, initial = {}, submitLabel = "Save", summary = null, onSubmit }) {
   const [values, setValues] = useState(initial)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -30,6 +31,8 @@ export function FormModal({ open, onClose, title, description, fields, initial =
 
   async function submit(event) {
     event.preventDefault()
+    // Opened from inside another form: this submit is not that form's.
+    event.stopPropagation()
     const empty = (value) => value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)
     const missing = fields.find((field) => field.required && (!field.showIf || field.showIf(values)) && empty(values[field.key]))
     if (missing) {
@@ -115,6 +118,7 @@ export function FormModal({ open, onClose, title, description, fields, initial =
             )
           })}
         </div>
+        {summary?.(values) ? <p className="px-6 pb-4 text-sm font-semibold tabular-nums text-slate-900" aria-live="polite">{summary(values)}</p> : null}
         {error ? <p className="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">{error}</p> : null}
         <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-white px-6 py-4">
           <Button variant="ghost" onClick={onClose}>

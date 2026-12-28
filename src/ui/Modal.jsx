@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 
 const SIZES = {
   sm: "max-w-md",
@@ -9,6 +10,7 @@ const SIZES = {
 
 /**
  * Animated dialog for add / edit forms. The child (usually a styled <form>) is the visible card.
+ * Shown on top of the page (a portal), so it can be opened from inside a form.
  * Closes on Escape and on backdrop click; keeps rendering the last children while fading out.
  */
 export function Modal({ open, onClose, size = "lg", children, labelledBy }) {
@@ -44,7 +46,7 @@ export function Modal({ open, onClose, size = "lg", children, labelledBy }) {
 
   if (!mounted) return null
 
-  return (
+  return createPortal(
     <div
       className={[
         "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 py-10 transition-colors duration-200 sm:items-center",
@@ -66,7 +68,8 @@ export function Modal({ open, onClose, size = "lg", children, labelledBy }) {
       >
         {open ? children : lastChildren.current}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
