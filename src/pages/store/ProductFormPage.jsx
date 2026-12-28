@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, BadgePercent, Banknote, Boxes, Eye, ImagePlus, Layers, MapPin, Package, Palette, Plus, ReceiptText, Trash2, X } from "lucide-react"
+import { ArrowLeft, BadgePercent, Banknote, Barcode, Boxes, Eye, ImagePlus, Layers, MapPin, Package, Palette, Plus, ReceiptText, Trash2, X } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import {
   useCategoriesQuery,
@@ -40,8 +40,8 @@ function BarcodeField({ label, required, value, onChange, hint = null }) {
     <div>
       <div className="flex items-end gap-2">
         <Input label={label} required={required} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Scan, type or generate" className="min-w-0 flex-1" />
-        <Button variant="ghost" type="button" className="h-11 shrink-0" onClick={() => onChange(generateBarcode())}>
-          Generate
+        <Button type="button" className="h-11 shrink-0" onClick={() => onChange(generateBarcode())}>
+          <Barcode className="h-5 w-5" aria-hidden="true" /> Generate
         </Button>
       </div>
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
