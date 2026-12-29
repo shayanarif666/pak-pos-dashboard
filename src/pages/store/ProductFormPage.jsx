@@ -26,6 +26,7 @@ import {
 } from "../../features/catalog/productForm.js"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
+import { FormSection } from "../../ui/FormSection.jsx"
 import { Input, Textarea } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
@@ -58,30 +59,6 @@ function SectionSwitch({ label, checked, onChange, disabled = false }) {
       <span className={`text-sm font-semibold ${checked ? "text-brand-700" : "text-slate-600"}`} aria-hidden="true">{checked ? "On" : "Off"}</span>
       <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} className={disabled ? "!cursor-not-allowed" : ""} />
     </span>
-  )
-}
-
-/**
- * One part of the form: a card with a tinted title bar (icon, title, what it is for) and its fields below.
- * Without children (its switch is off) only the title bar is shown.
- */
-function Section({ icon: Icon, title, description, children, actions = null }) {
-  return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.08)]">
-      <div className={`flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3.5 sm:px-6 ${children ? "border-b border-slate-200" : ""}`}>
-        <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white">
-            <Icon className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold leading-6 text-slate-950">{title}</h2>
-            {description ? <p className="mt-0.5 text-sm text-slate-600">{description}</p> : null}
-          </div>
-        </div>
-        {actions}
-      </div>
-      {children ? <div className="p-4 sm:p-6">{children}</div> : null}
-    </section>
   )
 }
 
@@ -458,7 +435,7 @@ export function ProductFormPage() {
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
 
       <form onSubmit={save} className="product-form space-y-6">
-        <Section icon={Package} title="Product details" description="The name, category and codes of the product.">
+        <FormSection icon={Package} title="Product details" description="The name, category and codes of the product.">
           <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
             <Input label="Title" required className="md:col-span-2" value={form.title} onChange={(e) => patch("title", e.target.value)} placeholder="1 Litre Pepsi" />
             <Select label="Category" required value={form.category_id} onChange={(e) => patch("category_id", e.target.value)}>
@@ -490,9 +467,9 @@ export function ProductFormPage() {
               {selectedCategory.tax_type ? ` tax (${selectedCategory.tax_value}${selectedCategory.tax_type === "percentage" ? "%" : " Rs"})` : ""} at checkout.
             </p>
           ) : null}
-        </Section>
+        </FormSection>
 
-        <Section icon={ImagePlus} title="Product image" description="One picture, shown on the POS and the website.">
+        <FormSection icon={ImagePlus} title="Product image" description="One picture, shown on the POS and the website.">
           <ImagePicker
             src={currentImage}
             uploadLabel="Upload image"
@@ -506,9 +483,9 @@ export function ProductFormPage() {
               setRemoveImage(Boolean(product?.featured_image))
             }}
           />
-        </Section>
+        </FormSection>
 
-        <Section
+        <FormSection
           icon={Layers}
           title="Variants"
           description={
@@ -582,15 +559,15 @@ export function ProductFormPage() {
               <p className="text-sm text-slate-600">A barcode already used by another product is replaced with a new one when you save.</p>
             </div>
           ) : null}
-        </Section>
+        </FormSection>
 
         {hasVariants ? null : (
-          <Section icon={Banknote} title="Price" description="What you pay for it and what the customer pays.">
+          <FormSection icon={Banknote} title="Price" description="What you pay for it and what the customer pays.">
             <PricingFields row={form} unit={form.unit} onChange={patch} />
-          </Section>
+          </FormSection>
         )}
 
-        <Section icon={MapPin} title="Locations" description="The branches that sell this product.">
+        <FormSection icon={MapPin} title="Locations" description="The branches that sell this product.">
           {isAdmin ? (
             <LocationScopeField
               title="Sold at"
@@ -601,9 +578,9 @@ export function ProductFormPage() {
           ) : (
             <p className="text-sm text-slate-700">Sold and stocked at {ownLocation?.name || "your location"}.</p>
           )}
-        </Section>
+        </FormSection>
 
-        <Section
+        <FormSection
           icon={Boxes}
           title={isEdit ? "Stock" : "Opening stock"}
           description={
@@ -687,10 +664,10 @@ export function ProductFormPage() {
               <p className={emptyBox}>Pick the branches that sell it and hold its stock to fill in their quantities.</p>
             )}
           </div>
-        </Section>
+        </FormSection>
 
         {hasVariants ? null : (
-          <Section icon={BadgePercent} title="Discount" description="Optional. Category and order discounts are separate.">
+          <FormSection icon={BadgePercent} title="Discount" description="Optional. Category and order discounts are separate.">
             <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
               <Select label="Discount type" value={form.discount_type} onChange={(e) => patch("discount_type", e.target.value)}>
                 <option value="">No discount</option>
@@ -709,10 +686,10 @@ export function ProductFormPage() {
                 </>
               ) : null}
             </div>
-          </Section>
+          </FormSection>
         )}
 
-        <Section
+        <FormSection
           icon={ReceiptText}
           title="Taxes"
           description="Optional. The category tax and the store's sales tax are added at checkout."
@@ -723,27 +700,27 @@ export function ProductFormPage() {
           }
         >
           {form.taxes.length ? <TaxRows taxes={form.taxes} onChange={(taxes) => patch("taxes", taxes)} /> : <p className={emptyBox}>No tax on this product.</p>}
-        </Section>
+        </FormSection>
 
         {hasVariants ? null : (
-          <Section
+          <FormSection
             icon={Palette}
             title="Colors"
             description={form.has_colors ? "The colours this product comes in." : "Turn on if this product comes in colours."}
             actions={<SectionSwitch label="This product has colours" checked={form.has_colors} onChange={(on) => patch("has_colors", on)} />}
           >
             {form.has_colors ? <ColorsField label="Pick a colour, then press Add color" value={form.colors} onChange={(colors) => patch("colors", colors)} /> : null}
-          </Section>
+          </FormSection>
         )}
 
-        <Section icon={Eye} title="Availability" description="Where customers and cashiers can see it.">
+        <FormSection icon={Eye} title="Availability" description="Where customers and cashiers can see it.">
           <div className="grid gap-3 sm:grid-cols-2">
             <OptionTile title="Active" hint="The product is on sale" checked={form.is_active} onChange={(on) => patch("is_active", on)} />
             <OptionTile title="Shown on the POS" hint="Cashiers can sell it" checked={form.is_pos_visible} onChange={(on) => patch("is_pos_visible", on)} />
             <OptionTile title="Shown on the website" hint="Listed in the online store" checked={form.is_web_visible} onChange={(on) => patch("is_web_visible", on)} />
             <OptionTile title="Published on the website" hint="Customers can buy it online" checked={form.is_published} onChange={(on) => patch("is_published", on)} />
           </div>
-        </Section>
+        </FormSection>
 
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 rounded-t-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(16,24,40,0.08)] sm:px-6">
           {error ? (

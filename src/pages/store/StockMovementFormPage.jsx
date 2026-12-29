@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { useQueries } from "@tanstack/react-query"
 import { ArrowLeft, ClipboardCheck, CopyPlus, PackageMinus, PackagePlus, Trash2, Truck, Undo2 } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { resolveDashboardLocation } from "../../features/catalog/dashboardLocation.js"
 import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
 import { ProductSearch, Thumb } from "../../features/catalog/ProductSearch.jsx"
 import { useCreateStockMovementsBulk, useSuppliersQuery } from "../../features/inventory/inventoryQuery.js"
-import { LOSS_REASONS, MOVEMENT_KINDS, lineItem, lineResult, stockNow, targetsOf } from "../../features/inventory/movementLines.js"
+import { LOSS_REASONS, MOVEMENT_KINDS, lineItem, lineResult, stockNow } from "../../features/inventory/movementLines.js"
+import { stockRowsOf, useLoadedProducts } from "../../features/inventory/useLoadedProducts.js"
 import { useStaffQuery } from "../../features/operations/operationsQuery.js"
-import { apiGet, withQuery } from "../../lib/http.js"
 import { useRefreshAll } from "../store2/common.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { Input } from "../../ui/Input.jsx"
@@ -169,19 +168,8 @@ export function StockMovementFormPage() {
   const [error, setError] = useState("")
   const focusNext = useRef(null)
 
-  // Each product with its packs and variants, and its stock at every branch (kept fresh by the live sync).
   const productIds = [...new Set([...lines.map((line) => line.productId), ...picking.map((row) => row.id)])]
-  const one = (path, params = {}) => ({ queryKey: ["api", path, params], queryFn: async () => { const json = await apiGet(withQuery(path, params), { auth: true }); return { data: json.data ?? null, rows: Array.isArray(json.data) ? json.data : [], pagination: json.pagination || null } } })
-  const productQueries = useQueries({ queries: productIds.map((id) => one(`/api/v1/products/${id}`)) })
-  const stockQueries = useQueries({ queries: productIds.map((id) => one("/api/v1/products/stock", { product_id: id, limit: 1 })) })
-  const loaded = new Map()
-  const failedLoads = []
-  productIds.forEach((id, index) => {
-    const product = productQueries[index].data?.data
-    const problem = productQueries[index].error || stockQueries[index].error
-    if (product && stockQueries[index].data) loaded.set(id, { product, targets: targetsOf(product), stock: stockQueries[index].data.rows[0]?.product || null })
-    else if (problem) failedLoads.push({ id, message: problem.message })
-  })
+  const { loaded, failed: failedLoads } = useLoadedProducts(productIds)
   const loadedKey = [...loaded.keys()].join(",")
 
   const addLines = (fresh) => {
@@ -195,7 +183,7 @@ export function StockMovementFormPage() {
     if (!ready) return
     const targets = loaded.get(ready.id).targets
     const scanned = targets.filter((target) => target.variantId === ready.variantId)
-    addLines((scanned.length ? scanned : targets).map((target) => newLine(ready.id, target.variantId)))
+    addLines((scanned.length ? scanned : targets.filter((target) => target.active)).map((target) => newLine(ready.id, target.variantId)))
     setPicking((current) => current.filter((row) => row !== ready))
     // loaded is built on every render; loadedKey says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -216,9 +204,9 @@ export function StockMovementFormPage() {
       const { product, targets, stock } = loaded.get(line.productId)
       const target = targets.find((row) => row.variantId === line.variantId)
       if (!target) return null
-      const held = line.variantId == null ? stock : (stock?.variants || []).find((row) => Number(row.id) === line.variantId)
+      const held = stockRowsOf(stock, line.variantId)
       // A manager's reply holds their own branch only.
-      const row = isAdmin ? (held?.stock || []).find((entry) => Number(entry.location?.id) === branchNumber) : held?.stock?.[0]
+      const row = isAdmin ? held.find((entry) => Number(entry.location?.id) === branchNumber) : held[0]
       const now = stockNow(row)
       const notSold = isAdmin && product.location_scope === "selected" && !(product.location_ids || []).map(Number).includes(branchNumber)
       return { line, title: product.title, target, now, notSold, result: notSold ? { empty: true } : lineResult(kind, line, target, now) }

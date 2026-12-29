@@ -16,10 +16,11 @@ export const MOVEMENT_KINDS = [
 ]
 export const LOSS_REASONS = { damage: "Damaged", expiry: "Expired", waste: "Wasted", theft: "Stolen", other: "Other" }
 
-/** What can be moved of a product: itself, or each of its variants (id = the variant's number). */
+/** What can be moved of a product: itself, or each of its variants (variantId = its number; active = still sold). */
 export function targetsOf(product) {
   const target = (row, variantId) => ({
     variantId,
+    active: row.is_active !== false,
     label: variantId == null ? null : row.name,
     sku: row.sku,
     image: row.image || product.image || null,
@@ -28,7 +29,7 @@ export function targetsOf(product) {
     sellLoose: row.sell_loose !== false,
   })
   if (!product.has_variants) return [target(product, null)]
-  return (product.variants || []).filter((row) => row.is_active !== false).map((row) => target(row, Number(row.id)))
+  return (product.variants || []).map((row) => target(row, Number(row.id)))
 }
 
 /** The stock of a target at the branch: { qty, packs, loose, lots }. stock = its row of GET /products/stock (or none). */
