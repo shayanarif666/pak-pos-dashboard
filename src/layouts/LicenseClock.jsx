@@ -7,7 +7,6 @@ import { useApiOne } from "../lib/apiList.js"
  * The license countdown across the very top of the dashboard (above the sidebar and the top bar): how long
  * the store's license has left (GET /licenses/current), ticking every second. Green while there is time,
  * amber in the last 7 days, red on the last day and once it has run out (with Renew for the store admin).
- * The line along its bottom edge is the part of the license period that is left.
  */
 
 export const LICENSE_BAR_HEIGHT = "h-10"
@@ -40,19 +39,16 @@ const TONES = {
     bar: "from-[#14532d] via-[#15803d] to-[#14532d] dark:from-[#06130c] dark:via-[#0e3620] dark:to-[#06130c] dark:border-[#1c4630]",
     tile: "text-[#166534] dark:border-[#4ade80]/30 dark:bg-[#4ade80]/10 dark:text-[#86efac] dark:shadow-[0_0_12px_rgba(74,222,128,0.18)]",
     accent: "text-[#bbf7d0] dark:text-[#4ade80]",
-    line: "bg-[#86efac] dark:bg-[#4ade80] dark:shadow-[0_0_8px_#4ade80]",
   },
   warn: {
     bar: "from-[#78350f] via-[#b45309] to-[#78350f] dark:from-[#150d03] dark:via-[#452a07] dark:to-[#150d03] dark:border-[#594210]",
     tile: "text-[#92400e] dark:border-[#fbbf24]/30 dark:bg-[#fbbf24]/10 dark:text-[#fcd34d] dark:shadow-[0_0_12px_rgba(251,191,36,0.18)]",
     accent: "text-[#fde68a] dark:text-[#fbbf24]",
-    line: "bg-[#fcd34d] dark:bg-[#fbbf24] dark:shadow-[0_0_8px_#fbbf24]",
   },
   danger: {
     bar: "from-[#881337] via-[#be123c] to-[#881337] dark:from-[#17060b] dark:via-[#4c0f20] dark:to-[#17060b] dark:border-[#58242b]",
     tile: "text-[#9f1239] dark:border-[#fb7185]/30 dark:bg-[#fb7185]/10 dark:text-[#fda4af] dark:shadow-[0_0_12px_rgba(251,113,133,0.2)]",
     accent: "text-[#fecdd3] dark:text-[#fb7185]",
-    line: "bg-[#fda4af] dark:bg-[#fb7185] dark:shadow-[0_0_8px_#fb7185]",
   },
 }
 
@@ -71,12 +67,6 @@ function Unit({ value, label, short, tone }) {
   )
 }
 
-/** How much of the license period is left, 0-100; null without a start date. */
-function percentLeft(license, left) {
-  const total = (new Date(license.expires_at).getTime() - new Date(license.starts_at || NaN).getTime()) / 1000
-  return total > 0 ? Math.min(100, (left / total) * 100) : null
-}
-
 export function LicenseBar({ license, isAdmin }) {
   const clock = useCountdown(license.expires_at)
   const expired = clock.left === 0
@@ -84,7 +74,6 @@ export function LicenseBar({ license, isAdmin }) {
   const tone = TONES[state]
   const Icon = state === "ok" ? ShieldCheck : state === "warn" ? AlarmClock : ShieldAlert
   const renew = isAdmin && state !== "ok"
-  const percent = percentLeft(license, clock.left)
   const ends = new Date(license.expires_at).toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
   return (
     <div
@@ -123,11 +112,6 @@ export function LicenseBar({ license, isAdmin }) {
           </Link>
         ) : null}
       </span>
-      {percent === null ? null : (
-        <span className="absolute inset-x-0 bottom-0 h-[3px] bg-black/20 dark:bg-white/5" aria-hidden="true">
-          <span className={`block h-full rounded-r-full transition-[width] duration-1000 ${tone.line}`} style={{ width: `${percent}%` }} />
-        </span>
-      )}
     </div>
   )
 }
