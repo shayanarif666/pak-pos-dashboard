@@ -1,3 +1,5 @@
+import { Switch } from "./Switch.jsx"
+
 /**
  * One part of the form: a card with a tinted title bar (icon, title, what it is for) and its fields below.
  * Without children (its switch is off) only the title bar is shown.
@@ -19,5 +21,15 @@ export function FormSection({ icon: Icon, title, description, children, actions 
       </div>
       {children ? <div className="p-4 sm:p-6">{children}</div> : null}
     </section>
+  )
+}
+
+/** The On / Off switch of a section, for its title bar (FormSection actions). */
+export function SectionSwitch({ label, checked, onChange, disabled = false }) {
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      <span className={`text-sm font-semibold ${checked ? "text-brand-700" : "text-slate-600"}`} aria-hidden="true">{checked ? "On" : "Off"}</span>
+      <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} className={disabled ? "!cursor-not-allowed" : ""} />
+    </span>
   )
 }

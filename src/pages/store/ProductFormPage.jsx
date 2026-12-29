@@ -26,11 +26,10 @@ import {
 } from "../../features/catalog/productForm.js"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
-import { FormSection } from "../../ui/FormSection.jsx"
+import { FormSection, SectionSwitch } from "../../ui/FormSection.jsx"
 import { Input, Textarea } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
-import { Switch } from "../../ui/Switch.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { unitShort } from "../../ui/units.js"
@@ -49,16 +48,6 @@ function BarcodeField({ label, required, value, onChange, hint = null }) {
       </div>
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
     </div>
-  )
-}
-
-/** The On / Off switch of a part of the form that is only shown when it is needed. */
-function SectionSwitch({ label, checked, onChange, disabled = false }) {
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      <span className={`text-sm font-semibold ${checked ? "text-brand-700" : "text-slate-600"}`} aria-hidden="true">{checked ? "On" : "Off"}</span>
-      <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} className={disabled ? "!cursor-not-allowed" : ""} />
-    </span>
   )
 }
 

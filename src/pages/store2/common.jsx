@@ -80,6 +80,14 @@ export function compact(values, numberKeys = []) {
   return out
 }
 
+/** The values an edit changed (compared with what the form opened with); one that was emptied is null. */
+export function changed(values, initial, keys) {
+  const same = (value) => (value === undefined || value === null ? "" : String(value).trim())
+  const out = {}
+  for (const key of keys) if (same(values[key]) !== same(initial[key])) out[key] = same(values[key]) === "" ? null : values[key]
+  return out
+}
+
 export const ACTIVE_OPTIONS = [
   { value: "true", label: "Active" },
   { value: "false", label: "Inactive" },

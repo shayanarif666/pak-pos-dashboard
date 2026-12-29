@@ -7,12 +7,14 @@ import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
+import { apiGet } from "../../lib/http.js"
+import { useToast } from "../../ui/Toast.jsx"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney, useRowFromList } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
-import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
+import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, changed, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
 
 /** A date as the value of a datetime-local input (local time, to the minute): "2026-11-20T14:05". */
 const localDateTime = (date) => {
@@ -159,14 +161,47 @@ export function SupplierDetailPage() {
 
 // ---------------------------------------------------------------- Customers
 
-const CUSTOMER_FIELDS = [
-  { key: "name", label: "Name", required: true, span: 2 },
-  { key: "phone", label: "Phone" },
-  { key: "email", label: "Email", type: "email" },
-  { key: "total_debt", label: "Udhaar given", type: "number" },
-  { key: "remaining_debt", label: "Still owed", type: "number" },
-  { key: "debt_notes", label: "Notes", type: "textarea" },
+/** The customer form: who they are, apart from the udhaar they owe. */
+const customerSections = (editing) => [
+  {
+    key: "customer",
+    icon: UserCircle,
+    title: "Customer information",
+    description: "Who the customer is and how to reach them.",
+    fields: [
+      { key: "name", label: "Name", required: true, span: 2 },
+      { key: "phone", label: "Phone" },
+      { key: "email", label: "Email", type: "email" },
+    ],
+  },
+  {
+    key: "debt",
+    icon: Wallet,
+    title: "Udhaar (debt) information",
+    description: editing ? "What the customer took on credit and still has to pay." : "Only if the customer already owes the store. Otherwise leave it empty.",
+    fields: [
+      { key: "total_debt", label: "Udhaar given (total)", type: "number", placeholder: "0", hint: "Everything taken on credit." },
+      { key: "remaining_debt", label: "Still owed", type: "number", placeholder: "0", hint: editing ? "What is left to pay." : "What is left to pay. Empty = all of it." },
+      { key: "debt_notes", label: "Udhaar notes", type: "textarea", placeholder: "e.g. Pays on the 1st of every month" },
+    ],
+  },
 ]
+
+/** The body of the customer form. An edit sends only what changed, so a sale made meanwhile keeps its udhaar. */
+function customerBody(values, initial, editing) {
+  const amount = (key) => (values[key] === undefined || values[key] === null || values[key] === "" ? null : Number(values[key]))
+  const total = amount("total_debt") ?? 0
+  const owed = amount("remaining_debt") ?? (editing ? 0 : total)
+  if (total < 0 || owed < 0) throw new Error("Udhaar cannot be less than 0")
+  if (owed > total) throw new Error("Still owed cannot be more than the udhaar given")
+  if (!editing) return compact({ name: values.name, phone: values.phone, email: values.email, debt_notes: values.debt_notes, total_debt: values.total_debt, remaining_debt: values.remaining_debt }, ["total_debt", "remaining_debt"])
+  const debt = changed(values, initial, ["total_debt", "remaining_debt"])
+  return {
+    name: values.name,
+    ...changed(values, initial, ["phone", "email", "debt_notes"]),
+    ...(Object.keys(debt).length ? { total_debt: total, remaining_debt: owed } : {}),
+  }
+}
 
 export function CustomersListPage() {
   const navigate = useNavigate()
@@ -216,9 +251,9 @@ export function CustomersListPage() {
         description={form?.id ? "Change the customer's details or udhaar." : "A customer, with any udhaar they already owe."}
         submitLabel={form?.id ? "Save changes" : "Create customer"}
         initial={form?.initial || {}}
-        fields={CUSTOMER_FIELDS}
+        sections={customerSections(Boolean(form?.id))}
         onSubmit={(values) => {
-          const body = compact({ name: values.name, phone: values.phone, email: values.email, debt_notes: values.debt_notes, total_debt: values.total_debt, remaining_debt: values.remaining_debt }, ["total_debt", "remaining_debt"])
+          const body = customerBody(values, form.initial, Boolean(form.id))
           return form.id ? patch("/api/v1/customers/bulk", { id: form.id, ...body }, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
         }}
       />
@@ -246,22 +281,76 @@ export function CustomerDetailPage() {
 
 // ---------------------------------------------------------------- Locations
 
-const LOCATION_FIELDS = (withManager) => [
-  { key: "name", label: "Name", required: true, span: 2 },
-  { key: "address_line", label: "Address", required: true, span: 2 },
-  { key: "city", label: "City", required: true },
-  { key: "phone", label: "Phone" },
-  { key: "postal_code", label: "Postal code" },
-  ...(withManager
+const LOCATION_KEYS = ["name", "address_line", "city", "postal_code", "phone"]
+const MANAGER_KEYS = ["manager_name", "manager_email", "manager_phone", "manager_pin", "manager_password"]
+
+/**
+ * The location form: the branch, apart from its manager (store admin only; the switch adds one).
+ * hasManager: the branch already has one, whose details are shown.
+ */
+const locationSections = ({ editing, admin, hasManager }) => [
+  {
+    key: "location",
+    icon: MapPin,
+    title: "Location information",
+    description: "The branch, its address and phone.",
+    fields: [
+      { key: "name", label: "Location name", required: true, span: 2 },
+      { key: "address_line", label: "Address", required: true, span: 2 },
+      { key: "city", label: "City", required: true },
+      { key: "postal_code", label: "Postal code" },
+      { key: "phone", label: "Location phone", span: editing ? undefined : 2 },
+      ...(editing ? [{ key: "is_active", label: "Location active", type: "switch" }] : []),
+    ],
+  },
+  ...(admin
     ? [
-        { key: "manager_name", label: "Manager name", hint: "Optional — fill all four to add a manager" },
-        { key: "manager_email", label: "Manager email", type: "email" },
-        { key: "manager_password", label: "Manager password", type: "password" },
-        { key: "manager_pin", label: "Manager PIN", placeholder: "4 digits" },
-        { key: "manager_phone", label: "Manager phone" },
+        {
+          key: "manager",
+          icon: UserCog,
+          title: "Manager information",
+          description: hasManager ? "The person who runs this location, and their sign-in." : "Optional. Turn on to add a manager for this location.",
+          ...(hasManager ? {} : { toggle: { key: "with_manager", label: "Add a manager" } }),
+          fields: [
+            { key: "manager_name", label: "Manager name", required: true },
+            { key: "manager_phone", label: "Manager phone" },
+            { key: "manager_email", label: "Manager email", type: "email", required: true, hint: "Used to sign in to the dashboard.", span: 2 },
+            { key: "manager_password", label: hasManager ? "New password" : "Manager password", type: "password", required: !hasManager, placeholder: hasManager ? "Leave empty to keep the old one" : undefined, hint: "At least 6 characters." },
+            { key: "manager_pin", label: "Manager PIN", required: !hasManager, placeholder: "4 to 6 digits", hint: "Used to sign in to the till." },
+            ...(hasManager ? [{ key: "manager_is_active", label: "Manager active", hint: "Off = the manager cannot sign in.", type: "switch", span: 2 }] : []),
+          ],
+        },
       ]
-    : [{ key: "is_active", label: "Active", type: "switch" }]),
+    : []),
 ]
+
+/** The location form's values from GET /locations/:id. */
+const locationInitial = (row) => ({
+  name: row.name,
+  address_line: row.address,
+  city: row.city,
+  postal_code: row.postal_code,
+  phone: row.phone,
+  is_active: row.is_active,
+  ...(row.manager
+    ? { manager_name: row.manager.name, manager_email: row.manager.email, manager_phone: row.manager.phone, manager_pin: row.manager.pin, manager_is_active: row.manager.is_active }
+    : {}),
+})
+
+/** The body of the location form: an edit sends what changed; the manager only when there is one or it is added. */
+function locationBody(values, { id, initial, hasManager }) {
+  const manager = hasManager || values.with_manager
+  if (manager && values.manager_password && values.manager_password.length < 6) throw new Error("The manager password needs at least 6 characters")
+  if (manager && values.manager_pin && !/^\d{4,6}$/.test(String(values.manager_pin).trim())) throw new Error("The manager PIN must be 4 to 6 digits")
+  const pick = (keys) => compact(Object.fromEntries(keys.map((key) => [key, values[key]])))
+  if (!id) return { ...pick(LOCATION_KEYS), ...(manager ? pick(MANAGER_KEYS) : {}) }
+  const edits = hasManager ? changed(values, initial, MANAGER_KEYS) : manager ? pick(MANAGER_KEYS) : {}
+  // Emptied = left as it is: a manager keeps a PIN and a password.
+  if (edits.manager_pin === null) delete edits.manager_pin
+  if (edits.manager_password === null) delete edits.manager_password
+  if (hasManager && Boolean(values.manager_is_active) !== Boolean(initial.manager_is_active)) edits.manager_is_active = Boolean(values.manager_is_active)
+  return { ...changed(values, initial, LOCATION_KEYS), isActive: Boolean(values.is_active), ...edits }
+}
 
 export function LocationsListPage() {
   const navigate = useNavigate()
@@ -269,8 +358,18 @@ export function LocationsListPage() {
   const post = usePost()
   const patch = useBulkPatch()
   const { user } = useAuth()
+  const { toast } = useToast()
   const admin = user?.role === "store_admin"
   const [form, setForm] = useState(null)
+  // The list has no address, phone or PIN: the edit form opens with the whole location.
+  async function openEdit(id) {
+    try {
+      const { data } = await apiGet(`/api/v1/locations/${id}`, { auth: true })
+      setForm({ id, hasManager: Boolean(data.manager), initial: locationInitial(data) })
+    } catch (err) {
+      toast(err?.message || "Could not load the location", "error")
+    }
+  }
   const columns = [
     { key: "id", header: "Location #", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold text-slate-900">{row.name}</span> },
@@ -279,7 +378,7 @@ export function LocationsListPage() {
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/locations/${row.id}`),
-      onEdit: () => setForm({ id: row.id, initial: { name: row.name, city: row.city, is_active: row.status === "active" } }),
+      onEdit: () => openEdit(row.id),
       onDelete: admin ? () => remove(`/api/v1/locations/${row.id}`, `location #${row.id}`) : null,
     })),
   ]
@@ -305,17 +404,13 @@ export function LocationsListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit location #${form.id}` : "Add Location"}
-        description={form?.id ? "Change the branch's details." : "A new branch. Adding its manager is optional."}
+        description={form?.id ? (admin ? "Change the branch or its manager." : "Change the branch's details.") : "A new branch. Adding its manager is optional."}
         submitLabel={form?.id ? "Save changes" : "Create location"}
         initial={form?.initial || {}}
-        fields={LOCATION_FIELDS(!form?.id)}
+        sections={locationSections({ editing: Boolean(form?.id), admin, hasManager: Boolean(form?.hasManager) })}
         onSubmit={(values) => {
-          const body = compact(values)
-          if (form.id) {
-            body.isActive = Boolean(values.is_active)
-            delete body.is_active
-            return patch("/api/v1/locations/bulk", { id: form.id, ...body }, "Location updated")
-          }
+          const body = locationBody(values, form)
+          if (form.id) return patch("/api/v1/locations/bulk", { id: form.id, ...body }, "Location updated")
           return post("/api/v1/locations", body, "Location created")
         }}
       />
