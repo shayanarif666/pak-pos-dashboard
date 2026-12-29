@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { CalendarRange, Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react"
+import { CalendarRange, Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react"
 
 /*
  * The filter bar above a list: a search box, the first filters as quick dropdowns ("Status: All ▾"),
@@ -259,10 +259,10 @@ export function DateFilter({ from, to, onChange, label = "Date" }) {
 }
 
 /**
- * The bar: search (form submit / blur applies it), up to `quick` filters as dropdowns, the date
+ * The bar: search (the page applies it as the user types; Enter at once; searching = a spinner), up to `quick` filters as dropdowns, the date
  * dropdown and More filters (onMore opens the full drawer). onChange(key, value) sets one filter.
  */
-export function FilterBar({ search, text, setText, onSearch, filters, values, lookups = {}, quick = 4, dateRange = false, onChange, onDates, onMore, chips = [], onClearChip, onClearAll }) {
+export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, lookups = {}, quick = 4, dateRange = false, onChange, onDates, onMore, chips = [], onClearChip, onClearAll }) {
   const quickFilters = filters.slice(0, quick)
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
@@ -275,11 +275,14 @@ export function FilterBar({ search, text, setText, onSearch, filters, values, lo
             }}
             className="relative min-w-[14rem] flex-1 sm:max-w-sm"
           >
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            {searching ? (
+              <Loader2 className="pointer-events-none absolute left-3 top-[calc(50%-0.5rem)] h-4 w-4 animate-spin text-brand-600" aria-hidden="true" />
+            ) : (
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            )}
             <input
               value={text}
               onChange={(event) => setText(event.target.value)}
-              onBlur={() => onSearch(text)}
               placeholder={search.placeholder || "Search…"}
               aria-label="Search"
               className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400"

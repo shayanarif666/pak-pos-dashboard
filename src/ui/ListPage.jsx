@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useApiList } from "../lib/apiList.js"
 import { apiGet, withQuery } from "../lib/http.js"
@@ -8,6 +8,9 @@ import { PageHeader, StatCards } from "./PageHeader.jsx"
 import { ExportButton } from "./ExportButton.jsx"
 import { FilterDrawer, filterChips, useLookup } from "./FilterDrawer.jsx"
 import { FilterBar } from "./FilterBar.jsx"
+
+// How long the typing must pause before the list is asked.
+const SEARCH_DELAY = 350
 
 const isSet = (value) => (Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== "")
 
@@ -103,6 +106,19 @@ export function ListPage({
   const chips = filterChips(filters, values, lookups)
   const showBar = Boolean(search) || filters.length > 0 || dateRange
   const toFirstPage = () => setPaging((current) => ({ ...current, page: 1 }))
+  const applySearch = (next) => {
+    if (next.trim() === applied) return
+    setApplied(next.trim())
+    toFirstPage()
+  }
+  // Search as the user types, once they pause.
+  useEffect(() => {
+    if (text.trim() === applied) return undefined
+    const timer = setTimeout(() => applySearch(text), SEARCH_DELAY)
+    return () => clearTimeout(timer)
+    // applySearch only reads the two values below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, applied])
   const setValue = (key, value) => {
     setValues((current) => {
       const next = { ...current, [key]: value }
@@ -139,11 +155,8 @@ export function ListPage({
           search={search}
           text={text}
           setText={setText}
-          onSearch={(next) => {
-            if (next.trim() === applied) return
-            setApplied(next.trim())
-            toFirstPage()
-          }}
+          onSearch={applySearch}
+          searching={text.trim() !== applied || (Boolean(applied) && list.isPlaceholderData)}
           filters={filters}
           quick={quickFilters}
           values={values}

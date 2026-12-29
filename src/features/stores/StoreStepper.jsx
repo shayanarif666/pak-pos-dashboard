@@ -4,6 +4,7 @@ import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
 import { Input, Textarea } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
+import { PIN_LENGTH, isPin, pinDigits } from "../../ui/pin.js"
 import { Spinner } from "../../ui/Spinner.jsx"
 import {
   BILLING_STATUSES,
@@ -83,6 +84,7 @@ function ImageField({ label, file, url, onFile, onClear }) {
 export function StoreStepper({
   mode,
   form,
+  saved,
   onChange,
   plans,
   submitting,
@@ -91,6 +93,9 @@ export function StoreStepper({
 }) {
   const [step, setStep] = useState(0)
   const isEdit = mode === "edit"
+  // A PIN saved before with another length may stay as it is.
+  const initialPins = { admin: saved?.admin_pin, manager: saved?.manager_pin }
+  const pinOk = (pin, before) => isPin(pin) || (isEdit && Boolean(pin) && pin === before)
   const steps = isEdit ? STORE_EDIT_STEPS : STORE_STEPS
   const current = steps[step]
   const progress = ((step + 1) / steps.length) * 100
@@ -134,14 +139,14 @@ export function StoreStepper({
       return (
         form.admin_name.trim() &&
         form.admin_email.trim() &&
-        /^\d{4,6}$/.test(form.admin_pin.trim()) &&
+        pinOk(form.admin_pin, initialPins.admin) &&
         (isEdit ? !form.admin_password || form.admin_password.length >= 6 : form.admin_password.length >= 6)
       )
     }
     if (current === "Store Manager") {
       // Optional on edit: leave it empty when the store has no manager yet.
       if (!form.manager_name.trim() && !form.manager_email.trim()) return true
-      return form.manager_name.trim() && form.manager_email.trim() && /^\d{4,6}$/.test(form.manager_pin.trim())
+      return form.manager_name.trim() && form.manager_email.trim() && pinOk(form.manager_pin, initialPins.manager)
     }
     if (current === "Tax") {
       const rate = form.sales_tax_rate
@@ -382,12 +387,12 @@ export function StoreStepper({
               onChange={(event) => setField("admin_password", event.target.value)}
             />
             <Input
-              label="Admin PIN (4–6 digits)"
+              label={`Admin PIN (${PIN_LENGTH} digits)`}
               required
               inputMode="numeric"
-              maxLength={6}
+              maxLength={PIN_LENGTH}
               value={form.admin_pin}
-              onChange={(event) => setField("admin_pin", event.target.value.replace(/\D/g, ""))}
+              onChange={(event) => setField("admin_pin", pinDigits(event.target.value))}
             />
             {isEdit ? null : <Note>No manager at registration: the store admin adds managers later under Staff.</Note>}
           </FieldGrid>
@@ -420,9 +425,9 @@ export function StoreStepper({
             <Input
               label="Manager PIN"
               inputMode="numeric"
-              maxLength={6}
+              maxLength={PIN_LENGTH}
               value={form.manager_pin}
-              onChange={(event) => setField("manager_pin", event.target.value.replace(/\D/g, ""))}
+              onChange={(event) => setField("manager_pin", pinDigits(event.target.value))}
             />
             <Note>Optional: leave it empty when the store has no manager.</Note>
           </FieldGrid>

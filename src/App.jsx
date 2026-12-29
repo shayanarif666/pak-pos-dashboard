@@ -159,7 +159,7 @@ export default function App() {
             <Route path="transfers/:id" element={<DI.TransferDetailPage />} />
             <Route path="transfers" element={<DI.TransfersListPage />} />
             {/* People */}
-            <Route path="suppliers/:id" element={<People.SupplierDetailPage />} />
+            <Route path="suppliers/:id" element={<Navigate to="/suppliers" replace />} />
             <Route path="suppliers" element={<People.SuppliersListPage />} />
             <Route path="customer-payments" element={<CustomerPaymentsPage />} />
             <Route path="customers/:id" element={<People.CustomerDetailPage />} />
@@ -168,9 +168,9 @@ export default function App() {
             <Route path="locations" element={<People.LocationsListPage />} />
             <Route path="staff/:id" element={<People.StaffDetailPage />} />
             <Route path="staff" element={<People.StaffListPage />} />
-            <Route path="sessions/:id" element={<People.SessionDetailPage />} />
+            <Route path="sessions/:id" element={<Navigate to="/sessions" replace />} />
             <Route path="sessions" element={<People.SessionsListPage />} />
-            <Route path="batches/:id" element={<People.BatchDetailPage />} />
+            <Route path="batches/:id" element={<Navigate to="/batches" replace />} />
             <Route path="batches" element={<People.BatchesListPage />} />
             <Route path="cash-movements" element={<Cash.CashMovementsPage />} />
             <Route path="shifts" element={<Navigate to="/batches" replace />} />

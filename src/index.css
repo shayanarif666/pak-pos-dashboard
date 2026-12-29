@@ -455,3 +455,21 @@ select option {
   content: " *";
   color: var(--color-rose-600);
 }
+
+/* The text inside RichTextEditor (lists lose their markers in the reset). */
+.rich-text p + p,
+.rich-text ul + p,
+.rich-text ol + p {
+  margin-top: 0.35rem;
+}
+.rich-text ul,
+.rich-text ol {
+  margin: 0.25rem 0;
+  padding-left: 1.35rem;
+}
+.rich-text ul {
+  list-style: disc;
+}
+.rich-text ol {
+  list-style: decimal;
+}

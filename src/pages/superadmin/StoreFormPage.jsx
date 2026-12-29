@@ -66,6 +66,7 @@ export function StoreFormPage() {
       <StoreStepper
         mode={isEdit ? "edit" : "add"}
         form={form}
+        saved={store ? storeToForm(store) : null}
         onChange={setForm}
         plans={plans}
         submitting={saveStore.isPending}

@@ -47,3 +47,15 @@ export const PAYMENT_METHODS = Object.entries(PAYMENT_METHOD_LABEL).map(([value,
 
 /** Order filters: every method, plus mixed (a split payment). */
 export const PAYMENT_METHOD_OPTIONS = [...PAYMENT_METHODS, { value: "mixed", label: "Mixed" }]
+
+/** A length of time in words: "45 min", "1 hr", "1 hr 30 min". */
+export function formatDuration(ms) {
+  const minutes = Math.max(0, Math.round(Number(ms) / 60000)) || 0
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (!hours) return `${rest} min`
+  return rest ? `${hours} hr ${rest} min` : `${hours} hr`
+}
+
+/** From start to end (still running = to now), in words. */
+export const durationBetween = (start, end) => (start ? formatDuration((end ? new Date(end) : new Date()) - new Date(start)) : "—")

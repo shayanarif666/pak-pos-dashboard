@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext.jsx"
 import { useUpdateMe } from "../features/settings/settingsQuery.js"
 import { Button } from "../ui/Button.jsx"
 import { Input } from "../ui/Input.jsx"
+import { PIN_LENGTH, pinDigits } from "../ui/pin.js"
 import { useToast } from "../ui/Toast.jsx"
 
 export function AccountPage() {
@@ -50,11 +51,12 @@ export function AccountForm({ allowPin, plain = false }) {
         <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
         {allowPin ? (
           <Input
-            label="New POS PIN (4–6 digits)"
+            label={`New POS PIN (${PIN_LENGTH} digits)`}
             inputMode="numeric"
-            pattern="\d{4,6}"
+            pattern={`\\d{${PIN_LENGTH}}`}
+            maxLength={PIN_LENGTH}
             value={form.pin}
-            onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+            onChange={(e) => setForm({ ...form, pin: pinDigits(e.target.value) })}
           />
         ) : null}
       </div>

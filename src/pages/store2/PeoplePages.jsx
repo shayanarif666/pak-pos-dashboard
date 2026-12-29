@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { Banknote, Clock, HandCoins, Handshake, KeyRound, Layers, LogIn, LogOut, MapPin, Monitor, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
+import { Banknote, Clock, HandCoins, KeyRound, Layers, LogIn, LogOut, MapPin, Monitor, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { DataTable } from "../../ui/DataTable.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -11,8 +11,11 @@ import { apiGet } from "../../lib/http.js"
 import { useToast } from "../../ui/Toast.jsx"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
+import { PIN_LENGTH, isPin } from "../../ui/pin.js"
+import { richTextToPlain } from "../../ui/richText.js"
+import { durationBetween } from "../../ui/format.js"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney, useRowFromList } from "../../ui/cells.jsx"
+import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
 import { CustomerLedger, Owed, ReceiveButton, ReceivePaymentModal } from "./CustomerPayments.jsx"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, changed, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
@@ -53,13 +56,15 @@ function useLocationDeviceOptions(locationId, keep = []) {
 
 // ---------------------------------------------------------------- Suppliers
 
+const SUPPLIER_KEYS = ["name", "phone", "email", "payment_terms", "address"]
+
 /** The supplier form: its details and where it supplies (every location, or the ones picked). */
 const supplierFields = (locations) => [
   { key: "name", label: "Name", required: true, span: 2 },
   { key: "phone", label: "Phone" },
   { key: "email", label: "Email", type: "email" },
-  { key: "payment_terms", label: "Payment terms", placeholder: "e.g. Net 30" },
-  { key: "address", label: "Address" },
+  { key: "address", label: "Address", span: 2 },
+  { key: "payment_terms", label: "Payment terms", type: "editor", placeholder: "e.g. Net 30" },
   {
     key: "location_scope",
     label: "Supplied to",
@@ -75,7 +80,6 @@ const supplierFields = (locations) => [
 ]
 
 export function SuppliersListPage() {
-  const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
   const patch = useBulkPatch()
@@ -86,11 +90,10 @@ export function SuppliersListPage() {
     { key: "name", header: "Name", render: (row) => <span className="font-semibold text-slate-900">{row.name}</span> },
     { key: "phone", header: "Phone", render: (row) => row.phone || "—" },
     { key: "email", header: "Email", render: (row) => row.email || "—" },
-    { key: "payment_terms", header: "Payment terms", render: (row) => (row.payment_terms ? <Pill tone="sky" dot={false}>{row.payment_terms}</Pill> : "—") },
+    { key: "payment_terms", header: "Payment terms", render: (row) => (row.payment_terms ? <span className="line-clamp-2 max-w-64" title={richTextToPlain(row.payment_terms)}>{richTextToPlain(row.payment_terms)}</span> : "—") },
     { key: "locations", header: "Locations", render: (row) => (row.location_scope === "selected" ? <LocationBadges names={(row.locations || []).map((loc) => loc.name)} /> : <Pill tone="emerald" dot={false}>All</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
     actionsColumn((row) => ({
-      onView: () => navigate(`/suppliers/${row.id}`, { state: { row } }),
       onEdit: () =>
         setForm({
           id: row.id,
@@ -111,14 +114,7 @@ export function SuppliersListPage() {
         filters={[{ key: "isActive", label: "Status", type: "select", options: ACTIVE_OPTIONS }, LOCATIONS_FILTER]}
         dateRange
         exportName="suppliers"
-        to={(row) => `/suppliers/${row.id}`}
         actions={<Button onClick={() => setForm({ id: null, initial: { is_active: true, location_scope: "all", location_ids: [] } })}><Plus className="h-4 w-4" /> Add Supplier</Button>}
-        kpis={({ rows, pagination }) => [
-          { label: "Suppliers", value: pagination?.total ?? rows.length, icon: Handshake },
-          { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Handshake, tone: "teal" },
-          { label: "With terms", value: rows.filter((row) => row.payment_terms).length, icon: Wallet, tone: "amber" },
-          { label: "All locations", value: rows.filter((row) => row.location_scope !== "selected").length, icon: MapPin, tone: "sky" },
-        ]}
       />
       <FormModal
         open={Boolean(form)}
@@ -131,7 +127,8 @@ export function SuppliersListPage() {
         onSubmit={(values) => {
           const scope = values.location_scope === "selected" ? "selected" : "all"
           const body = {
-            ...compact({ name: values.name, phone: values.phone, email: values.email, payment_terms: values.payment_terms, address: values.address }),
+            // An edit sends what changed (an emptied field is cleared).
+            ...(form.id ? changed(values, form.initial, SUPPLIER_KEYS) : compact(Object.fromEntries(SUPPLIER_KEYS.map((key) => [key, values[key]])))),
             location_scope: scope,
             ...(scope === "selected" ? { location_ids: (values.location_ids || []).map(Number) } : {}),
             isActive: Boolean(values.is_active),
@@ -140,23 +137,6 @@ export function SuppliersListPage() {
         }}
       />
     </>
-  )
-}
-
-export function SupplierDetailPage() {
-  const { id } = useParams()
-  const { row, isPending, error, notFound } = useRowFromList("/api/v1/suppliers", id)
-  return (
-    <DetailState query={{ isPending, error: error || (notFound ? new Error("Supplier not found") : null), data: { data: row } }}>
-      {(supplier) => (
-        <section className="space-y-5">
-          <PageHeader back={<BackLink to="/suppliers" label="Suppliers" />} section={`Supplier #${supplier.id}`} title={supplier.name} description={supplier.address} actions={<Badge value={supplier.is_active ? "active" : "inactive"} />} />
-          <DetailCard title="Supplier" icon={Handshake}>
-            <KeyValues items={[["Name", supplier.name], ["Phone", supplier.phone], ["Email", supplier.email], ["Payment terms", supplier.payment_terms], ["Address", supplier.address], ["Locations", supplier.location_scope === "selected" ? (supplier.locations || []).map((loc) => loc.name).join(", ") : "All locations"]]} />
-          </DetailCard>
-        </section>
-      )}
-    </DetailState>
   )
 }
 
@@ -342,7 +322,7 @@ const locationSections = ({ editing, admin, hasManager }) => [
             { key: "manager_phone", label: "Manager phone" },
             { key: "manager_email", label: "Manager email", type: "email", required: true, hint: "Used to sign in to the dashboard.", span: 2 },
             { key: "manager_password", label: hasManager ? "New password" : "Manager password", type: "password", required: !hasManager, placeholder: hasManager ? "Leave empty to keep the old one" : undefined, hint: "At least 6 characters." },
-            { key: "manager_pin", label: "Manager PIN", required: !hasManager, placeholder: "4 to 6 digits", hint: "Used to sign in to the till." },
+            { key: "manager_pin", label: "Manager PIN", type: "pin", required: !hasManager, hint: "Used to sign in to the till." },
             ...(hasManager ? [{ key: "manager_is_active", label: "Manager active", hint: "Off = the manager cannot sign in.", type: "switch", span: 2 }] : []),
           ],
         },
@@ -363,11 +343,16 @@ const locationInitial = (row) => ({
     : {}),
 })
 
+/** A PIN that was typed must have every digit; one saved before with another length may stay. */
+function checkPin(pin, saved, name) {
+  if (pin && String(pin) !== String(saved ?? "") && !isPin(pin)) throw new Error(`${name} must be ${PIN_LENGTH} digits`)
+}
+
 /** The body of the location form: an edit sends what changed; the manager only when there is one or it is added. */
 function locationBody(values, { id, initial, hasManager }) {
   const manager = hasManager || values.with_manager
   if (manager && values.manager_password && values.manager_password.length < 6) throw new Error("The manager password needs at least 6 characters")
-  if (manager && values.manager_pin && !/^\d{4,6}$/.test(String(values.manager_pin).trim())) throw new Error("The manager PIN must be 4 to 6 digits")
+  if (manager) checkPin(values.manager_pin, initial?.manager_pin, "The manager PIN")
   const pick = (keys) => compact(Object.fromEntries(keys.map((key) => [key, values[key]])))
   if (!id) return { ...pick(LOCATION_KEYS), ...(manager ? pick(MANAGER_KEYS) : {}) }
   const edits = hasManager ? changed(values, initial, MANAGER_KEYS) : manager ? pick(MANAGER_KEYS) : {}
@@ -460,7 +445,8 @@ export function LocationDetailPage() {
             <MiniTable
               columns={[
                 { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-                { key: "name", header: "Name", render: (row) => <PersonCell person={row} /> },
+                { key: "name", header: "Name", render: (row) => <PersonCell person={row} showRole={false} /> },
+                { key: "role", header: "Role", render: (row) => <Badge value={row.role} /> },
                 { key: "email", header: "Email" },
                 { key: "phone", header: "Phone", render: (row) => row.phone || "—" },
                 ...(location.users?.some((row) => row.pin) ? [{ key: "pin", header: "PIN", render: (row) => <span className="font-mono">{row.pin || "—"}</span> }] : []),
@@ -485,9 +471,10 @@ export function StaffListPage() {
   const patch = useBulkPatch()
   const [form, setForm] = useState(null)
   const locations = useLocationOptions()
+  const needsPassword = (values) => values.role === "manager" && (!form?.id || form.initial.role === "cashier")
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-    { key: "name", header: "Name", render: (row) => <PersonCell person={row} /> },
+    { key: "name", header: "Name", render: (row) => <PersonCell person={row} showRole={false} /> },
     { key: "email", header: "Email" },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "role", header: "Role", render: (row) => <Badge value={row.role} /> },
@@ -532,15 +519,18 @@ export function StaffListPage() {
           { key: "role", label: "Role", type: "select", required: true, options: ROLE_OPTIONS },
           { key: "email", label: "Email", type: "email", required: true },
           // A cashier signs in to the till with the PIN only: no password. A manager needs one for the dashboard.
-          ...(form?.id ? [] : [{ key: "password", label: "Password", type: "password", required: true, hint: "At least 6 characters", showIf: (values) => values.role !== "cashier" }]),
-          { key: "pin", label: "PIN", required: !form?.id, placeholder: "4 digits" },
+          // An edit asks for it when a cashier becomes a manager.
+          { key: "password", label: "Password", type: "password", required: true, hint: form?.id ? "At least 6 characters. A manager signs in to the dashboard with it." : "At least 6 characters", showIf: (values) => needsPassword(values) },
+          { key: "pin", label: "PIN", type: "pin", required: !form?.id },
           { key: "locationId", label: "Location", type: "select", required: true, options: locations },
           { key: "phone", label: "Phone" },
           ...(form?.id ? [{ key: "is_active", label: "Active", type: "switch" }] : []),
         ]}
         onSubmit={(values) => {
+          checkPin(values.pin, form.initial.pin, "The PIN")
+          if (needsPassword(values) && String(values.password).length < 6) throw new Error("The password needs at least 6 characters")
           if (form.id) {
-            const body = { ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), locationId: Number(values.locationId), isActive: Boolean(values.is_active) }
+            const body = { ...(needsPassword(values) ? { password: values.password } : {}), ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), locationId: Number(values.locationId), isActive: Boolean(values.is_active) }
             return patch("/api/v1/staff/bulk", { id: form.id, ...body }, "Staff member updated")
           }
           const { password, ...rest } = values
@@ -567,7 +557,7 @@ export function StaffDetailPage() {
     ...DEVICE_COLUMNS,
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">On shift</span>) },
-    { key: "hours_worked", header: "Hours", align: "right", render: (row) => `${Number(row.hours_worked || 0).toFixed(1)} h` },
+    { key: "hours_worked", header: "Hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
   ]
   return (
@@ -614,7 +604,6 @@ export function StaffDetailPage() {
 const SESSION_ROLES = [{ value: "store_admin", label: "Store admin" }, ...ROLE_OPTIONS]
 
 export function SessionsListPage() {
-  const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
@@ -628,15 +617,15 @@ export function SessionsListPage() {
   const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null, [editing?.clock_in_device_id, editing?.clock_out_device_id])
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
+    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} showRole={false} /> },
+    { key: "role", header: "Role", render: (row) => <Badge value={row.staff?.role} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     ...DEVICE_COLUMNS,
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => <DateCell value={row.closing_at} /> },
-    { key: "hours", header: "Hours", align: "right", render: (row) => (row.opening_at ? `${(((row.closing_at ? new Date(row.closing_at) : new Date()) - new Date(row.opening_at)) / 3600000).toFixed(1)} h` : "—") },
+    { key: "hours", header: "Hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
-      onView: () => navigate(`/sessions/${row.id}`, { state: { row } }),
       onEdit: () => setEditing(row),
       onDelete: () => remove(`/api/v1/staff-sessions/${row.id}`, `session #${row.id}`),
       // Still on shift: end it from its own row.
@@ -667,7 +656,6 @@ export function SessionsListPage() {
         filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "clock_in", label: "Clocked in" }, { value: "clock_out", label: "Clocked out" }] }]}
         dateRange
         exportName="staff-sessions"
-        to={(row) => `/sessions/${row.id}`}
         actions={
           <>
             <Button variant="soft" onClick={() => setClock("in")}><LogIn className="h-4 w-4" /> Clock in</Button>
@@ -748,27 +736,9 @@ export function SessionsListPage() {
   )
 }
 
-export function SessionDetailPage() {
-  const { id } = useParams()
-  const query = useApiOne(`/api/v1/staff-sessions/${id}`)
-  return (
-    <DetailState query={query}>
-      {(session) => (
-        <section className="space-y-5">
-          <PageHeader back={<BackLink to="/sessions" label="Staff Sessions" />} section={`Session #${session.id}`} title={session.staff?.name} description={session.location?.name} actions={<Badge value={session.status} />} />
-          <DetailCard title="Session" icon={Clock}>
-            <KeyValues items={[["Staff", session.staff?.name], ["Role", session.staff?.role], ["Location", session.location?.name], ["Clock in", dateTime(session.opening_at)], ["Clock in device", session.clock_in_device_id == null ? "—" : `#${session.clock_in_device_id}`], ["Clock out", session.closing_at ? dateTime(session.closing_at) : "Still on shift"], ["Clock out device", session.clock_out_device_id == null ? "—" : `#${session.clock_out_device_id}`]]} />
-          </DetailCard>
-        </section>
-      )}
-    </DetailState>
-  )
-}
-
 // ---------------------------------------------------------------- Batches (open / close)
 
 export function BatchesListPage() {
-  const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
@@ -779,10 +749,12 @@ export function BatchesListPage() {
   const patchBatch = useBulkPatch()
   const columns = [
     { key: "id", header: "Batch #", render: (row) => <IdChip value={row.id} /> },
-    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
+    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} showRole={false} /> },
+    { key: "role", header: "Role", render: (row) => <Badge value={row.staff?.role} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "opening_at", header: "Opened", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
+    { key: "hours", header: "Total hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
     // The tills (device numbers) it was opened and closed on.
     { key: "opening_device_id", header: "In device", render: (row) => deviceCell(row.opening_device_id) },
     { key: "closing_device_id", header: "Out device", render: (row) => deviceCell(row.closing_device_id) },
@@ -796,7 +768,7 @@ export function BatchesListPage() {
       header: "Actions",
       align: "right",
       render: (row) => (
-        <RowActions onView={() => navigate(`/batches/${row.id}`, { state: { row } })} onEdit={() => setEditing(row)} onDelete={() => remove(`/api/v1/batches/${row.id}`, `batch #${row.id}`)}>
+        <RowActions onEdit={() => setEditing(row)} onDelete={() => remove(`/api/v1/batches/${row.id}`, `batch #${row.id}`)}>
           {row.status === "open" ? (
             <Button variant="soft" className="min-h-9 px-3 py-1.5" onClick={(event) => { event.stopPropagation(); setClosing(row) }}>
               <KeyRound className="h-3.5 w-3.5" /> Close
@@ -818,7 +790,6 @@ export function BatchesListPage() {
         filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }] }]}
         dateRange
         exportName="batches"
-        to={(row) => `/batches/${row.id}`}
         actions={
           <>
             <Button onClick={() => setOpening(true)}><Plus className="h-4 w-4" /> Open Batch</Button>
@@ -953,24 +924,6 @@ export function BatchesListPage() {
         }}
       />
     </>
-  )
-}
-
-export function BatchDetailPage() {
-  const { id } = useParams()
-  const { row, isPending, error, notFound } = useRowFromList("/api/v1/batches", id)
-  return (
-    <DetailState query={{ isPending, error: error || (notFound ? new Error("Batch not found") : null), data: { data: row } }}>
-      {(batch) => (
-        <section className="space-y-5">
-          <PageHeader back={<BackLink to="/batches" label="Batch History" />} section={`Batch #${batch.id}`} title={batch.staff?.name} description={batch.location?.name} actions={<Badge value={batch.status} />} />
-          <StatCards items={[{ label: "Opening", value: money(batch.opening_amount), icon: Wallet }, { label: "Cash sales", value: money(batch.cash_sales), icon: Banknote, tone: "teal" }, { label: "Counted", value: batch.total_cash == null ? "—" : money(batch.total_cash), icon: Wallet, tone: "amber" }, { label: "Variance", value: batch.cash_variance == null ? "—" : signedMoney(batch.cash_variance), icon: Wallet, tone: "rose" }]} />
-          <DetailCard title="Batch" icon={Layers}>
-            <KeyValues items={[["Staff", batch.staff?.name], ["Location", batch.location?.name], ["Opened", dateTime(batch.opening_at)], ["In device", batch.opening_device_id == null ? "—" : `#${batch.opening_device_id}`], ["Closed", batch.closing_at ? dateTime(batch.closing_at) : "Still open"], ["Out device", batch.closing_device_id == null ? "—" : `#${batch.closing_device_id}`]]} />
-          </DetailCard>
-        </section>
-      )}
-    </DetailState>
   )
 }
 

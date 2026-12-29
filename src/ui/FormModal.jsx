@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { Suspense, lazy, useEffect, useState } from "react"
 import { X } from "lucide-react"
 import { TickChips } from "./TickChips.jsx"
 import { Modal } from "./Modal.jsx"
@@ -6,12 +6,19 @@ import { Button } from "./Button.jsx"
 import { Input, Textarea } from "./Input.jsx"
 import { Select } from "./Select.jsx"
 import { Switch } from "./Switch.jsx"
+import { PagedSelect } from "./PagedSelect.jsx"
+import { PIN_LENGTH, pinDigits } from "./pin.js"
 import { FormSection, SectionSwitch } from "./FormSection.jsx"
+
+// The editor is only loaded by a form that has one.
+const RichTextEditor = lazy(() => import("./RichTextEditor.jsx"))
 
 /**
  * An add / edit form in a dialog, built from fields:
- *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
+ *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi | pin | editor | paged, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
  * multi: several of options (a list of values), shown as tick chips. showIf: the field shows (and is checked) only when it returns true.
+ * pin: digits only, PIN_LENGTH at most. editor: a small text editor (see richText.js). hint may be a function of the values.
+ * paged: a dropdown over a long API list ({ path, params, labelOf, renderRow }, see PagedSelect); its value is the picked row or null.
  * sections: in place of fields, the fields in titled cards: [{ key, icon, title, description, fields, toggle? }].
  *   toggle: { key, label } puts an On / Off switch in the title bar; off = its fields are hidden and not checked.
  * summary(values): a line of text under the fields (e.g. a total).
@@ -59,9 +66,9 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
 
   function renderField(field) {
     if (field.showIf && !field.showIf(values)) return null
-    const span = field.span === 2 || field.type === "textarea" || field.type === "multi" ? "sm:col-span-2" : ""
+    const span = field.span === 2 || ["textarea", "multi", "editor"].includes(field.type) ? "sm:col-span-2" : ""
     const label = field.required ? `${field.label} *` : field.label
-    const common = { label, hint: field.hint, className: span }
+    const common = { label, hint: typeof field.hint === "function" ? field.hint(values) : field.hint, className: span }
     if (field.type === "select") {
       return (
         <Select key={field.key} {...common} value={values[field.key] ?? ""} onChange={(event) => set(field.key, event.target.value)}>
@@ -97,6 +104,30 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
     }
     if (field.type === "textarea") {
       return <Textarea key={field.key} {...common} placeholder={field.placeholder} value={values[field.key] ?? ""} onChange={(event) => set(field.key, event.target.value)} />
+    }
+    if (field.type === "editor") {
+      return (
+        <Suspense key={field.key} fallback={<div className={`h-40 animate-pulse rounded-lg bg-slate-100 ${span}`} />}>
+          <RichTextEditor {...common} placeholder={field.placeholder} value={values[field.key] ?? ""} onChange={(next) => set(field.key, next)} />
+        </Suspense>
+      )
+    }
+    if (field.type === "paged") {
+      return <PagedSelect key={field.key} {...common} path={field.path} params={field.params} placeholder={field.placeholder} labelOf={field.labelOf} renderRow={field.renderRow} row={values[field.key] || null} onPick={(row) => set(field.key, row)} />
+    }
+    if (field.type === "pin") {
+      return (
+        <Input
+          key={field.key}
+          {...common}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={PIN_LENGTH}
+          placeholder={field.placeholder || `${PIN_LENGTH} digits`}
+          value={values[field.key] ?? ""}
+          onChange={(event) => set(field.key, pinDigits(event.target.value))}
+        />
+      )
     }
     return (
       <Input

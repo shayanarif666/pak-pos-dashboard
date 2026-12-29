@@ -56,8 +56,8 @@ export function ProductCell({ product, name = null, sku = undefined, image = und
   )
 }
 
-/** A person { name, role } with an initials avatar. */
-export function PersonCell({ person }) {
+/** A person { name, role } with an initials avatar. showRole false: the table has a Role column. */
+export function PersonCell({ person, showRole = true }) {
   if (!person) return <span className="text-slate-400">—</span>
   const initials = String(person.name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase()
   return (
@@ -65,7 +65,7 @@ export function PersonCell({ person }) {
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-800 ring-1 ring-inset ring-brand-100">{initials}</span>
       <span className="flex flex-col leading-tight">
         <span className="font-semibold text-slate-900">{person.name}</span>
-        {person.role ? <span className="text-xs capitalize text-slate-500">{String(person.role).replaceAll("_", " ")}</span> : null}
+        {showRole && person.role ? <span className="text-xs capitalize text-slate-500">{String(person.role).replaceAll("_", " ")}</span> : null}
       </span>
     </span>
   )
