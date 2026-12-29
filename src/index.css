@@ -316,6 +316,45 @@ select option {
 .stagger > *:nth-child(6) { animation-delay: 200ms; }
 .stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
 
+/* License bar: a changed digit slides in, and a soft light passes over the bar now and then. */
+@keyframes license-tick {
+  from {
+    opacity: 0;
+    transform: translateY(-45%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes license-shine {
+  0%,
+  70% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+.license-tick {
+  animation: license-tick 0.25s ease-out;
+}
+.license-shine {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .license-shine {
+    display: block;
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 25%;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.14), transparent);
+    animation: license-shine 9s ease-in-out infinite;
+    pointer-events: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
