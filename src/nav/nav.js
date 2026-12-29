@@ -135,7 +135,6 @@ const storeNav = [
     icon: Settings,
     items: [
       { to: "/settings/taxes", label: "Taxes", icon: Percent },
-      { to: "/settings/surcharges", label: "Payment surcharges", icon: CreditCard },
       { to: "/settings/currency", label: "Currency", icon: Banknote },
       { to: "/settings/store", label: "Store information", icon: Store, roles: ["store_admin"] },
     ],

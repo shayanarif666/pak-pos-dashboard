@@ -6,6 +6,7 @@ import { useApiOne } from "../../lib/apiList.js"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable, TotalRow } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, MethodBadge, Money, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
 import { PAYMENT_METHOD_OPTIONS } from "../../ui/format.js"
+import { chargedRate } from "../../ui/taxText.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { LOCATIONS_FILTER } from "./common.jsx"
 
@@ -86,7 +87,7 @@ function taxBadges(list = []) {
     <span className="flex flex-wrap gap-1">
       {list.map((entry, index) => (
         <Pill key={index} tone="indigo" dot={false}>
-          {entry.name || entry.level} · {entry.type === "fixed" ? money(entry.value) : `${entry.value}%`}
+          {entry.name || entry.level} · {chargedRate(entry)}
         </Pill>
       ))}
     </span>
@@ -162,7 +163,7 @@ export function OrderDetailPage() {
               items={[
                 { label: "Total", value: money(summary.total_amount), hint: `${summary.total_items} lines`, icon: Banknote },
                 { label: "Discounts", value: money(Number(summary.items_discount_amount || 0) + Number(summary.order_discount_amount || 0)), hint: "Lines + order", icon: BadgePercent },
-                { label: "Taxes", value: money(summary.tax_amount), hint: `Surcharge ${money(summary.surcharge_amount)}`, icon: Receipt },
+                { label: "Taxes", value: money(summary.tax_amount), hint: Number(summary.surcharge_amount) ? `+ surcharge ${money(summary.surcharge_amount)}` : null, icon: Receipt },
                 { label: "Refunded", value: money(order.refund_total), hint: `${order.refund_count} refunds`, icon: RotateCcw, tone: "violet" },
               ]}
             />
@@ -188,7 +189,7 @@ export function OrderDetailPage() {
                 <TotalRow label="Subtotal" value={money(summary.subtotal)} />
                 <TotalRow label={`Order discount${order.order_discount?.name ? ` (${order.order_discount.name})` : ""}`} value={`− ${money(summary.order_discount_amount)}`} />
                 <TotalRow label="Taxes" value={money(summary.tax_amount)} />
-                <TotalRow label="Payment surcharges" value={money(summary.surcharge_amount)} />
+                {Number(summary.surcharge_amount) ? <TotalRow label="Payment surcharges" value={money(summary.surcharge_amount)} /> : null}
                 <TotalRow label="Total" value={money(summary.total_amount)} strong />
               </DetailCard>
             </div>
@@ -213,7 +214,9 @@ export function OrderDetailPage() {
                   columns={[
                     { key: "method", header: "Method", render: (row) => <MethodBadge method={row.method} /> },
                     { key: "bill_amount", header: "Bill share", align: "right", render: (row) => money(row.bill_amount) },
-                    { key: "surcharge", header: "Surcharge", align: "right", render: (row) => (row.surcharge_active ? `${money(row.surcharge_amount)} (${row.type === "fixed" ? money(row.value) : `${row.value}%`})` : <span className="text-slate-400">Off</span>) },
+                    { key: "tax_amount", header: "Tax", align: "right", render: (row) => (row.tax_amount == null ? <span className="text-slate-400">—</span> : money(row.tax_amount)) },
+                    // Only a sale from before a tax had its own rate per method.
+                    ...(order.payments || []).some((row) => row.surcharge_active || Number(row.surcharge_amount)) ? [{ key: "surcharge", header: "Surcharge", align: "right", render: (row) => (row.surcharge_active ? `${money(row.surcharge_amount)} (${row.type === "fixed" ? money(row.value) : `${row.value}%`})` : <span className="text-slate-400">Off</span>) }] : [],
                     { key: "amount", header: "Amount", align: "right", render: (row) => <Money value={row.amount} /> },
                     { key: "paid", header: "Paid", align: "right", render: (row) => money(row.paid) },
                   ]}
@@ -280,7 +283,7 @@ export function RefundsListPage() {
         { label: "Refunds", value: pagination?.total ?? rows.length, icon: RotateCcw, tone: "violet" },
         { label: "Given back (page)", value: money(rows.reduce((sum, row) => sum + Number(row.total_refunded_amount || 0), 0)), icon: Banknote, tone: "rose" },
         { label: "Complete", value: rows.filter((row) => row.refund_type === "complete").length, icon: Layers, tone: "amber" },
-        { label: "Surcharge returned", value: money(rows.reduce((sum, row) => sum + Number(row.total_payment_surcharge_refunded || 0), 0)), icon: CreditCard, tone: "sky" },
+        { label: "Partial", value: rows.filter((row) => row.refund_type === "partial").length, icon: CreditCard, tone: "sky" },
       ]}
       emptyText="No refunds yet."
     />
@@ -305,7 +308,9 @@ export function RefundDetailPage() {
             items={[
               { label: "Refunded", value: money(data.total_refunded_amount), icon: RotateCcw, tone: "violet" },
               { label: "Order discount back", value: money(data.order_discount_amount), icon: Tag, tone: "amber" },
-              { label: "Surcharge back", value: money(data.total_payment_surcharge_refunded), icon: CreditCard, tone: "sky" },
+              Number(data.total_payment_surcharge_refunded)
+                ? { label: "Surcharge back", value: money(data.total_payment_surcharge_refunded), icon: CreditCard, tone: "sky" }
+                : { label: "Tax back", value: money((data.refund_items || []).reduce((sum, item) => sum + Number(item.tax_amount || 0), 0)), icon: Receipt, tone: "sky" },
               { label: "Items", value: data.refund_items?.length ?? 0, icon: Package, tone: "emerald" },
             ]}
           />
@@ -388,13 +393,15 @@ export function TransactionDetailPage() {
           <StatCards
             items={[
               { label: "Amount", value: money(row.amount), icon: Banknote },
-              { label: "Surcharge", value: money(row.surcharge_amount), icon: CreditCard, tone: "sky" },
+              Number(row.surcharge_amount)
+                ? { label: "Surcharge", value: money(row.surcharge_amount), icon: CreditCard, tone: "sky" }
+                : { label: "Tax in it", value: row.tax_amount == null ? "—" : money(row.tax_amount), icon: Receipt, tone: "sky" },
               { label: "Method", value: row.method, icon: Wallet, tone: "amber" },
               { label: "Order", value: `#${row.order?.id ?? "—"}`, hint: row.order?.status, icon: ShoppingBag, tone: "violet" },
             ]}
           />
           <DetailCard title="Details" icon={Hash}>
-            <KeyValues items={[["Transaction #", row.id], ["Order #", row.order?.id], ["Order status", row.order?.status], ["Location", row.location?.name], ["Method", <MethodBadge key="m" method={row.method} />], ["Amount", money(row.amount)], ["Surcharge", money(row.surcharge_amount)], ["Currency", row.currency], ["Status", <Badge key="s" value={row.status} />], ["Reference", row.reference], ["Paid at", dateTime(row.paid_at)]]} />
+            <KeyValues items={[["Transaction #", row.id], ["Order #", row.order?.id], ["Order status", row.order?.status], ["Location", row.location?.name], ["Method", <MethodBadge key="m" method={row.method} />], ["Amount", money(row.amount)], ["Tax in it", row.tax_amount == null ? null : money(row.tax_amount)], ...(Number(row.surcharge_amount) ? [["Surcharge", money(row.surcharge_amount)]] : []), ["Currency", row.currency], ["Status", <Badge key="s" value={row.status} />], ["Reference", row.reference], ["Paid at", dateTime(row.paid_at)]]} />
           </DetailCard>
         </section>
       )}

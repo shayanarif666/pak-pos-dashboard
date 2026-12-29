@@ -18,7 +18,6 @@ import { BulkDiscountFormPage } from "./pages/store/BulkDiscountFormPage.jsx"
 import { BundleDiscountsPage } from "./pages/store/BundleDiscountsPage.jsx"
 import { TransferFormPage } from "./pages/store/TransferFormPage.jsx"
 import { StockMovementFormPage } from "./pages/store/StockMovementFormPage.jsx"
-import { SurchargesPage } from "./pages/store/SurchargesPage.jsx"
 import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage.jsx"
 import { ResetPasswordPage } from "./pages/auth/ResetPasswordPage.jsx"
 import { OrderDetailPage } from "./pages/store/OrderDetailPage.jsx"
@@ -177,7 +176,7 @@ export default function App() {
             <Route path="shifts" element={<Navigate to="/batches" replace />} />
             {/* Settings */}
             <Route path="settings/taxes" element={<Account.TaxesPage />} />
-            <Route path="settings/surcharges" element={<Account.SurchargesPage />} />
+            <Route path="settings/surcharges" element={<Navigate to="/settings/taxes" replace />} />
             <Route path="settings/currency" element={<Account.CurrencyPage />} />
             <Route path="taxes" element={<Navigate to="/settings/taxes" replace />} />
             <Route path="tax" element={<Navigate to="/settings/taxes" replace />} />

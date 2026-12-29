@@ -1,5 +1,6 @@
 import { AreaChart, BarList, CHART_COLORS, Donut, DonutLegend, compactMoney } from "../../ui/charts.jsx"
 import { money } from "../../ui/cells.jsx"
+import { taxRate } from "../../ui/taxText.js"
 import { formatNumber } from "../../ui/Currency.jsx"
 
 /*
@@ -153,7 +154,7 @@ export function sectionVisuals(section, data, trend = []) {
       const rows = rowsOf(data, "payments")
       return {
         charts: [
-          <DonutCard key="share" title="Collected by method" subtitle="What each payment method took (with its surcharge)" slices={topSlices(rows.map((row) => ({ label: label(row.method), value: num(row.amount) })))} />,
+          <DonutCard key="share" title="Collected by method" subtitle="What each payment method took, tax included" slices={topSlices(rows.map((row) => ({ label: label(row.method), value: num(row.amount) })))} />,
           <BarsCard key="net" title="Net by method" subtitle="Collected less refunds, with the number of payments" rows={moneyBars(rows.map((row) => ({ label: label(row.method), value: num(row.net_amount), transactions: row.transactions })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.transactions)} payments` })} empty="No payments in these dates." />,
         ],
       }
@@ -317,7 +318,7 @@ export function sectionVisuals(section, data, trend = []) {
               { label: "Variant", value: num(summary.variant_tax) },
             ])}
           />,
-          <BarsCard key="taxes" title="Collected per tax" subtitle="Each tax with its rate and the sales it was on" rows={moneyBars(rows.map((row) => ({ label: `${row.tax || "—"} · ${label(row.level)}`, value: num(row.tax_collected), rate: row.rate, type: row.type, taxable: row.taxable_amount })).sort((a, b) => b.value - a.value), { sub: (row) => `${row.type === "fixed" ? money(row.rate) : `${row.rate}%`} of ${money(row.taxable)}` })} empty="No tax in these dates." />,
+          <BarsCard key="taxes" title="Collected per tax" subtitle="Each tax with its rate and the sales it was on" rows={moneyBars(rows.map((row) => ({ label: `${row.tax || "—"} · ${label(row.level)}`, value: num(row.tax_collected), rate: row.rate, by_method: row.by_method, type: row.type, taxable: row.taxable_amount })).sort((a, b) => b.value - a.value), { sub: (row) => `${row.rate == null ? "Rate by payment method" : taxRate(row.type, row.rate)} on ${money(row.taxable)}` })} empty="No tax in these dates." />,
         ],
       }
     }

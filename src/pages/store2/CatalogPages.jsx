@@ -10,6 +10,7 @@ import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/cells.jsx"
+import { methodRates } from "../../ui/taxText.js"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
 import { ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
@@ -248,7 +249,10 @@ function PricingCards({ row, unit }) {
                   <tr key={index}>
                     <td className="px-4 py-2.5"><Pill tone="indigo" dot={false}>{levelLabel(entry.level)}</Pill></td>
                     <td className="px-4 py-2.5 text-slate-800">{entry.name || "—"}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{amountText(entry)}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                      {amountText(entry)}{methodRates(entry).length ? " cash" : ""}
+                      {methodRates(entry).map((text) => <span key={text} className="block text-xs font-normal text-slate-500">{text}</span>)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

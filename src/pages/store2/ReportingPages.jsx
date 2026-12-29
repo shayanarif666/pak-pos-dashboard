@@ -17,6 +17,7 @@ import { Spinner } from "../../ui/Spinner.jsx"
 import { Badge, money } from "../../ui/cells.jsx"
 import { formatNumber } from "../../ui/Currency.jsx"
 import { formatDateTime } from "../../ui/format.js"
+import { methodLabel, taxRate } from "../../ui/taxText.js"
 import { sectionVisuals } from "./reportVisuals.jsx"
 
 /** The reports the dashboard shows (in this order), with their API id, icon and colour. */
@@ -267,12 +268,19 @@ function drawerFilter(spec, lookups) {
   return { ...base, type: "text", placeholder: spec.type === "ref" || spec.type === "refs" ? "Its number" : "" }
 }
 
+/** What each payment method was charged of a tax: "Cash 15%: Rs 120 · Card 8%: Rs 16". */
+const byMethodText = (row) =>
+  (row.by_method || []).map((part) => `${methodLabel(part.method)}${part.rate == null ? "" : ` ${taxRate(row.type, part.rate)}`}: ${money(part.tax_collected)}`).join(" · ")
+
+/** The old payment surcharge: its columns and cards show only when there was one in these dates. */
+const isOldSurcharge = (key) => /surcharge|^payments_tax$/.test(key)
+
 /** Every list of a report in full (limit=all) as export tables: the summary first. */
 async function sectionExport(section, label, query) {
   const json = await apiGet(withQuery(`/api/v1/reporting/${section}`, { ...query, limit: "all" }), { auth: true })
   const data = json?.data || {}
   const tables = data.summary ? sectionToTables(`${label} summary`, data.summary) : []
-  for (const [name, table] of Object.entries(data.tables || {})) tables.push(...rowsToTables(name, table?.rows || []))
+  for (const [name, table] of Object.entries(data.tables || {})) tables.push(...rowsToTables(name, (table?.rows || []).map((row) => (Array.isArray(row.by_method) ? { ...row, by_method: byMethodText(row) } : row))))
   return tables
 }
 
@@ -303,6 +311,8 @@ function formatValue(key, value, row = null, counts = []) {
     const type = key === "value" ? row.type : row.surcharge_type
     return type === "percentage" ? `${formatNumber(value)}%` : money(value)
   }
+  if (key === "by_method" && row) return byMethodText(row) || <span className="text-slate-400">—</span>
+  if (key === "rate" && row?.type === "fixed") return money(value)
   if (typeof value === "boolean") return <Badge value={value ? "yes" : "no"} />
   if (Array.isArray(value)) return value.map((entry) => (typeof entry === "object" ? Object.values(entry).join(" ") : entry)).join(", ")
   if (typeof value === "object") return Object.entries(value).map(([k, v]) => `${prettyKey(k)}: ${typeof v === "number" ? formatNumber(v) : v ?? "—"}`).join(" · ")
@@ -323,7 +333,7 @@ function formatValue(key, value, row = null, counts = []) {
 /** The single values of a report as KPI cards (5 per row on wide screens). */
 function Summary({ summary, counts = [], extra = [] }) {
   const tones = ["emerald", "sky", "amber", "violet", "rose", "teal", "indigo"]
-  const flat = Object.entries(summary || {}).filter(([, value]) => typeof value !== "object" || value === null)
+  const flat = Object.entries(summary || {}).filter(([key, value]) => (typeof value !== "object" || value === null) && (!isOldSurcharge(key) || Number(value)))
   if (!flat.length && !extra.length) return null
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-5">
@@ -351,7 +361,10 @@ function KpiGrid({ items }) {
 /** A report's list: a clean table (heading only when the report has several lists) and its pages. */
 function ReportTable({ name, table, onPage, titled = false }) {
   const rows = table?.rows || []
-  const keys = useMemo(() => [...new Set(rows.flatMap((row) => Object.keys(row)))], [rows])
+  const keys = useMemo(() => {
+    const all = [...new Set(rows.flatMap((row) => Object.keys(row)))]
+    return rows.some((row) => Number(row.surcharge) || row.surcharge_type) || !all.includes("surcharge") ? all : all.filter((key) => !isOldSurcharge(key) && key !== "is_active")
+  }, [rows])
   const pagination = table?.pagination
   return (
     <DetailCard title={titled ? prettyKey(name) : null} bodyClassName="p-0">

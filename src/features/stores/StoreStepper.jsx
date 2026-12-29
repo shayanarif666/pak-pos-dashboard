@@ -536,7 +536,7 @@ export function StoreStepper({
             ) : null}
             <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               These are saved with the store. Bills are taxed by the store's
-              Settings › Taxes and Payment Method Surcharges, which the store admin sets after registration.
+              Settings › Taxes, which the store admin sets after registration.
             </p>
           </div>
         ) : null}

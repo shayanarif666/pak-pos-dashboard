@@ -1,14 +1,16 @@
 import { useState } from "react"
-import { Banknote, Building2, Copy, CreditCard, Crown, Globe2, Hash, KeyRound, MapPin, Monitor, Percent, Plus, Receipt, ShieldCheck, Store, Users } from "lucide-react"
+import { AlertTriangle, Banknote, Building2, Copy, CreditCard, Crown, Globe2, Hash, KeyRound, MapPin, Monitor, Percent, Plus, Receipt, ShieldCheck, Store, Users } from "lucide-react"
+import { useAuth } from "../../auth/AuthContext.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
-import { useApiOne } from "../../lib/apiList.js"
+import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, dateTime, money } from "../../ui/cells.jsx"
 import { PAYMENT_METHODS } from "../../ui/format.js"
+import { methodLabel, methodRates, taxRate } from "../../ui/taxText.js"
 
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { useBulkPatch, usePost, useRemove } from "./common.jsx"
@@ -169,7 +171,91 @@ export function BillingsPage() {
 
 // ---------------------------------------------------------------- Settings → Taxes
 
-const TYPE_OPTIONS = [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed (per unit)" }]
+const TYPE_OPTIONS = [{ value: "percentage", label: "Percentage (%)" }, { value: "fixed", label: "Fixed (Rs per unit)" }]
+
+// The till's methods first; the rest open with "Other payment methods". Cash is the tax's own rate.
+const MAIN_METHODS = ["card", "easypaisa", "jazzcash", "raast"]
+const OTHER_METHODS = PAYMENT_METHODS.map((method) => method.value).filter((method) => method !== "cash" && !MAIN_METHODS.includes(method))
+const rateKey = (method) => `rate_${method}`
+
+/** One rate field per payment method: blank = the cash rate. */
+const rateField = (method, showIf) => ({ key: rateKey(method), label: methodLabel(method), type: "number", placeholder: "Same as cash", showIf })
+
+const TAX_FIELDS = [
+  { key: "name", label: "Tax name", required: true, placeholder: "e.g. GST" },
+  { key: "type", label: "Tax type", type: "select", required: true, options: TYPE_OPTIONS },
+  { key: "value", label: "Cash rate", type: "number", required: true, span: 2, hint: "Charged on cash, on udhaar, and on every payment method without a rate of its own." },
+  { key: "by_method", label: "Different rate by payment method", type: "switch", span: 2, hint: "e.g. 15% on cash but 8% on card. Leave a method blank to use the cash rate; 0 = no tax." },
+  ...MAIN_METHODS.map((method) => rateField(method, (values) => values.by_method)),
+  { key: "others", label: "Other payment methods", type: "switch", span: 2, hint: "Bank transfer, cheque, SadaPay, NayaPay…", showIf: (values) => values.by_method },
+  ...OTHER_METHODS.map((method) => rateField(method, (values) => values.by_method && values.others)),
+  { key: "is_active", label: "Active", type: "switch", span: 2 },
+]
+
+/** What the form opens with for a tax. */
+function taxForm(tax) {
+  const rates = tax.method_values || {}
+  return {
+    name: tax.name, type: tax.type, value: tax.value, is_active: tax.is_active,
+    by_method: Object.keys(rates).length > 0,
+    others: OTHER_METHODS.some((method) => rates[method] != null),
+    ...Object.fromEntries(Object.entries(rates).map(([method, value]) => [rateKey(method), value])),
+  }
+}
+
+/** The form's method rates as the API takes them, or null when every method pays the cash rate. */
+function methodValues(values) {
+  if (!values.by_method) return null
+  const out = {}
+  for (const method of [...MAIN_METHODS, ...(values.others ? OTHER_METHODS : [])]) {
+    const sent = values[rateKey(method)]
+    if (sent !== undefined && sent !== null && sent !== "") out[method] = Number(sent)
+  }
+  return Object.keys(out).length ? out : null
+}
+
+function checkRates(values, rates) {
+  for (const [label, value] of [["Cash rate", Number(values.value)], ...Object.entries(rates || {}).map(([method, rate]) => [methodLabel(method), rate])]) {
+    if (!(value >= 0)) throw new Error(`${label} cannot be below 0`)
+    if (values.type === "percentage" && value > 100) throw new Error(`${label} cannot be more than 100%`)
+  }
+}
+
+/**
+ * Payment surcharges set before a tax had a rate per method: a till that is not updated adds them on
+ * top of the tax. Shown until they are switched off.
+ */
+function OldSurcharges() {
+  const { user } = useAuth()
+  const { confirmToast, toast } = useToast()
+  const query = useApiList("/api/v1/payment-surcharges")
+  const patch = useBulkPatch()
+  const [saving, setSaving] = useState(false)
+  const active = (query.data?.rows || []).filter((row) => row.is_active)
+  if (!active.length) return null
+  const turnOff = async () => {
+    const ok = await confirmToast({ title: "Turn off the old surcharges?", message: "The tills stop adding them to new bills. Sales already made do not change.", confirmLabel: "Turn off" })
+    if (!ok) return
+    setSaving(true)
+    try {
+      await patch("/api/v1/payment-surcharges/bulk/status", active.map((row) => ({ id: row.id, is_active: false })), "Old surcharges turned off")
+    } catch (err) {
+      toast(err?.message || "Could not turn them off", "error")
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div role="status" className="mb-5 flex flex-wrap items-center gap-4 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800">
+      <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="font-semibold">Old payment surcharges are still on: {active.map((row) => `${methodLabel(row.method)} ${taxRate(row.type, row.charges)}`).join(", ")}</p>
+        <p className="mt-0.5">Some tills may add these on top of the tax, so the customer pays both. Set each method's rate in the tax below, then turn the old ones off.</p>
+      </div>
+      {user?.role === "store_admin" ? <Button variant="ghost" onClick={turnOff} disabled={saving}>{saving ? "Saving…" : "Turn off"}</Button> : null}
+    </div>
+  )
+}
 
 export function TaxesPage() {
   const [form, setForm] = useState(null)
@@ -179,21 +265,30 @@ export function TaxesPage() {
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
-    { key: "value", header: "Rate", align: "right", render: (row) => <span className="font-bold">{row.type === "fixed" ? money(row.value) : `${row.value}%`}</span> },
+    { key: "value", header: "Cash rate", align: "right", render: (row) => <span className="font-bold">{taxRate(row.type, row.value)}</span> },
+    {
+      key: "method_values",
+      header: "Other methods",
+      render: (row) => {
+        const rates = methodRates(row)
+        return rates.length ? <span className="flex flex-wrap gap-1">{rates.map((text) => <Pill key={text} tone="sky" dot={false}>{text}</Pill>)}</span> : <span className="text-slate-500">Same rate</span>
+      },
+    },
     { key: "type", header: "Type", render: (row) => <Pill tone={row.type === "fixed" ? "amber" : "indigo"} dot={false}>{row.type}</Pill> },
     { key: "scope", header: "Applies to", render: (row) => (row.product_scope === "selected" ? `${(row.product_ids || []).length} products` : <Pill tone="emerald" dot={false}>All products</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
     actionsColumn((row) => ({
-      onEdit: () => setForm({ id: row.id, initial: { name: row.name, type: row.type, value: row.value, is_active: row.is_active } }),
+      onEdit: () => setForm({ id: row.id, initial: taxForm(row) }),
       onDelete: () => remove(`/api/v1/taxes/${row.id}`, `tax ${row.name}`),
     })),
   ]
   return (
     <>
+      <OldSurcharges />
       <ListPage
         section="Settings"
         title="Taxes"
-        description="The store taxes charged on sales."
+        description="The store taxes charged on sales. A tax can have another rate for each payment method; only one rate is charged, the one of the method that pays."
         path="/api/v1/taxes"
         columns={columns}
         exportName="taxes"
@@ -201,7 +296,7 @@ export function TaxesPage() {
         kpis={({ rows }) => [
           { label: "Taxes", value: rows.length, icon: Percent },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Percent, tone: "teal" },
-          { label: "Percentage", value: rows.filter((row) => row.type !== "fixed").length, icon: Percent, tone: "indigo" },
+          { label: "Rate by payment method", value: rows.filter((row) => methodRates(row).length).length, icon: CreditCard, tone: "indigo" },
           { label: "Fixed", value: rows.filter((row) => row.type === "fixed").length, icon: Banknote, tone: "amber" },
         ]}
       />
@@ -209,75 +304,15 @@ export function TaxesPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit tax #${form.id}` : "Add Tax"}
-        description={form?.id ? "Change the tax's name, rate or status." : "A new tax is charged on every product."}
+        description={form?.id ? "Change the tax's name, rates or status. Sales already made keep the rate they were charged." : "A new tax is charged on every product."}
         submitLabel={form?.id ? "Save changes" : "Create tax"}
         initial={form?.initial || {}}
-        fields={[
-          { key: "name", label: "Name", required: true, placeholder: "e.g. GST" },
-          { key: "type", label: "Type", type: "select", required: true, options: TYPE_OPTIONS },
-          { key: "value", label: "Value", type: "number", required: true },
-          { key: "is_active", label: "Active", type: "switch" },
-        ]}
-        onSubmit={(values) => {
-          const body = { name: values.name, type: values.type, value: Number(values.value), isActive: Boolean(values.is_active) }
+        fields={TAX_FIELDS}
+        onSubmit={async (values) => {
+          const method_values = methodValues(values)
+          checkRates(values, method_values)
+          const body = { name: values.name, type: values.type, value: Number(values.value), method_values, isActive: Boolean(values.is_active) }
           return form.id ? patch("/api/v1/taxes/bulk", { id: form.id, ...body }, "Tax updated") : post("/api/v1/taxes/bulk", { items: [{ ...body, product_scope: "all" }] }, "Tax created")
-        }}
-      />
-    </>
-  )
-}
-
-// ---------------------------------------------------------------- Settings → Payment surcharges
-
-export function SurchargesPage() {
-  const [form, setForm] = useState(null)
-  const remove = useRemove()
-  const post = usePost()
-  const patch = useBulkPatch()
-  const columns = [
-    { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-    { key: "method", header: "Method", render: (row) => <Badge value={row.method} /> },
-    { key: "charges", header: "Charges", align: "right", render: (row) => <span className="font-bold">{row.type === "fixed" ? money(row.charges) : `${row.charges}%`}</span> },
-    { key: "type", header: "Type", render: (row) => <Pill tone={row.type === "fixed" ? "amber" : "indigo"} dot={false}>{row.type}</Pill> },
-    { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
-    actionsColumn((row) => ({
-      onEdit: () => setForm({ id: row.id, initial: { method: row.method, type: row.type, charges: row.charges, is_active: row.is_active } }),
-      onDelete: () => remove(`/api/v1/payment-surcharges/${row.id}`, `${row.method} surcharge`),
-    })),
-  ]
-  return (
-    <>
-      <ListPage
-        section="Settings"
-        title="Payment Surcharges"
-        description="What each payment method adds to the bill."
-        path="/api/v1/payment-surcharges"
-        columns={columns}
-        exportName="payment-surcharges"
-        actions={<Button onClick={() => setForm({ id: null, initial: { type: "percentage", is_active: true } })}><Plus className="h-4 w-4" /> Add Surcharge</Button>}
-        kpis={({ rows }) => [
-          { label: "Surcharges", value: rows.length, icon: CreditCard },
-          { label: "Active", value: rows.filter((row) => row.is_active).length, icon: CreditCard, tone: "teal" },
-          { label: "Percentage", value: rows.filter((row) => row.type !== "fixed").length, icon: Percent, tone: "indigo" },
-          { label: "Fixed", value: rows.filter((row) => row.type === "fixed").length, icon: Banknote, tone: "amber" },
-        ]}
-      />
-      <FormModal
-        open={Boolean(form)}
-        onClose={() => setForm(null)}
-        title={form?.id ? `Edit surcharge #${form.id}` : "Add Payment Surcharge"}
-        description={form?.id ? "Change what this payment method adds to the bill." : "What a payment method adds on top of its part of the bill."}
-        submitLabel={form?.id ? "Save changes" : "Create surcharge"}
-        initial={form?.initial || {}}
-        fields={[
-          { key: "method", label: "Method", type: "select", required: true, options: PAYMENT_METHODS },
-          { key: "type", label: "Type", type: "select", required: true, options: TYPE_OPTIONS.map((option) => ({ ...option, label: option.value === "fixed" ? "Fixed" : option.label })) },
-          { key: "charges", label: "Charges", type: "number", required: true },
-          { key: "is_active", label: "Active", type: "switch" },
-        ]}
-        onSubmit={(values) => {
-          const body = { method: values.method, type: values.type, charges: Number(values.charges), isActive: Boolean(values.is_active) }
-          return form.id ? patch("/api/v1/payment-surcharges/bulk", { id: form.id, ...body }, "Surcharge updated") : post("/api/v1/payment-surcharges/bulk", { items: [body] }, "Surcharge created")
         }}
       />
     </>
