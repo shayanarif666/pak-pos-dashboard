@@ -11,6 +11,7 @@ import {
   Database,
   FileWarning,
   FolderTree,
+  HandCoins,
   Handshake,
   History,
   KeyRound,
@@ -107,6 +108,7 @@ const storeNav = [
     items: [
       { to: "/suppliers", label: "Suppliers", icon: Handshake },
       { to: "/customers", label: "Customers", icon: UserCircle },
+      { to: "/customer-payments", label: "Udhaar payments", icon: HandCoins },
     ],
   },
   {

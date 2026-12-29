@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { Banknote, Clock, Handshake, KeyRound, Layers, LogIn, LogOut, MapPin, Monitor, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
+import { Banknote, Clock, HandCoins, Handshake, KeyRound, Layers, LogIn, LogOut, MapPin, Monitor, Phone, Plus, User, UserCircle, UserCog, Users, Wallet } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { DataTable } from "../../ui/DataTable.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -14,6 +14,7 @@ import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney, useRowFromList } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
+import { CustomerLedger, Owed, ReceiveButton, ReceivePaymentModal } from "./CustomerPayments.jsx"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, changed, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
 
 /** A date as the value of a datetime-local input (local time, to the minute): "2026-11-20T14:05". */
@@ -181,7 +182,7 @@ const customerSections = (editing) => [
     description: editing ? "What the customer took on credit and still has to pay." : "Only if the customer already owes the store. Otherwise leave it empty.",
     fields: [
       { key: "total_debt", label: "Udhaar given (total)", type: "number", placeholder: "0", hint: "Everything taken on credit." },
-      { key: "remaining_debt", label: "Still owed", type: "number", placeholder: "0", hint: editing ? "What is left to pay." : "What is left to pay. Empty = all of it." },
+      { key: "remaining_debt", label: "Still owed", type: "number", placeholder: "0", hint: editing ? "To correct a mistake. For money paid back, use Receive payment." : "What is left to pay. Empty = all of it." },
       { key: "debt_notes", label: "Udhaar notes", type: "textarea", placeholder: "e.g. Pays on the 1st of every month" },
     ],
   },
@@ -209,19 +210,21 @@ export function CustomersListPage() {
   const post = usePost()
   const patch = useBulkPatch()
   const [form, setForm] = useState(null)
+  const [paying, setPaying] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "name", header: "Name", render: (row) => <PersonCell person={{ name: row.name }} /> },
     { key: "phone", header: "Phone", render: (row) => row.phone || "—" },
     { key: "email", header: "Email", render: (row) => row.email || "—" },
     { key: "total_debt", header: "Udhaar given", align: "right", render: (row) => money(row.total_debt) },
-    { key: "remaining_debt", header: "Still owed", align: "right", render: (row) => (Number(row.remaining_debt) > 0 ? <Money value={row.remaining_debt} className="text-rose-700" /> : <span className="font-semibold text-emerald-700">Settled</span>) },
+    { key: "remaining_debt", header: "Still owed", align: "right", render: (row) => <Owed customer={row} /> },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/customers/${row.id}`, { state: { row } }),
       onEdit: () => setForm({ id: row.id, initial: { ...row } }),
       // Soft delete: the customer leaves the lists; their sales and udhaar ledger stay.
       onDelete: () => remove(`/api/v1/customers/${row.id}`, `customer #${row.id}`),
+      children: Number(row.remaining_debt) > 0 ? <ReceiveButton compact onClick={() => setPaying(row)} /> : null,
     })),
   ]
   return (
@@ -257,24 +260,47 @@ export function CustomersListPage() {
           return form.id ? patch("/api/v1/customers/bulk", { id: form.id, ...body }, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
         }}
       />
+      <ReceivePaymentModal customer={paying} onClose={() => setPaying(null)} />
     </>
   )
 }
 
 export function CustomerDetailPage() {
   const { id } = useParams()
-  const { row, isPending, error, notFound } = useRowFromList("/api/v1/customers", id)
+  // Always read fresh: the balance changes with every payment.
+  const query = useApiOne(`/api/v1/customers/${id}`)
+  const [paying, setPaying] = useState(null)
   return (
-    <DetailState query={{ isPending, error: error || (notFound ? new Error("Customer not found") : null), data: { data: row } }}>
-      {(customer) => (
-        <section className="space-y-5">
-          <PageHeader back={<BackLink to="/customers" label="Customers" />} section={`Customer #${customer.id}`} title={customer.name} description={customer.phone} actions={<Badge value={customer.is_active ? "active" : "inactive"} />} />
-          <StatCards items={[{ label: "Udhaar given", value: money(customer.total_debt), icon: Banknote, tone: "sky" }, { label: "Still owed", value: money(customer.remaining_debt), icon: Wallet, tone: "rose" }]} />
-          <DetailCard title="Customer" icon={UserCircle}>
-            <KeyValues items={[["Name", customer.name], ["Phone", customer.phone], ["Email", customer.email], ["Location", customer.location_id ? `#${customer.location_id}` : "Every location"], ["Notes", customer.debt_notes]]} />
-          </DetailCard>
-        </section>
-      )}
+    <DetailState query={query}>
+      {(record) => {
+        const customer = { ...record, id: record.customer_number, location_id: record.location_number }
+        const owes = Number(customer.remaining_debt) > 0
+        return (
+          <section className="space-y-5">
+            <PageHeader
+              back={<BackLink to="/customers" label="Customers" />}
+              section={`Customer #${customer.id}`}
+              title={customer.name}
+              description={customer.phone}
+              badge={<Badge value={customer.is_active ? "active" : "inactive"} />}
+              actions={owes ? <ReceiveButton onClick={() => setPaying(customer)} /> : null}
+            />
+            <StatCards
+              columns={3}
+              items={[
+                { label: "Still owed", value: money(customer.remaining_debt), hint: owes ? "Left to pay" : "Nothing to pay", icon: Wallet, tone: owes ? "rose" : "emerald" },
+                { label: "Udhaar given", value: money(customer.total_debt), hint: "Everything taken on credit", icon: Banknote, tone: "sky" },
+                { label: "Advance", value: money(customer.advance), hint: "Paid more than owed; the next udhaar uses it", icon: HandCoins, tone: "teal" },
+              ]}
+            />
+            <DetailCard title="Customer" icon={UserCircle}>
+              <KeyValues items={[["Name", customer.name], ["Phone", customer.phone], ["Email", customer.email], ["Location", customer.location_id ? `#${customer.location_id}` : "Every location"], ["Notes", customer.debt_notes]]} />
+            </DetailCard>
+            <CustomerLedger customer={customer} />
+            <ReceivePaymentModal customer={paying} onClose={() => setPaying(null)} />
+          </section>
+        )
+      }}
     </DetailState>
   )
 }

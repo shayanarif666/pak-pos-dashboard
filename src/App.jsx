@@ -59,6 +59,7 @@ import * as Catalog from "./pages/store2/CatalogPages.jsx"
 import * as DI from "./pages/store2/DiscountInventoryPages.jsx"
 import * as People from "./pages/store2/PeoplePages.jsx"
 import * as Cash from "./pages/store2/CashPages.jsx"
+import { CustomerPaymentsPage } from "./pages/store2/CustomerPayments.jsx"
 import * as Account from "./pages/store2/AccountPages.jsx"
 import * as Reports from "./pages/store2/ReportingPages.jsx"
 
@@ -161,6 +162,7 @@ export default function App() {
             {/* People */}
             <Route path="suppliers/:id" element={<People.SupplierDetailPage />} />
             <Route path="suppliers" element={<People.SuppliersListPage />} />
+            <Route path="customer-payments" element={<CustomerPaymentsPage />} />
             <Route path="customers/:id" element={<People.CustomerDetailPage />} />
             <Route path="customers" element={<People.CustomersListPage />} />
             <Route path="locations/:id" element={<People.LocationDetailPage />} />
