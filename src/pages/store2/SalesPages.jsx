@@ -19,6 +19,22 @@ const ORDER_STATUS = [
   { value: "cancelled", label: "Cancelled / voided" },
 ]
 
+const PAYMENT_BADGE = { partial: ["Partly paid", "amber"], pending: ["Not paid", "amber"], failed: ["Payment failed", "rose"] }
+/**
+ * An order's status, and its payment only where that says something more (a sale that still stands):
+ * a refunded, voided, cancelled or pending order would say the same thing twice. withPaid: "Paid" is shown too.
+ */
+function OrderBadges({ order, withPaid = false }) {
+  const stands = ["completed", "partial_refunded"].includes(order.order_status)
+  const [text, tone] = (stands && PAYMENT_BADGE[order.payment_status]) || []
+  return (
+    <>
+      <Badge value={order.order_status} />
+      {text ? <Pill tone={tone}>{text}</Pill> : stands && withPaid && order.payment_status === "paid" ? <Badge value="paid" /> : null}
+    </>
+  )
+}
+
 // ---------------------------------------------------------------- Orders History
 
 export function OrdersListPage() {
@@ -34,8 +50,7 @@ export function OrdersListPage() {
       header: "Status",
       render: (row) => (
         <span className="flex flex-wrap gap-1.5">
-          <Badge value={row.order_status} />
-          {row.payment_status && row.payment_status !== "paid" ? <Badge value={row.payment_status} /> : null}
+          <OrderBadges order={row} />
         </span>
       ),
     },
@@ -153,8 +168,7 @@ export function OrderDetailPage() {
               description={`${dateTime(order.placed_at)} · ${order.location?.name || ""}`}
               actions={
                 <span className="flex flex-wrap gap-2">
-                  <Badge value={order.order_status} />
-                  <Badge value={order.payment_status} />
+                  <OrderBadges order={order} withPaid />
                   {order.is_custom ? <Pill tone="fuchsia">Custom sale</Pill> : null}
                 </span>
               }
