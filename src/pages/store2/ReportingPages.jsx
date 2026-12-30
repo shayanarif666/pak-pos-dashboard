@@ -14,7 +14,7 @@ import { DateFilter, FilterBar, Popover, QuickFilter } from "../../ui/FilterBar.
 import { PageHeader, KpiCard } from "../../ui/PageHeader.jsx"
 import { BackLink, DetailCard } from "../../ui/Detail.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
-import { Badge, money } from "../../ui/cells.jsx"
+import { Badge, MethodBadge, money } from "../../ui/cells.jsx"
 import { formatNumber } from "../../ui/Currency.jsx"
 import { formatDateTime } from "../../ui/format.js"
 import { methodLabel, taxRate } from "../../ui/taxText.js"
@@ -350,6 +350,23 @@ const COUNT_KEYS = {
   variance: ["batches_with_variance"],
 }
 
+// ---- badges: every column that holds one of a few fixed words (role, status, type, method, level, channel)
+const BADGE_KEY = /(^|_)(role|status|type|method|channel|level)$/i
+// A reason is a badge when it is one of the stock reasons; one typed by the cashier stays text.
+const LOSS_REASONS = new Set(["damage", "theft", "expiry", "waste"])
+/** Colours of the words only the reports use (the others: statusTone in ui/Pill.jsx). */
+const BADGE_TONE = {
+  on_duty: "emerald", clocked_out: "zinc", no_sales: "zinc", none: "zinc", expiry: "amber",
+  pack: "blue", loose: "cyan", weight: "violet",
+  percentage: "sky", fixed: "indigo",
+  store: "brand", category: "fuchsia", product: "blue", variant: "cyan", bulk: "amber", bundle: "violet", manual: "orange", order: "teal",
+}
+function ReportBadge({ name, value }) {
+  const word = String(value).toLowerCase()
+  if (/method/i.test(name)) return <MethodBadge method={word} />
+  return <Badge value={word} tone={BADGE_TONE[word]}>{({ pos: "POS", ok: "OK" })[word]}</Badge>
+}
+
 function formatValue(key, value, row = null, counts = []) {
   if (value === null || value === undefined || value === "") return <span className="text-slate-400">—</span>
   if (typeof value === "number" && counts.includes(key)) return formatNumber(value)
@@ -362,7 +379,8 @@ function formatValue(key, value, row = null, counts = []) {
   if (typeof value === "number" && row?.metric && ["current", "previous", "change"].includes(key)) return /^(orders|units)/i.test(row.metric) ? formatNumber(value) : money(value)
   if (key === "by_method" && row) return byMethodText(row) || <span className="text-slate-400">—</span>
   if (key === "rate" && row?.type === "fixed") return money(value)
-  if (typeof value === "boolean") return <Badge value={value ? "yes" : "no"} />
+  if (typeof value === "boolean") return <Badge value={value ? "yes" : "no"} tone={value ? "emerald" : "zinc"} />
+  if (Array.isArray(value) && /methods$/i.test(key)) return value.length ? <span className="flex flex-wrap gap-1">{value.map((method) => <ReportBadge key={method} name="method" value={method} />)}</span> : <span className="text-slate-400">—</span>
   if (Array.isArray(value)) return value.map((entry) => (typeof entry === "object" ? Object.values(entry).join(" ") : entry)).join(", ")
   if (typeof value === "object") return Object.entries(value).map(([k, v]) => `${prettyKey(k)}: ${typeof v === "number" ? formatNumber(v) : v ?? "—"}`).join(" · ")
   if (typeof value === "number") {
@@ -375,7 +393,7 @@ function formatValue(key, value, row = null, counts = []) {
     return formatNumber(value)
   }
   if (DATE_KEY.test(key) && !Number.isNaN(Date.parse(value)) && String(value).length > 9) return String(value).length === 10 ? value : formatDateTime(value)
-  if (/status|type|method|channel|level/i.test(key)) return <Badge value={value} />
+  if (BADGE_KEY.test(key) || (key === "reason" && LOSS_REASONS.has(value))) return <ReportBadge name={key} value={value} />
   return String(value)
 }
 
