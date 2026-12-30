@@ -514,21 +514,35 @@ const categoryFields = (locations) => [
   { key: "name", label: "Name", required: true, span: 2 },
   { key: "tax_name", label: "Tax name", placeholder: "e.g. GST" },
   { key: "tax_type", label: "Tax type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-  { key: "tax_value", label: "Tax value", type: "number" },
+  { key: "tax_value", label: "Tax value", type: "number", span: 2 },
   { key: "discount_name", label: "Discount name" },
   { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-  { key: "discount_value", label: "Discount value", type: "number" },
+  { key: "discount_value", label: "Discount value", type: "number", span: 2 },
   { key: "location_scope", label: "Sold at", type: "select", required: true, options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
   { key: "is_active", label: "Active", type: "switch" },
   { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this category is sold at." },
 ]
-function categoryBody(values) {
-  const body = compact({ name: values.name, tax_name: values.tax_name, tax_type: values.tax_type, discount_name: values.discount_name, discount_type: values.discount_type, location_scope: values.location_scope || "all" })
-  if (values.tax_value !== undefined && values.tax_value !== "") body.tax_value = Number(values.tax_value)
-  if (values.discount_value !== undefined && values.discount_value !== "") body.discount_value = Number(values.discount_value)
+const CATEGORY_LEVY_KEYS = ["tax_name", "tax_type", "tax_value", "discount_name", "discount_type", "discount_value"]
+/** The body of the form. An edit (initial) sends the whole tax and discount, so an emptied one is removed. */
+function categoryBody(values, initial = null) {
+  const body = compact({ name: values.name, location_scope: values.location_scope || "all" })
+  for (const key of CATEGORY_LEVY_KEYS) {
+    const text = String(values[key] ?? "").trim()
+    if (text) body[key] = key.endsWith("_value") ? Number(text) : text
+    else if (initial) body[key] = null
+  }
   if (body.location_scope === "selected") body.location_ids = (Array.isArray(values.location_ids) ? values.location_ids : []).map(Number).filter(Boolean)
   if (values.is_active !== undefined) body.isActive = Boolean(values.is_active)
   return body
+}
+
+const CATEGORY_SORT = {
+  param: "sort",
+  options: [
+    { value: "id_asc", label: "Category # ascending" },
+    { value: "id_desc", label: "Category # descending" },
+    { value: "name", label: "Name A to Z" },
+  ],
 }
 
 export function CategoriesListPage() {
@@ -546,7 +560,7 @@ export function CategoriesListPage() {
     { key: "active", header: "Active", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/categories/${row.id}`),
-      onEdit: () => setForm({ id: row.id, initial: { name: row.name, location_scope: row.sold_at?.scope || "all", location_ids: (row.sold_at?.locations || []).map((loc) => String(loc.id)), is_active: row.status === "active" } }),
+      onEdit: () => setForm({ id: row.id, initial: { name: row.name, ...Object.fromEntries(CATEGORY_LEVY_KEYS.map((key) => [key, row[key] ?? ""])), location_scope: row.sold_at?.scope || "all", location_ids: (row.sold_at?.locations || []).map((loc) => String(loc.id)), is_active: row.status === "active" } }),
       onDelete: () => remove(`/api/v1/categories/${row.id}`, `category #${row.id}`),
     })),
   ]
@@ -560,6 +574,7 @@ export function CategoriesListPage() {
         columns={columns}
         search={{ param: "q", placeholder: "Search categories" }}
         filters={[{ key: "isActive", label: "Active", type: "select", options: ACTIVE_OPTIONS }, LOCATIONS_FILTER]}
+        sort={CATEGORY_SORT}
         exportName="categories"
         to={(row) => `/categories/${row.id}`}
         selection={{ selected, onChange: setSelected, actions: (keys) => <BulkStatusActions path="/api/v1/categories/bulk" keys={keys} noun="categories" onDone={() => setSelected([])} /> }}
@@ -568,11 +583,11 @@ export function CategoriesListPage() {
             <Plus className="h-4 w-4" /> Add Category
           </Button>
         }
-        kpis={({ rows, pagination }) => [
-          { label: "Categories", value: pagination?.total ?? rows.length, icon: FolderTree },
-          { label: "Sold everywhere", value: rows.filter((row) => row.sold_at?.scope !== "selected").length, icon: MapPin, tone: "sky" },
-          { label: "Active", value: rows.filter((row) => row.status === "active").length, icon: Tag, tone: "teal" },
-          { label: "Selected", value: selected.length, icon: Boxes, tone: "amber" },
+        kpis={({ summary }) => [
+          { label: "Total Categories", value: summary?.total ?? "—", icon: FolderTree },
+          { label: "Sold All Locations", value: summary?.all_locations ?? "—", icon: MapPin, tone: "sky" },
+          { label: "Active", value: summary?.active ?? "—", icon: CheckCircle2, tone: "teal" },
+          { label: "Inactive", value: summary?.inactive ?? "—", icon: Ban, tone: "rose" },
         ]}
       />
       <FormModal
@@ -583,7 +598,7 @@ export function CategoriesListPage() {
         submitLabel={form?.id ? "Save changes" : "Create category"}
         initial={form?.initial || {}}
         fields={categoryFields(locations)}
-        onSubmit={(values) => (form?.id ? patch("/api/v1/categories/bulk", { id: form.id, ...categoryBody(values) }, "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
+        onSubmit={(values) => (form?.id ? patch("/api/v1/categories/bulk", { id: form.id, ...categoryBody(values, form.initial) }, "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
       />
     </>
   )

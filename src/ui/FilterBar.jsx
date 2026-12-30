@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { CalendarRange, Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react"
+import { ArrowUpDown, CalendarRange, Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react"
 
 /*
  * The filter bar above a list: a search box, the first filters as quick dropdowns ("Status: All ▾"),
@@ -258,11 +258,41 @@ export function DateFilter({ from, to, onChange, label = "Date" }) {
   )
 }
 
+/** The order of the list: always one of the options ({ value, label }). */
+function SortMenu({ options, value, onChange }) {
+  return (
+    <Popover
+      width="w-60"
+      button={({ open, toggle }) => (
+        <button type="button" onClick={toggle} aria-expanded={open} className={triggerClass(false)}>
+          <ArrowUpDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
+          <span className="text-slate-500">Sort:</span>
+          <span className="font-medium">{options.find((option) => option.value === value)?.label}</span>
+          <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <ul>
+          {options.map((option) => (
+            <li key={option.value}>
+              <button type="button" aria-pressed={option.value === value} onClick={() => { onChange(option.value); close() }} className="flex w-full items-center justify-between gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-50">
+                {option.label}
+                {option.value === value ? <Check className="h-4 w-4 text-brand-700" /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Popover>
+  )
+}
+
 /**
  * The bar: search (the page applies it as the user types; Enter at once; searching = a spinner), up to `quick` filters as dropdowns, the date
- * dropdown and More filters (onMore opens the full drawer). onChange(key, value) sets one filter.
+ * dropdown, the sort menu (sort = { options, value, onChange }) and More filters (onMore opens the full drawer). onChange(key, value) sets one filter.
  */
-export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, lookups = {}, quick = 4, dateRange = false, onChange, onDates, onMore, chips = [], onClearChip, onClearAll }) {
+export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, lookups = {}, quick = 4, dateRange = false, sort = null, onChange, onDates, onMore, chips = [], onClearChip, onClearAll }) {
   const quickFilters = filters.slice(0, quick)
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
@@ -298,6 +328,7 @@ export function FilterBar({ search, text, setText, onSearch, searching = false, 
           <QuickFilter key={filter.key} filter={filter} options={filter.options || lookups[filter.type] || []} value={values[filter.key]} onChange={(next) => onChange(filter.key, next)} />
         ))}
         {dateRange ? <DateFilter from={values.from} to={values.to} onChange={onDates} /> : null}
+        {sort ? <SortMenu {...sort} /> : null}
         {filters.length || dateRange ? (
           <button type="button" onClick={onMore} className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
             <SlidersHorizontal className="h-4 w-4" />

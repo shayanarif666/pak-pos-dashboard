@@ -54,6 +54,7 @@ async function fetchAll(path, params) {
  *   dateRange:   true = from / to are sent
  *   to(row):     the detail page of a row (a click opens it, the row is handed over)
  *   kpis(page):  KPI cards from the loaded page ({ rows, pagination })
+ *   sort:        { param, options: [{ value, label }] } — a sort menu; the first option is the default
  *   exportName:  the export file name (null = no Export menu)
  *   exportPath:  the API the export reads (default: path) — e.g. the full detail list behind a short one
  *   exportRows:  rows => the rows to save (default: as the API gives them)
@@ -70,6 +71,7 @@ export function ListPage({
   filters = [],
   quickFilters = 4,
   dateRange = false,
+  sort = null,
   to = null,
   kpis = null,
   actions = null,
@@ -88,12 +90,14 @@ export function ListPage({
   const [text, setText] = useState("")
   const [applied, setApplied] = useState("")
   const [drawer, setDrawer] = useState(false)
+  const [order, setOrder] = useState(sort?.options[0].value)
 
   const query = useMemo(() => {
     const out = { ...baseParams, ...filterParams(filters, values, dateRange) }
     if (search && applied) out[search.param] = applied
+    if (sort) out[sort.param] = order
     return out
-  }, [baseParams, filters, values, dateRange, search, applied])
+  }, [baseParams, filters, values, dateRange, search, applied, sort, order])
 
   const list = useApiList(path, { ...query, page: paging.page, limit: paging.limit })
   const rows = list.data?.rows || []
@@ -104,7 +108,7 @@ export function ListPage({
     staff: useLookup("staff", filters.some((filter) => filter.type === "staff")),
   }
   const chips = filterChips(filters, values, lookups)
-  const showBar = Boolean(search) || filters.length > 0 || dateRange
+  const showBar = Boolean(search) || filters.length > 0 || dateRange || Boolean(sort)
   const toFirstPage = () => setPaging((current) => ({ ...current, page: 1 }))
   const applySearch = (next) => {
     if (next.trim() === applied) return
@@ -162,6 +166,16 @@ export function ListPage({
           values={values}
           lookups={lookups}
           dateRange={dateRange}
+          sort={
+            sort && {
+              options: sort.options,
+              value: order,
+              onChange: (next) => {
+                setOrder(next)
+                toFirstPage()
+              },
+            }
+          }
           onChange={setValue}
           onDates={({ from, to: until }) => {
             setValues((current) => {
