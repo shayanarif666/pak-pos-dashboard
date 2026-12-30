@@ -10,7 +10,6 @@ import { PAYMENT_METHODS } from "../../ui/format.js"
 import { Badge, DateCell, IdChip, MethodBadge, Money, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
 import { useApiList } from "../../lib/apiList.js"
 import { apiDelete, apiPost, sessionStoreId } from "../../lib/http.js"
-import { useAuth } from "../../auth/AuthContext.jsx"
 import { LOCATIONS_FILTER, compact, useRefreshAll } from "./common.jsx"
 
 const PATH = "/api/v1/customers/payments"
@@ -69,7 +68,7 @@ function BatchLine({ batch }) {
 
 /** What the picked batch means for this payment. */
 function batchHint({ batch, method }) {
-  if (!batch) return `If none is selected: your own open batch, received by you.${method === "cash" ? " If you have no open batch, the cash is not counted in any drawer." : ""}`
+  if (!batch) return "The payment is saved in the name of the batch's staff member."
   const by = batch.staff?.name ? `Received by ${batch.staff.name}.` : ""
   if (method !== "cash") return `${by} Not cash, so the drawer does not change.`
   return batch.status === "closed" ? `${by} This batch is closed: the cash changes its expected cash and variance.` : `${by} The cash goes into this drawer.`
@@ -77,13 +76,9 @@ function batchHint({ batch, method }) {
 
 /** Takes an udhaar payment. customer: { id (number), name, remaining_debt }, null = closed. */
 export function ReceivePaymentModal({ customer, onClose }) {
-  const { user } = useAuth()
-  const isAdmin = user?.role === "store_admin"
   const { toast } = useToast()
   const refresh = useRefreshAll()
   const open = Boolean(customer)
-  const locations = useApiList("/api/v1/locations/lists", { limit: 200 }, { enabled: open && isAdmin })
-  const locationOptions = (locations.data?.rows || []).map((row) => ({ value: String(row.id), label: row.name }))
   const owed = Number(customer?.remaining_debt || 0)
 
   // One id per opened form: pressing Save again after a lost reply never takes the money twice.
@@ -98,14 +93,12 @@ export function ReceivePaymentModal({ customer, onClose }) {
     const at = new Date(values.paid_at)
     if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")
     if (at.getTime() > Date.now() + 60000) throw new Error("The time cannot be in the future")
-    const batch = values.batch || null
+    const { batch } = values
     const storeId = sessionStoreId()
     const json = await apiPost(
       `${PATH}/bulk`,
       {
         ...(storeId != null ? { storeId } : {}),
-        // A batch has its own location.
-        ...(values.location_id && !batch ? { locationId: Number(values.location_id) } : {}),
         items: [
           compact({
             local_id: localId,
@@ -114,9 +107,9 @@ export function ReceivePaymentModal({ customer, onClose }) {
             method: values.method,
             // Untouched = now, as the server sees it.
             paid_at: values.paid_at === paidAt ? null : at.toISOString(),
-            // Taken in a batch: by the staff member whose batch it is.
-            batch_id: batch?.id ?? null,
-            staff_id: batch?.staff?.id ?? null,
+            // Taken at the batch's location, by the staff member whose batch it is.
+            batch_id: batch.id,
+            staff_id: batch.staff?.id ?? null,
             note: String(values.note || "").trim(),
           }),
         ],
@@ -161,8 +154,7 @@ export function ReceivePaymentModal({ customer, onClose }) {
           title: "Received at",
           description: "The batch (shift) the money was taken in. Cash also goes into its drawer.",
           fields: [
-            { key: "batch", label: "Batch", type: "paged", path: "/api/v1/batches", placeholder: "Select Batch", span: 2, labelOf: batchLabel, renderRow: (row) => <BatchLine batch={row} />, hint: batchHint },
-            ...(isAdmin ? [{ key: "location_id", label: "Location", type: "select", options: locationOptions, placeholder: "Default location", span: 2, showIf: (values) => !values.batch }] : []),
+            { key: "batch", label: "Batch", type: "paged", required: true, path: "/api/v1/batches", placeholder: "Select Batch", emptyText: "No batches yet. Open a batch first (Batches page).", span: 2, labelOf: batchLabel, renderRow: (row) => <BatchLine batch={row} />, hint: batchHint },
           ],
         },
       ]}

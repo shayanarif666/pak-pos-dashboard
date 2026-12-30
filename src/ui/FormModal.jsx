@@ -113,7 +113,7 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
       )
     }
     if (field.type === "paged") {
-      return <PagedSelect key={field.key} {...common} path={field.path} params={field.params} placeholder={field.placeholder} labelOf={field.labelOf} renderRow={field.renderRow} row={values[field.key] || null} onPick={(row) => set(field.key, row)} />
+      return <PagedSelect key={field.key} {...common} required={field.required} emptyText={field.emptyText} path={field.path} params={field.params} placeholder={field.placeholder} labelOf={field.labelOf} renderRow={field.renderRow} row={values[field.key] || null} onPick={(row) => set(field.key, row)} />
     }
     if (field.type === "pin") {
       return (

@@ -11,10 +11,10 @@ const PANEL_ROOM = 300
 /**
  * A dropdown over a long API list: 20 rows at first, 20 more each time the list is scrolled near its end.
  *   path, params: the list
- *   row / onPick(row | null): the picked row (null = the empty choice)
+ *   row / onPick(row | null): the picked row (null = the empty choice; required: the list has none)
  *   labelOf(row): its text in the closed box; renderRow(row): its line in the list
  */
-export function PagedSelect({ label, hint, className = "", path, params = {}, row = null, onPick, labelOf, renderRow = labelOf, placeholder = "Choose…", emptyText = "Nothing here yet." }) {
+export function PagedSelect({ label, hint, className = "", path, params = {}, row = null, required = false, onPick, labelOf, renderRow = labelOf, placeholder = "Choose…", emptyText = "Nothing here yet." }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState(null)
@@ -31,7 +31,7 @@ export function PagedSelect({ label, hint, className = "", path, params = {}, ro
   })
   // A row added meanwhile moves the pages on by one: never list a row twice.
   const rows = [...new Map((query.data?.pages || []).flatMap((page) => page.data || []).map((item) => [item.id, item])).values()]
-  const choices = [null, ...rows]
+  const choices = required ? rows : [null, ...rows]
 
   const more = () => {
     if (query.hasNextPage && !query.isFetchingNextPage) query.fetchNextPage()
@@ -90,7 +90,7 @@ export function PagedSelect({ label, hint, className = "", path, params = {}, ro
       setActive(next)
     } else if (event.key === "Enter" && open) {
       event.preventDefault()
-      pick(choices[active])
+      if (choices[active] !== undefined) pick(choices[active])
     }
     return undefined
   }
