@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { AlertTriangle, Banknote, Building2, Copy, CreditCard, Crown, Globe2, Hash, KeyRound, MapPin, Monitor, Percent, Plus, Receipt, ShieldCheck, Store, Users } from "lucide-react"
+import { AlertTriangle, Banknote, Building2, Copy, CreditCard, Crown, Globe2, Hash, KeyRound, MapPin, Monitor, Percent, Plus, Receipt, Store, Users } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { ListPage } from "../../ui/ListPage.jsx"
@@ -8,7 +8,7 @@ import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { Badge, DateCell, IdChip, Money, Pill, dateTime, money } from "../../ui/cells.jsx"
+import { Badge, IdChip, Money, Pill, dateTime, money } from "../../ui/cells.jsx"
 import { PAYMENT_METHODS } from "../../ui/format.js"
 import { methodLabel, methodRates, taxRate } from "../../ui/taxText.js"
 
@@ -22,43 +22,63 @@ import { useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 
 // ---------------------------------------------------------------- Billings
 
-const PLAN_TONES = ["emerald", "violet", "amber", "sky", "rose", "indigo"]
-function PlanBadge({ plan }) {
-  if (!plan) return "—"
-  const tone = PLAN_TONES[String(plan.name).length % PLAN_TONES.length]
+const DAY_MS = 86400000
+const shortDay = (value) => (value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—")
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
+
+/** Full days left, as the countdown at the top of the page counts them, and how much of the period is gone (0–100). */
+function licenseTime(license) {
+  const start = new Date(license.starts_at).getTime()
+  const end = new Date(license.expires_at).getTime()
+  const left = end - Date.now()
+  const days = Math.floor(Math.abs(left) / DAY_MS)
+  const used = end > start ? Math.min(100, Math.max(0, ((Date.now() - start) / (end - start)) * 100)) : 100
+  if (left <= 0) return { used: 100, over: true, soon: false, text: days ? `Ended ${count(days, "day")} ago` : "Ended today" }
+  return { used, over: false, soon: days < 7, text: days ? `${count(days, "day")} left` : "Less than a day left" }
+}
+
+const STOPPED = {
+  suspended: (license) => `Your license is suspended${license.suspended_reason ? `: ${license.suspended_reason}` : ""}. The tills cannot sell until it is active again.`,
+  revoked: (license) => `Your license was revoked${license.revoked_reason ? `: ${license.revoked_reason}` : ""}. Contact support.`,
+  expired: () => "Your plan has ended. Renew it to keep the tills selling.",
+}
+
+function Notice({ tone, children }) {
+  const look = tone === "red" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800"
   return (
-    <Pill tone={tone} className="px-3 py-1.5 text-[13px]">
-      <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-      {plan.name}
-      {plan.type ? <span className="opacity-70">· {plan.type}</span> : null}
-    </Pill>
+    <p role="status" className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm ${look}`}>
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
+    </p>
   )
 }
 
-const DAY_MS = 86400000
-const shortDay = (value) => (value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—")
-
-/** "in 18 days" / "today" / "3 days ago" for an expiry date, with its tone. */
-function expiryText(value) {
-  if (!value) return { text: "—", tone: "text-slate-500" }
-  const days = Math.ceil((new Date(value).getTime() - Date.now()) / DAY_MS)
-  if (days < 0) return { text: `Expired ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} ago`, tone: "text-red-600" }
-  if (days === 0) return { text: "Expires today", tone: "text-red-600" }
-  return { text: `${days} ${days === 1 ? "day" : "days"} left`, tone: days <= 7 ? "text-amber-700" : "text-slate-500" }
+/** One fact on the right of the plan card: an icon, a label, the value and a line under it. */
+function PlanFact({ icon: Icon, label, value, children }) {
+  return (
+    <div className="flex items-start gap-3.5 px-5 py-5 sm:px-6">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Icon className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-slate-500">{label}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-lg font-semibold tabular-nums text-slate-900">{value}</p>
+        {children}
+      </div>
+    </div>
+  )
 }
 
-/** The store's current license (GET /api/v1/licenses/me): key, status, plan, dates, tills bound. */
-function LicenseCard() {
+/** The store's plan now (GET /api/v1/licenses/me): days left, last payment, tills and the license key. */
+function PlanCard({ last }) {
   const { toast } = useToast()
   const query = useApiOne("/api/v1/licenses/me")
   const license = query.data?.data
   if (query.isPending) {
-    return <div className="h-[132px] animate-pulse rounded-xl border border-slate-200 bg-white" />
+    return <div className="h-[290px] animate-pulse rounded-xl border border-slate-200 bg-white" />
   }
   if (!license) {
     return (
       <div className="flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-5 py-4 text-sm text-slate-600">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><KeyRound className="h-[18px] w-[18px]" /></span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><KeyRound className="h-[18px] w-[18px]" /></span>
         <span>
           <span className="block font-medium text-slate-900">No license yet</span>
           {query.error?.message && query.error.status !== 404 ? query.error.message : "Your store gets its license key when the plan is activated. Contact support to activate it."}
@@ -66,19 +86,12 @@ function LicenseCard() {
       </div>
     )
   }
-  const expiry = expiryText(license.expires_at)
-  const bound = Number(license.device_count || 0)
+  const time = licenseTime(license)
+  const used = Number(license.device_count || 0)
   const limit = Number(license.plan?.max_devices || 0)
-  const notice =
-    license.status === "suspended"
-      ? { tone: "border-red-200 bg-red-50 text-red-700", text: `License suspended${license.suspended_reason ? `: ${license.suspended_reason}` : ""}. The tills cannot sell until it is active again.` }
-      : license.status === "revoked"
-        ? { tone: "border-red-200 bg-red-50 text-red-700", text: `License revoked${license.revoked_reason ? `: ${license.revoked_reason}` : ""}.` }
-        : license.status === "expired"
-          ? { tone: "border-red-200 bg-red-50 text-red-700", text: "License expired. Renew the plan to keep the tills selling." }
-          : expiry.tone === "text-amber-700"
-            ? { tone: "border-amber-200 bg-amber-50 text-amber-800", text: `License ends on ${shortDay(license.expires_at)} — renew the plan before then.` }
-            : null
+  const free = Math.max(0, limit - used)
+  const stopped = STOPPED[license.status]?.(license) || (time.over ? STOPPED.expired() : null)
+  const type = last?.plan?.name === license.plan?.name ? last?.plan?.type : null
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(license.license_key)
@@ -88,52 +101,65 @@ function LicenseCard() {
     }
   }
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><ShieldCheck className="h-[18px] w-[18px]" /></span>
-          <h2 className="text-sm font-semibold text-slate-900">License</h2>
-          <Badge value={license.status} />
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+        <div className="space-y-6 px-5 py-6 sm:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm text-slate-500">Your plan</p>
+              <h2 className="mt-0.5 text-2xl font-semibold tracking-tight text-slate-900">
+                {license.plan?.name || "—"}
+                {type ? <span className="ml-2 text-base font-normal capitalize text-slate-500">{type}</span> : null}
+              </h2>
+            </div>
+            <Badge value={license.status} />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <p className={`text-lg font-semibold ${time.over ? "text-red-600" : time.soon ? "text-amber-700" : "text-slate-900"}`}>{time.text}</p>
+              <p className="text-sm text-slate-600">{time.over ? "Ended" : "Ends"} on <span className="font-medium text-slate-900">{shortDay(license.expires_at)}</span></p>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Plan period used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(time.used)}>
+              <div className={`h-full rounded-full ${time.over ? "bg-red-600" : time.soon ? "bg-amber-500" : "bg-brand-600"}`} style={{ width: `${Math.max(2, time.used)}%` }} />
+            </div>
+            <p className="mt-2 text-sm text-slate-500">
+              Started on {shortDay(license.starts_at)}
+              {license.grace_days ? ` · includes ${count(license.grace_days, "extra day")}` : ""}
+            </p>
+          </div>
+          {stopped ? <Notice tone="red">{stopped}</Notice> : time.soon ? <Notice tone="amber">Renew before {shortDay(license.expires_at)} so the tills do not stop.</Notice> : null}
         </div>
-        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 py-1 pl-3 pr-1">
-          <KeyRound className="h-4 w-4 shrink-0 text-slate-400" />
-          <code className="truncate font-mono text-sm text-slate-900">{license.license_key}</code>
-          <button type="button" onClick={copy} title="Copy license key" aria-label="Copy license key" className="rounded-md p-1.5 text-slate-500 transition hover:bg-white hover:text-brand-700">
-            <Copy className="h-4 w-4" />
-          </button>
+        <div className="divide-y divide-slate-100 border-t border-slate-100 lg:border-l lg:border-t-0">
+          <PlanFact icon={Banknote} label={last && last.status !== "paid" ? "Latest bill" : "Last payment"} value={last ? <>{money(last.amount, last.currency)}<Badge value={last.status} /></> : "None yet"}>
+            {last ? <p className="mt-0.5 text-sm text-slate-500">{[last.method, last.paid_at ? shortDay(last.paid_at) : null].filter(Boolean).join(" · ") || "—"}</p> : null}
+          </PlanFact>
+          <PlanFact icon={Monitor} label="Tills connected" value={limit ? `${used} of ${limit}` : used}>
+            {limit ? <p className={`mt-0.5 text-sm ${free ? "text-slate-500" : "text-amber-700"}`}>{free ? `You can connect ${free} more` : "Every till on this plan is in use"}</p> : null}
+          </PlanFact>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 md:grid-cols-3 xl:grid-cols-5">
-        <div>
-          <dt className="text-xs font-medium text-slate-500">Plan</dt>
-          <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-slate-900"><Crown className="h-3.5 w-3.5 text-amber-500" />{license.plan?.name || "—"}</dd>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-medium text-slate-900"><KeyRound className="h-4 w-4 text-slate-500" aria-hidden="true" />License key</p>
+          <p className="mt-0.5 text-sm text-slate-500">Enter it on a new till to connect it to your store.</p>
         </div>
-        <div>
-          <dt className="text-xs font-medium text-slate-500">Started</dt>
-          <dd className="mt-0.5 text-sm font-medium text-slate-900">{shortDay(license.starts_at)}</dd>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <code className="break-all font-mono text-[15px] font-medium text-slate-900">{license.license_key}</code>
+          <Button type="button" variant="ghost" onClick={copy}><Copy className="h-4 w-4" aria-hidden="true" />Copy</Button>
         </div>
-        <div>
-          <dt className="text-xs font-medium text-slate-500">Expires</dt>
-          <dd className="mt-0.5 text-sm font-medium text-slate-900">{shortDay(license.expires_at)}</dd>
-          <dd className={`text-xs ${expiry.tone}`}>{expiry.text}</dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-slate-500">Tills bound</dt>
-          <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-slate-900"><Monitor className="h-3.5 w-3.5 text-slate-400" />{limit ? `${bound} of ${limit}` : bound}</dd>
-          {limit ? (
-            <dd className="mt-1.5 h-1.5 w-full max-w-[9rem] rounded-full bg-slate-100">
-              <span className={`block h-1.5 rounded-full ${bound >= limit ? "bg-amber-500" : "bg-brand-600"}`} style={{ width: `${Math.min(100, (bound / limit) * 100)}%` }} />
-            </dd>
-          ) : null}
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-slate-500">Grace period</dt>
-          <dd className="mt-0.5 text-sm font-medium text-slate-900">{license.grace_days ? `${license.grace_days} days` : "None"}</dd>
-        </div>
-      </dl>
-      {notice ? <p className={`mx-5 mb-4 rounded-lg border px-3.5 py-2.5 text-sm ${notice.tone}`}>{notice.text}</p> : null}
+      </div>
     </div>
   )
+}
+
+/** "Rs 6,000 paid" + "Rs 2,000 pending" of the payments (a total per currency). */
+function paymentTotals(rows) {
+  const sum = (status) => {
+    const totals = new Map()
+    for (const row of rows) if (row.status === status) totals.set(row.currency || "PKR", (totals.get(row.currency || "PKR") || 0) + Number(row.amount || 0))
+    return [...totals].map(([currency, total]) => money(total, currency)).join(" + ")
+  }
+  return [count(rows.length, "payment"), sum("paid") && `${sum("paid")} paid`, sum("pending") && `${sum("pending")} pending`].filter(Boolean).join(" · ")
 }
 
 export function BillingsPage() {
@@ -141,32 +167,26 @@ export function BillingsPage() {
   const rows = query.data?.data || []
   return (
     <section className="space-y-5">
-      <PageHeader section="Billings" title="Billings" description="The store's plan payments: which plan, the period it covers and how it was paid." />
-      <LicenseCard />
-      <StatCards
-        items={[
-          { label: "Payments", value: rows.length, icon: Receipt },
-          { label: "Paid", value: money(rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.amount || 0), 0), rows[0]?.currency || "PKR"), icon: Banknote, tone: "teal" },
-          { label: "Pending", value: rows.filter((row) => row.status === "pending").length, icon: CreditCard, tone: "amber" },
-          { label: "Current plan", value: rows[0]?.plan?.name || "—", hint: rows[0] ? `Until ${new Date(rows[0].period_end).toLocaleDateString()}` : null, icon: Crown, tone: "violet" },
-        ]}
-      />
+      <PageHeader section="Billings" title="Billings" description="Your plan, when it ends, and every payment made for it." />
+      <PlanCard last={rows[0]} />
       <DetailState query={query}>
         {() => (
-          <DetailCard bodyClassName="p-5">
-            <MiniTable
-              columns={[
-                { key: "id", header: "Billing #", render: (row) => <IdChip value={row.id} /> },
-                { key: "plan", header: "Plan Purchase", render: (row) => <PlanBadge plan={row.plan} /> },
-                { key: "period_start", header: "From", render: (row) => <DateCell value={row.period_start} dateOnly /> },
-                { key: "period_end", header: "To", render: (row) => <DateCell value={row.period_end} dateOnly /> },
-                { key: "method", header: "Method", render: (row) => row.method || "—" },
-                { key: "amount", header: "Amount", align: "right", render: (row) => <Money value={row.amount} currency={row.currency} /> },
-                { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-              ]}
-              rows={rows}
-              empty="No billing yet."
-            />
+          <DetailCard title="Payment history" icon={Receipt} hint={rows.length ? paymentTotals(rows) : null}>
+            <div className="-mt-5">
+              <MiniTable
+                columns={[
+                  { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
+                  { key: "plan", header: "Plan", render: (row) => (row.plan ? <><span className="font-medium text-slate-900">{row.plan.name}</span>{row.plan.type ? <span className="capitalize text-slate-500"> {row.plan.type}</span> : null}</> : "—") },
+                  { key: "period", header: "Period covered", render: (row) => <span className="whitespace-nowrap">{shortDay(row.period_start)} – {shortDay(row.period_end)}</span> },
+                  { key: "paid_at", header: "Paid on", render: (row) => <span className="whitespace-nowrap">{shortDay(row.paid_at)}</span> },
+                  { key: "method", header: "Paid by", render: (row) => <>{row.method || "—"}{row.note ? <span className="block max-w-xs text-xs text-slate-500">{row.note}</span> : null}</> },
+                  { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+                  { key: "amount", header: "Amount", align: "right", render: (row) => <Money value={row.amount} currency={row.currency} /> },
+                ]}
+                rows={rows}
+                empty="No payments yet."
+              />
+            </div>
           </DetailCard>
         )}
       </DetailState>
