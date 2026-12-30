@@ -6,6 +6,7 @@ import { resolveDashboardLocation } from "../../features/catalog/dashboardLocati
 import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
 import { ProductSearch, Thumb } from "../../features/catalog/ProductSearch.jsx"
 import { useCreateStockMovementsBulk, useSuppliersQuery } from "../../features/inventory/inventoryQuery.js"
+import { LotSelect } from "../../features/inventory/LotSelect.jsx"
 import { LOSS_REASONS, MOVEMENT_KINDS, lineItem, lineResult, stockNow } from "../../features/inventory/movementLines.js"
 import { stockRowsOf, useLoadedProducts } from "../../features/inventory/useLoadedProducts.js"
 import { useStaffQuery } from "../../features/operations/operationsQuery.js"
@@ -51,7 +52,7 @@ function Step({ number, title, hint, children }) {
 function Cell({ label, children, className = "" }) {
   return (
     <div className={className}>
-      <span className="mb-1 block text-xs font-semibold text-slate-600 xl:hidden">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-slate-600 min-[1360px]:hidden">{label}</span>
       {children}
     </div>
   )
@@ -59,28 +60,28 @@ function Cell({ label, children, className = "" }) {
 
 const cellInput = "h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums text-slate-900 outline-none disabled:opacity-60"
 
-/** The columns of the lines for a kind of entry (the grid from xl up). */
+/** The columns of the lines for a kind of entry (the grid from 1360 px up: narrower, the lines are cards). */
 const columnsOf = (kind) =>
-  ["minmax(11rem,1fr)", "8rem", "6.5rem", "7rem", ...(kind.mode === "in" ? ["10rem"] : kind.mode === "out" ? ["12rem"] : []), "7rem", kind.mode === "count" ? "2.75rem" : "5.5rem"].join(" ")
+  ["minmax(9rem,1fr)", "7rem", "6.5rem", "7rem", ...(kind.mode === "in" ? ["10rem"] : kind.mode === "out" ? ["13rem"] : []), "6.5rem", kind.mode === "count" ? "2.75rem" : "6rem"].join(" ")
 
-function MovementLine({ line, kind, target, title, now, after, result, error, notSold, onChange, onRemove, onRepeat }) {
+function MovementLine({ line, kind, target, title, hasBranch, now, after, result, error, notSold, onChange, onRemove, onRepeat }) {
   const name = target.label ? `${title} · ${target.label}` : title
   const short = unitShort(target.unit)
   const withLoose = !target.packSize || target.sellLoose
   const shown = kind.mode === "count" && line.base ? line.base : now
   const count = kind.mode === "count"
-  // The first number typed in a count keeps the stock it was counted against.
+  // The first number typed in a count keeps the stock it was counted against (no branch yet = none to keep).
   const type = (field) => (event) => {
     const next = { ...line, [field]: event.target.value }
-    onChange({ [field]: event.target.value, base: next.packs === "" && next.loose === "" ? null : line.base || now })
+    onChange({ [field]: event.target.value, base: !hasBranch || (next.packs === "" && next.loose === "") ? null : line.base || now })
   }
   const number = (field, label, props) => (
     <input id={`${field}-${line.key}`} type="number" min="0" inputMode="decimal" placeholder="0" aria-label={`${label}: ${name}`} disabled={notSold} value={line[field]} onChange={type(field)} className={cellInput} {...props} />
   )
   return (
-    <div className="px-3 py-4 sm:px-4 xl:py-3">
-      <div className="grid grid-cols-2 items-end gap-3 xl:items-center xl:[grid-template-columns:var(--cols)]">
-        <div className="col-span-2 flex min-w-0 items-center gap-3 xl:col-span-1">
+    <div className="px-3 py-4 sm:px-4 min-[1360px]:py-3">
+      <div className="grid grid-cols-2 items-end gap-3 min-[1360px]:items-center min-[1360px]:[grid-template-columns:var(--cols)]">
+        <div className="col-span-2 flex min-w-0 items-center gap-3 min-[1360px]:col-span-1">
           <Thumb src={target.image} title={name} />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900" title={name}>{name}</p>
@@ -90,15 +91,15 @@ function MovementLine({ line, kind, target, title, now, after, result, error, no
             </p>
           </div>
         </div>
-        <Cell label={count ? "In the system" : "In stock now"} className="col-span-2 xl:col-span-1">
-          <p className="text-sm tabular-nums text-slate-900">{withUnit(shown.qty, target.unit)}</p>
-          {target.packSize ? <p className="text-xs tabular-nums text-slate-500">{shown.packs} packs + {shown.loose}</p> : null}
+        <Cell label={count ? "In the system" : "In stock now"} className="col-span-2 min-[1360px]:col-span-1">
+          {hasBranch ? <p className="text-sm tabular-nums text-slate-900">{withUnit(shown.qty, target.unit)}</p> : <p className="text-sm text-slate-500">—</p>}
+          {hasBranch && target.packSize ? <p className="text-xs tabular-nums text-slate-500">{shown.packs} packs + {shown.loose}</p> : null}
         </Cell>
-        {target.packSize ? <Cell label={count ? "Packs on the shelf" : "Packs"}>{number("packs", "Packs", { step: "1", inputMode: "numeric" })}</Cell> : <span className="hidden text-center text-slate-400 xl:block" aria-hidden="true">—</span>}
+        {target.packSize ? <Cell label={count ? "Packs on the shelf" : "Packs"}>{number("packs", "Packs", { step: "1", inputMode: "numeric" })}</Cell> : <span className="hidden text-center text-slate-400 min-[1360px]:block" aria-hidden="true">—</span>}
         {withLoose ? (
           <Cell label={target.packSize ? `Loose (${short})` : `Quantity (${short})`}>{number("loose", target.packSize ? "Loose units" : "Quantity", { step: "any" })}</Cell>
         ) : (
-          <span className="hidden text-center text-slate-400 xl:block" aria-hidden="true">—</span>
+          <span className="hidden text-center text-slate-400 min-[1360px]:block" aria-hidden="true">—</span>
         )}
         {kind.mode === "in" ? (
           <Cell label="Expiry (optional)">
@@ -106,23 +107,16 @@ function MovementLine({ line, kind, target, title, now, after, result, error, no
           </Cell>
         ) : null}
         {kind.mode === "out" ? (
-          <Cell label="Take from" className="col-span-2 xl:col-span-1">
-            <select aria-label={`Take from: ${name}`} disabled={notSold || !now.lots.length} value={line.lot_id} onChange={(event) => onChange({ lot_id: event.target.value })} className={cellInput}>
-              <option value="">Soonest expiry first</option>
-              {now.lots.map((lot, index) => (
-                <option key={lot.id} value={lot.id}>
-                  #{index + 1} · {Number(lot.qty)} left · {lot.expiry_date ? `exp. ${lot.expiry_date}` : "no expiry"}
-                </option>
-              ))}
-            </select>
+          <Cell label="Take from" className="col-span-2 min-[1360px]:col-span-1">
+            <LotSelect label={`Take from: ${name}`} lots={now.lots} value={line.lot_id} unit={target.unit} disabled={notSold} emptyText={hasBranch ? "No stock here" : "Choose the branch"} onChange={(lot_id) => onChange({ lot_id })} />
           </Cell>
         ) : null}
         <Cell label={count ? "Difference" : "Stock after"}>
           <p className={`text-sm font-semibold tabular-nums ${after < 0 ? "text-rose-700" : "text-slate-900"}`} aria-live="polite">
-            {result.row === undefined ? <span className="font-normal text-slate-400">—</span> : count ? (result.delta ? signed(result.delta) : result.row ? "Pack opened" : "Matches") : withUnit(after, target.unit)}
+            {!hasBranch || result.row === undefined ? <span className="font-normal text-slate-400">—</span> : count ? (result.delta ? signed(result.delta) : result.row ? "Pack opened" : "Matches") : withUnit(after, target.unit)}
           </p>
         </Cell>
-        <div className="col-start-2 flex justify-end gap-1 xl:col-start-auto">
+        <div className="col-start-2 flex justify-end gap-1 min-[1360px]:col-start-auto">
           {count ? null : (
             <Button variant="icon" title={kind.mode === "in" ? "Add another expiry date" : "Take from another stock entry"} aria-label={`${kind.mode === "in" ? "Add another expiry date" : "Take from another stock entry"}: ${name}`} onClick={onRepeat}>
               <CopyPlus className="h-4 w-4" aria-hidden="true" />
@@ -166,6 +160,8 @@ export function StockMovementFormPage() {
   const [picking, setPicking] = useState([])
   const [errors, setErrors] = useState({})
   const [error, setError] = useState("")
+  // Saving was tried without a branch: the field says so until one is chosen.
+  const [branchMissing, setBranchMissing] = useState(false)
   const focusNext = useRef(null)
 
   const productIds = [...new Set([...lines.map((line) => line.productId), ...picking.map((row) => row.id)])]
@@ -197,18 +193,20 @@ export function StockMovementFormPage() {
   })
 
   const branchNumber = branch ? Number(branch.id) : null
+  // The stock of a line at a branch. A manager's reply holds their own branch only.
+  const stockAt = (line, id) => {
+    const held = stockRowsOf(loaded.get(line.productId)?.stock, line.variantId)
+    return stockNow(isAdmin ? held.find((entry) => Number(entry.location?.id) === id) : held[0])
+  }
   // One view per line: its product, its stock at the branch and what it does.
   const views = lines
     .filter((line) => loaded.has(line.productId))
     .map((line) => {
-      const { product, targets, stock } = loaded.get(line.productId)
+      const { product, targets } = loaded.get(line.productId)
       const target = targets.find((row) => row.variantId === line.variantId)
       if (!target) return null
-      const held = stockRowsOf(stock, line.variantId)
-      // A manager's reply holds their own branch only.
-      const row = isAdmin ? held.find((entry) => Number(entry.location?.id) === branchNumber) : held[0]
-      const now = stockNow(row)
-      const notSold = isAdmin && product.location_scope === "selected" && !(product.location_ids || []).map(Number).includes(branchNumber)
+      const now = stockAt(line, branchNumber)
+      const notSold = isAdmin && Boolean(branch) && product.location_scope === "selected" && !(product.location_ids || []).map(Number).includes(branchNumber)
       return { line, title: product.title, target, now, notSold, result: notSold ? { empty: true } : lineResult(kind, line, target, now) }
     })
     .filter(Boolean)
@@ -236,6 +234,14 @@ export function StockMovementFormPage() {
   }
   const pickBranch = (value) => {
     setBranchId(value)
+    setBranchMissing(false)
+    if (!branch && value && kind.mode === "count") {
+      // Counted before the branch was named: the numbers are for this one.
+      setErrors({})
+      setError("")
+      setLines((current) => current.map((line) => ({ ...line, base: line.packs === "" && line.loose === "" ? null : stockAt(line, Number(value)) })))
+      return
+    }
     // A count belongs to the branch it was made at.
     resetLines({ lot_id: "", base: null, ...(kind.mode === "count" ? { packs: "", loose: "" } : {}) })
   }
@@ -249,7 +255,11 @@ export function StockMovementFormPage() {
     event.preventDefault()
     if (saveBulk.isPending) return
     setError("")
-    if (!branch) return setError("Choose the branch.")
+    if (!branch) {
+      setBranchMissing(true)
+      document.getElementById("movement-branch")?.focus()
+      return setError(isAdmin ? "Choose the branch." : "Your account has no branch.")
+    }
     if (!lines.length) return setError("Add at least one product.")
     const problems = {}
     for (const view of views) {
@@ -338,7 +348,7 @@ export function StockMovementFormPage() {
         <Step number={2} title="Details" hint="Once for the whole entry.">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {isAdmin && branches.length !== 1 ? (
-              <Select label="Branch *" value={branchId} onChange={(event) => pickBranch(event.target.value)}>
+              <Select id="movement-branch" label="Branch *" error={branchMissing ? "Choose the branch" : ""} value={branchId} onChange={(event) => pickBranch(event.target.value)}>
                 <option value="">Choose the branch</option>
                 {branches.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
@@ -376,43 +386,40 @@ export function StockMovementFormPage() {
         </Step>
 
         <Step number={3} title="Products" hint={count ? "Enter what is on the shelf now. The difference is worked out for you." : "Search or scan each product, then enter how much. A line left empty is skipped."}>
-          {!branch ? (
-            <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-sm text-slate-600">Choose the branch above to add products.</p>
-          ) : (
-            <div className="space-y-4">
-              <ProductSearch
-                label="Add a product"
-                placeholder="Search by name, SKU or barcode, or scan it"
-                addedIds={lines.map((line) => line.productId)}
-                onPick={(row) => setPicking((current) => [...current, { id: row.id, variantId: row.matched_variant ? Number(row.matched_variant.id) : undefined }])}
-              />
-              {failedLoads.map((row) => (
-                <p key={row.id} role="alert" className="text-sm font-medium text-rose-700">Product #{row.id} could not be loaded: {row.message}</p>
-              ))}
-              {picking.some((row) => !failedLoads.some((bad) => bad.id === row.id)) ? <p className="text-sm text-slate-600">Loading product…</p> : null}
-              {views.length ? (
-                <div className="overflow-hidden rounded-xl border border-slate-200" style={{ "--cols": columnsOf(kind) }}>
-                  <div className="hidden gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600 xl:grid xl:[grid-template-columns:var(--cols)]" aria-hidden="true">
-                    {heads.map((head, index) => <span key={index}>{head}</span>)}
-                  </div>
-                  <div className="divide-y divide-slate-200">
-                    {views.map((view) => (
-                      <MovementLine
-                        key={view.line.key}
-                        {...view}
-                        kind={kind}
-                        after={afterOf(view)}
-                        error={errors[view.line.key]}
-                        onChange={(fields) => patchLine(view.line.key, fields)}
-                        onRemove={() => setLines((current) => current.filter((line) => line.key !== view.line.key))}
-                        onRepeat={() => repeat(view.line)}
-                      />
-                    ))}
-                  </div>
+          <div className="space-y-4">
+            <ProductSearch
+              label="Add a product"
+              placeholder="Search by name, SKU or barcode, or scan it"
+              addedIds={lines.map((line) => line.productId)}
+              onPick={(row) => setPicking((current) => [...current, { id: row.id, variantId: row.matched_variant ? Number(row.matched_variant.id) : undefined }])}
+            />
+            {failedLoads.map((row) => (
+              <p key={row.id} role="alert" className="text-sm font-medium text-rose-700">Product #{row.id} could not be loaded: {row.message}</p>
+            ))}
+            {picking.some((row) => !failedLoads.some((bad) => bad.id === row.id)) ? <p className="text-sm text-slate-600">Loading product…</p> : null}
+            {views.length ? (
+              <div className="overflow-hidden rounded-xl border border-slate-200" style={{ "--cols": columnsOf(kind) }}>
+                <div className="hidden gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600 min-[1360px]:grid min-[1360px]:[grid-template-columns:var(--cols)]" aria-hidden="true">
+                  {heads.map((head, index) => <span key={index}>{head}</span>)}
                 </div>
-              ) : null}
-            </div>
-          )}
+                <div className="divide-y divide-slate-200">
+                  {views.map((view) => (
+                    <MovementLine
+                      key={view.line.key}
+                      {...view}
+                      kind={kind}
+                      hasBranch={Boolean(branch)}
+                      after={afterOf(view)}
+                      error={errors[view.line.key]}
+                      onChange={(fields) => patchLine(view.line.key, fields)}
+                      onRemove={() => setLines((current) => current.filter((line) => line.key !== view.line.key))}
+                      onRepeat={() => repeat(view.line)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
         </Step>
 
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 rounded-t-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(16,24,40,0.08)] sm:px-6">
@@ -420,7 +427,9 @@ export function StockMovementFormPage() {
             <p role="alert" className="min-w-0 flex-1 basis-60 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">{error}</p>
           ) : (
             <p className="mr-auto text-sm tabular-nums text-slate-700" aria-live="polite">
-              {filled.length
+              {!branch && lines.length
+                ? "Choose the branch to save this entry"
+                : filled.length
                 ? [count ? `${filled.length} counted, ${toSave.length} different` : `${plural(filled.length, "line")}, ${plural(units, "unit")}`, branch?.name].filter(Boolean).join(" · ")
                 : "Nothing entered yet"}
             </p>

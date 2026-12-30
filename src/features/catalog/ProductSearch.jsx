@@ -7,7 +7,7 @@ import { useFollowBox } from "../../ui/useFollowBox.js"
 
 /*
  * The product picker of the dashboard: GET /products/search (name, SKU or barcode, a page at a time) —
- * never the whole catalog. A scanner's barcode + Enter picks the exact hit. Used by Record stock movement
+ * never the whole catalog. It asks the server only for typed text, never when it is just opened. A scanner's barcode + Enter picks the exact hit. Used by Record stock movement
  * and the discount forms.
  */
 
@@ -23,11 +23,13 @@ export function Thumb({ src, title, size = "h-9 w-9" }) {
   )
 }
 
-/** Pages of GET /products/search for q (debounced); more() loads the next page. */
-function useProductSearch(text, enabled) {
-  // loadedQuery: the text the rows are for (the rows of an older text are not the answer yet).
-  const [state, setState] = useState({ rows: [], page: 1, total: 0, loading: false, error: "", loadedQuery: null })
-  const [query, setQuery] = useState(text)
+// loadedQuery: the text the rows are for (the rows of an older text are not the answer yet).
+const NOTHING = { rows: [], page: 1, total: 0, loading: false, error: "", loadedQuery: null }
+
+/** Pages of GET /products/search for the typed text (debounced; no text = no request); more() loads the next page. */
+function useProductSearch(text) {
+  const [state, setState] = useState(NOTHING)
+  const [query, setQuery] = useState("")
   const run = useRef(0)
 
   // Wait for the typing to stop (300 ms) before asking the server.
@@ -57,19 +59,23 @@ function useProductSearch(text, enabled) {
   }
 
   useEffect(() => {
-    // One letter finds too much: wait for two (empty = the newest products).
-    if (!enabled || query.length === 1) return
-    load(query, 1)
+    if (query) {
+      load(query, 1)
+      return
+    }
+    // Emptied: a reply still on its way is not shown any more.
+    run.current += 1
+    setState(NOTHING)
     // load is stable enough: it only reads its arguments.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, enabled])
+  }, [query])
 
   return {
     ...state,
     settled: state.loadedQuery === text.trim() && query === text.trim() && !state.loading,
-    tooShort: text.trim().length === 1,
     hasMore: state.rows.length < state.total,
     more: () => load(query, state.page + 1),
+    retry: () => load(query, 1),
     query,
   }
 }
@@ -82,8 +88,9 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
   const [pendingEnter, setPendingEnter] = useState(false)
   const box = useRef(null)
   const panel = useRef(null)
-  const place = useFollowBox(box, open, { max: 384 })
-  const search = useProductSearch(text, open)
+  const shown = open && text.trim() !== ""
+  const place = useFollowBox(box, shown, { max: 384 })
+  const search = useProductSearch(text)
 
   useEffect(() => {
     const close = (event) => {
@@ -94,8 +101,8 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
   }, [])
   useEffect(() => setActive(0), [search.query])
   useEffect(() => {
-    if (open) panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
-  }, [active, open])
+    if (shown) panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
+  }, [active, shown])
 
   const pick = (row) => {
     onPick(row)
@@ -126,6 +133,8 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
       setActive((index) => Math.max(index - 1, 0))
     } else if (event.key === "Enter") {
       event.preventDefault()
+      if (!text.trim()) return
+      if (search.error) search.retry()
       if (!search.settled) setPendingEnter(true)
       else {
         const exact = search.rows.find((row) => row.exact)
@@ -153,7 +162,7 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
             onKeyDown={onKeyDown}
             placeholder={placeholder}
             role="combobox"
-            aria-expanded={open}
+            aria-expanded={shown}
             aria-autocomplete="list"
             className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-10 text-sm outline-none placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400"
           />
@@ -164,15 +173,12 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
       </label>
       {place ? createPortal(
         <div ref={panel} style={place} className="fixed z-[80] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.25)]" role="listbox">
-          {search.tooShort ? (
-            <p className="px-3 py-4 text-center text-sm text-slate-500">Type one more letter…</p>
-          ) : search.error ? (
+          {search.error ? (
             <p className="px-3 py-4 text-center text-sm text-rose-600">{search.error}</p>
           ) : !search.rows.length ? (
-            <p className="px-3 py-4 text-center text-sm text-slate-500">{search.loading ? "Searching…" : search.query ? `No product matches “${search.query}”.` : "No products yet."}</p>
+            <p className="px-3 py-4 text-center text-sm text-slate-500">{search.settled ? `No product matches “${search.query}”.` : "Searching…"}</p>
           ) : (
             <>
-              {!search.query ? <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Newest products</p> : null}
               {search.rows.map((row, index) => (
                 <button
                   key={row.id}

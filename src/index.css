@@ -440,6 +440,9 @@ select option {
 .product-form :is(input:not([type="checkbox"], [type="color"], [type="file"]), select) {
   min-height: 2.75rem;
 }
+.product-form :is(input, select, textarea)[aria-invalid="true"]:not(#_) {
+  border-color: var(--color-rose-600);
+}
 .product-form label > span:first-child {
   font-weight: 600;
 }

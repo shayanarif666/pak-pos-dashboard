@@ -127,6 +127,8 @@ export function TransferFormPage() {
   // Products picked whose lines are made once they are loaded: { id, variantId (a scanned variant) }.
   const [picking, setPicking] = useState([])
   const [error, setError] = useState("")
+  // The branch field saving was refused for: "from", "to" or "".
+  const [missing, setMissing] = useState("")
   // The transfer as it was when the form was filled with it (once: a reload does not undo what was typed).
   const [original, setOriginal] = useState(null)
   const focusNext = useRef(null)
@@ -185,9 +187,12 @@ export function TransferFormPage() {
   }, [picking, lines, loadedKey])
   useEffect(() => {
     if (focusNext.current == null) return
-    const field = document.querySelector(`[data-line="${focusNext.current}"] input`)
-    if (!field) return
+    const card = document.querySelector(`[data-line="${focusNext.current}"]`)
+    if (!card) return
     focusNext.current = null
+    // No branches chosen yet = no boxes to fill in: the search keeps the focus.
+    const field = card.querySelector("input")
+    if (!field) return
     field.focus()
   })
 
@@ -225,6 +230,7 @@ export function TransferFormPage() {
 
   function pickFrom(value) {
     setError("")
+    setMissing("")
     setFromId(value)
     // The source cannot also be a destination; with only one other branch there is nothing to choose.
     const rest = branches.filter((row) => String(row.id) !== value)
@@ -243,8 +249,11 @@ export function TransferFormPage() {
     event.preventDefault()
     if (saving) return
     setError("")
-    if (!from) return setError("Choose the branch the stock leaves from.")
-    if (!destinations.length) return setError("Choose at least one branch to send to.")
+    if (!from || !destinations.length) {
+      setMissing(from ? "to" : "from")
+      document.querySelector(from ? "#transfer-to button, #transfer-to input" : "#transfer-from")?.focus()
+      return setError(from ? "Choose at least one branch to send to." : "Choose the branch the stock leaves from.")
+    }
     if (loadingLines) return setError("Wait until every product has loaded.")
     if (unknownBroken.length) return setError("A product of this transfer could not be loaded. Remove it, or reload the page.")
     if (!lines.length) return setError("Add at least one product.")
@@ -312,87 +321,85 @@ export function TransferFormPage() {
             <p className={emptyBox}>A transfer needs two branches. Add another one under Locations.</p>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
-              <Select label="From branch *" value={fromId} onChange={(event) => pickFrom(event.target.value)}>
+              <Select id="transfer-from" label="From branch *" error={missing === "from" ? "Choose the branch the stock leaves from" : ""} value={fromId} onChange={(event) => pickFrom(event.target.value)}>
                 <option value="">Choose the branch</option>
                 {branches.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
               </Select>
               <Input label="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Weekly refill" />
-              <div className="md:col-span-2">
+              <div id="transfer-to" className="md:col-span-2">
                 <p className="mb-1.5 text-sm font-semibold text-slate-700">Send to *</p>
                 {from ? (
-                  <TickChips options={others.map((row) => ({ value: row.id, label: row.name }))} value={toIds} onChange={(next) => { setError(""); setToIds(next) }} />
+                  <TickChips options={others.map((row) => ({ value: row.id, label: row.name }))} value={toIds} onChange={(next) => { setError(""); setMissing(""); setToIds(next) }} />
                 ) : (
                   <p className="text-sm text-slate-600">Choose the source branch first.</p>
                 )}
+                {missing === "to" ? <p className="mt-1 text-xs font-medium text-rose-700">Choose at least one branch to send to</p> : null}
               </div>
             </div>
           )}
         </FormSection>
 
         <FormSection icon={Package} title="Products" description="Search or scan each product, then enter how much goes to each branch. A product left empty is not sent.">
-          {!destinations.length ? (
-            <p className={emptyBox}>Choose the branches above to add products.</p>
-          ) : (
-            <div className="space-y-4">
-              <ProductSearch
-                label="Add a product"
-                placeholder="Search by name, SKU or barcode, or scan it"
-                addedIds={lines.map((line) => line.productId)}
-                onPick={(row) => { setError(""); setPicking((current) => [...current, { id: row.id, variantId: row.matched_variant ? Number(row.matched_variant.id) : undefined }]) }}
-              />
-              {pickingFailed.map((row) => (
-                <p key={row.id} role="alert" className="text-sm font-medium text-rose-700">Product #{row.id} could not be loaded: {failed.find((bad) => bad.id === row.id).message}</p>
-              ))}
-              {unknownBroken.map((line) => (
-                <div key={line.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3">
-                  <p role="alert" className="text-sm font-medium text-rose-700">
-                    {original?.open.find((row) => sameTarget(row, line))?.title || `Product #${line.productId}`} could not be loaded{failed.find((row) => row.id === line.productId) ? `: ${failed.find((row) => row.id === line.productId).message}` : "."}
-                  </p>
-                  <Button variant="ghost" onClick={() => removeLine(line.key)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Remove</Button>
-                </div>
-              ))}
-              {views.map(({ line, name, target, source, held, have, cells, sending }) => (
-                <div key={line.key} data-line={line.key} className={`overflow-hidden rounded-xl border bg-white ${sending > have ? "border-rose-400" : "border-slate-300"}`}>
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-slate-200 bg-slate-100 px-4 py-3">
-                    <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-                      <Thumb src={target.image} title={name} />
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-slate-950" title={name}>{name}</p>
-                        <p className="truncate text-xs text-slate-600">
-                          {target.sku}
-                          {target.packSize ? ` · pack of ${withUnit(target.packSize, target.unit)}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="max-sm:order-1">
-                      <p className="text-xs text-slate-600">At {from.name}</p>
-                      <p className="text-sm font-semibold tabular-nums text-slate-900">
-                        {withUnit(have, target.unit)}
-                        {target.packSize && !held ? <span className="font-normal text-slate-600"> ({source.packs} packs + {source.loose})</span> : null}
-                        {held ? <span className="font-normal text-slate-600"> (with this transfer's {held})</span> : null}
+          <div className="space-y-4">
+            <ProductSearch
+              label="Add a product"
+              placeholder="Search by name, SKU or barcode, or scan it"
+              addedIds={lines.map((line) => line.productId)}
+              onPick={(row) => { setError(""); setPicking((current) => [...current, { id: row.id, variantId: row.matched_variant ? Number(row.matched_variant.id) : undefined }]) }}
+            />
+            {pickingFailed.map((row) => (
+              <p key={row.id} role="alert" className="text-sm font-medium text-rose-700">Product #{row.id} could not be loaded: {failed.find((bad) => bad.id === row.id).message}</p>
+            ))}
+            {unknownBroken.map((line) => (
+              <div key={line.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3">
+                <p role="alert" className="text-sm font-medium text-rose-700">
+                  {original?.open.find((row) => sameTarget(row, line))?.title || `Product #${line.productId}`} could not be loaded{failed.find((row) => row.id === line.productId) ? `: ${failed.find((row) => row.id === line.productId).message}` : "."}
+                </p>
+                <Button variant="ghost" onClick={() => removeLine(line.key)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Remove</Button>
+              </div>
+            ))}
+            {views.map(({ line, name, target, source, held, have, cells, sending }) => (
+              <div key={line.key} data-line={line.key} className={`overflow-hidden rounded-xl border bg-white ${sending > have ? "border-rose-400" : "border-slate-300"}`}>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-slate-200 bg-slate-100 px-4 py-3">
+                  <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+                    <Thumb src={target.image} title={name} />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-950" title={name}>{name}</p>
+                      <p className="truncate text-xs text-slate-600">
+                        {target.sku}
+                        {target.packSize ? ` · pack of ${withUnit(target.packSize, target.unit)}` : ""}
                       </p>
                     </div>
-                    <div className="max-sm:order-1">
-                      <p className="text-xs text-slate-600">Left after</p>
-                      <p className={`text-sm font-semibold tabular-nums ${sending > have ? "text-rose-700" : "text-slate-900"}`} aria-live="polite">{withUnit(round4(have - sending), target.unit)}</p>
-                    </div>
-                    <Button variant="icon" title="Remove" aria-label={`Remove ${name}`} onClick={() => removeLine(line.key)}>
-                      <Trash2 className="h-4 w-4 text-rose-600" aria-hidden="true" />
-                    </Button>
                   </div>
-                  <div className={`grid gap-3 p-4 ${cells.length > 2 ? "md:grid-cols-2 2xl:grid-cols-3" : cells.length > 1 ? "md:grid-cols-2" : ""}`}>
-                    {cells.map((cell) => (
-                      <DestinationCell key={cell.branch.id} {...cell} name={name} target={target} amount={line.amounts[cell.branch.id]} onChange={(field, value) => patchAmount(line.key, cell.branch.id, field, value)} />
-                    ))}
-                  </div>
-                  {sending > have ? <p role="alert" className="px-4 pb-4 text-sm font-medium text-rose-700">Only {withUnit(have, target.unit)} at {from.name}, {sending} sent.</p> : null}
+                  {from ? <div className="max-sm:order-1">
+                    <p className="text-xs text-slate-600">At {from.name}</p>
+                    <p className="text-sm font-semibold tabular-nums text-slate-900">
+                      {withUnit(have, target.unit)}
+                      {target.packSize && !held ? <span className="font-normal text-slate-600"> ({source.packs} packs + {source.loose})</span> : null}
+                      {held ? <span className="font-normal text-slate-600"> (with this transfer's {held})</span> : null}
+                    </p>
+                  </div> : null}
+                  {from ? <div className="max-sm:order-1">
+                    <p className="text-xs text-slate-600">Left after</p>
+                    <p className={`text-sm font-semibold tabular-nums ${sending > have ? "text-rose-700" : "text-slate-900"}`} aria-live="polite">{withUnit(round4(have - sending), target.unit)}</p>
+                  </div> : null}
+                  <Button variant="icon" title="Remove" aria-label={`Remove ${name}`} onClick={() => removeLine(line.key)}>
+                    <Trash2 className="h-4 w-4 text-rose-600" aria-hidden="true" />
+                  </Button>
                 </div>
-              ))}
-              {loadingLines ? <p className="text-sm text-slate-600">Loading products…</p> : null}
-            </div>
-          )}
+                {!cells.length ? <p className="px-4 py-3 text-sm text-slate-600">{from ? "Choose where it goes above, then enter how much." : "Choose the branches above, then enter how much goes to each."}</p> : null}
+                <div className={`grid gap-3 ${cells.length ? "p-4" : ""} ${cells.length > 2 ? "md:grid-cols-2 2xl:grid-cols-3" : cells.length > 1 ? "md:grid-cols-2" : ""}`}>
+                  {cells.map((cell) => (
+                    <DestinationCell key={cell.branch.id} {...cell} name={name} target={target} amount={line.amounts[cell.branch.id]} onChange={(field, value) => patchAmount(line.key, cell.branch.id, field, value)} />
+                  ))}
+                </div>
+                {sending > have ? <p role="alert" className="px-4 pb-4 text-sm font-medium text-rose-700">Only {withUnit(have, target.unit)} at {from.name}, {sending} sent.</p> : null}
+              </div>
+            ))}
+            {loadingLines ? <p className="text-sm text-slate-600">Loading products…</p> : null}
+          </div>
         </FormSection>
 
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 rounded-t-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(16,24,40,0.08)] sm:px-6">
@@ -406,7 +413,7 @@ export function TransferFormPage() {
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">{from?.name} <ArrowRight className="h-4 w-4" aria-label="to" /> {destinations.map((branch) => branch.name).join(", ")}</span>
                 </>
               ) : (
-                "Nothing entered yet"
+                lines.length && !destinations.length ? "Choose the branches to send these products" : "Nothing entered yet"
               )}
             </p>
           )}
