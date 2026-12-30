@@ -81,6 +81,7 @@ export function StoreAuditPage() {
       ),
     },
     { key: "action", header: "Action", render: (row) => <StatusBadge value={row.action} /> },
+    { key: "note", header: "Note", sortable: false, className: "min-w-64 max-w-md whitespace-normal break-words", render: (row) => row.note || "—" },
     {
       key: "entity",
       header: "Record",
@@ -95,7 +96,6 @@ export function StoreAuditPage() {
     ...(isAll ? [{ key: "location", header: "Location", sortValue: (row) => row.location_name, render: (row) => row.location_name || (row.location_id ? locationName(row.location_id) : "—") }] : []),
     { key: "channel", header: "Channel", render: (row) => (row.channel ? <StatusBadge value={row.channel} /> : "—") },
     { key: "ip_address", header: "IP", render: (row) => <span className="font-mono text-xs">{row.ip_address || "—"}</span> },
-    { key: "note", header: "Note", sortable: false, className: "max-w-56 truncate", render: (row) => row.note || "—" },
     { key: "changes", header: "Changes", sortable: false, render: (row) => (row.before_data || row.after_data ? <span className="text-xs font-semibold text-brand-700">View</span> : "—") },
   ]
 

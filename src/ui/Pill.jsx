@@ -59,7 +59,7 @@ const AMBER = [
   "adjustment", "count", "processing", "unpublished", "partial_refund", "on_the_way",
 ]
 const RED = [
-  "failed", "revoked", "off", "no", "inactive", "cancelled", "canceled", "voided", "void",
+  "failed", "login_failed", "revoked", "off", "no", "inactive", "cancelled", "canceled", "voided", "void",
   "expired", "rejected", "critical", "out of stock", "stock_out", "transfer_out",
   "debit", "suspended", "damage", "theft", "waste", "out", "clock_out", "clocked_out", "closed",
 ]

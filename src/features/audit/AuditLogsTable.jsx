@@ -21,6 +21,7 @@ export const AUDIT_ACTIONS = [
   "license_activate",
   "backup",
   "restore",
+  "login_failed",
 ]
 
 function formatJson(value) {
