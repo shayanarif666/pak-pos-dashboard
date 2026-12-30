@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 import {
   ArrowRight, BadgePercent, BarChart3, Boxes, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, Search,
   TrendingUp, Users,
@@ -411,9 +411,44 @@ function ReportTable({ name, table, onPage, titled = false }) {
   )
 }
 
+/** From one report to another, the dates and locations kept: a grid of tiles; on a small screen a strip that scrolls sideways. */
+function ReportTabs({ current, search, cards = [], onPick }) {
+  const strip = useRef(null)
+  // The open report is brought to the middle of the strip (the page itself does not move).
+  useEffect(() => {
+    const box = strip.current
+    const tab = box?.querySelector('[aria-current="page"]')
+    if (tab) box.scrollLeft = tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2
+  }, [current])
+  return (
+    <nav aria-label="Reports" className="rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <div ref={strip} className="relative flex gap-1.5 overflow-x-auto [scrollbar-width:thin] lg:grid lg:grid-cols-4 lg:overflow-visible xl:grid-cols-6">
+        {REPORT_SECTIONS.map((row) => {
+          const active = row.id === current
+          const locked = cards.find((card) => card.id === row.id)?.locked === true
+          return (
+            <Link
+              key={row.id}
+              to={`/reports/${row.id}${search}`}
+              aria-current={active ? "page" : undefined}
+              onClick={onPick}
+              className={`group flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium leading-4 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            >
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${active ? "bg-snow/20 text-white" : ICON_TINT[row.tone]}`}>
+                <row.icon className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 whitespace-nowrap lg:whitespace-normal">{row.label}</span>
+              {locked ? <Lock className={`ml-auto h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-slate-400"}`} aria-label="Not in your plan" /> : null}
+            </Link>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
 export function ReportSectionPage() {
   const { section } = useParams()
-  const navigate = useNavigate()
   const params = useReportParams()
   const { setDates, query: baseQuery, urlParams, search } = params
   const [paging, setPaging] = useState({ table: null, page: 1 })
@@ -462,20 +497,7 @@ export function ReportSectionPage() {
         actions={<ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />}
       />
 
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Reports">
-        {REPORT_SECTIONS.map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            role="tab"
-            aria-selected={row.id === section}
-            onClick={() => { setPaging({ table: null, page: 1 }); navigate(`/reports/${row.id}${search}`) }}
-            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition ${row.id === section ? "bg-brand-700 font-medium text-white" : "text-slate-600 hover:bg-white hover:text-slate-900"}`}
-          >
-            {row.label}
-          </button>
-        ))}
-      </div>
+      <ReportTabs current={section} search={search} cards={overview.data?.data?.cards} onPick={() => setPaging({ table: null, page: 1 })} />
 
       <ReportToolbar params={params} />
       {filters.length ? (
