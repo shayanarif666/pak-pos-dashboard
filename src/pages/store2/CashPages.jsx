@@ -8,7 +8,6 @@ import { useApiList } from "../../lib/apiList.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { DateCell, IdChip, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
-import { PAYMENT_METHOD_LABEL } from "../../ui/format.js"
 import { LOCATIONS_FILTER, useBulkPatch, usePost, useRemove } from "./common.jsx"
 
 const PATH = "/api/v1/cash-movements"
@@ -51,25 +50,21 @@ const KINDS = {
 const KIND_OPTIONS = Object.entries(KINDS).map(([value, kind]) => ({ value, label: kind.label }))
 
 const dash = <span className="text-slate-400">—</span>
-const nameOf = (method) => (method === "credit" ? "Udhaar" : PAYMENT_METHOD_LABEL[method] || method)
 
 /** The words of a line: [what it is, the details under it]. */
 function wordsOf(row) {
-  const notCash = (row.payments || []).filter((part) => part.method !== "cash" && part.amount > 0).map((part) => `${nameOf(part.method)} ${money(part.amount)}`)
   const party = row.party?.name || null
   if (row.type === "opening") return [`Batch #${row.number} opened`, row.typed_on_batch ? `Cash in / out typed on the batch: ${row.typed_on_batch < 0 ? "−" : "+"} ${money(Math.abs(row.typed_on_batch))}` : null]
   if (row.type === "sale") {
     const details = [
       party,
       row.cash_given != null ? `${money(row.cash_given)} given, ${money(row.change_given)} change` : null,
-      ...notCash,
-      row.on_credit > 0 ? `Udhaar ${money(row.on_credit)}` : null,
     ]
     return [`Order #${row.order?.id}`, details.filter(Boolean).join(" · ")]
   }
-  if (row.type === "refund") return [`Refund #${row.number} of order #${row.order?.id}`, [row.reason, ...notCash].filter(Boolean).join(" · ")]
-  if (row.type === "void") return [`Order #${row.order?.id} voided`, [row.reason, ...notCash, row.drawer == null && row.cash_out > 0 ? "After its batch was closed" : null].filter(Boolean).join(" · ")]
-  if (row.type === "udhaar") return [party || "Customer", [row.reason, ...notCash].filter(Boolean).join(" · ")]
+  if (row.type === "refund") return [`Refund #${row.number} of order #${row.order?.id}`, row.reason]
+  if (row.type === "void") return [`Order #${row.order?.id} voided`, [row.reason, row.drawer == null ? "After its batch was closed" : null].filter(Boolean).join(" · ")]
+  if (row.type === "udhaar") return [party || "Customer", row.reason]
   const hands = row.movement?.from_user || row.movement?.to_user ? `${row.movement.from_user?.name || "—"} → ${row.movement.to_user?.name || "—"}` : null
   return [row.reason, [party ? `${PARTY_LABEL[row.party.type] || ""}: ${party}` : null, hands].filter(Boolean).join(" · ")]
 }
@@ -102,7 +97,6 @@ const exportRows = (rows) =>
       type: KINDS[row.type]?.label || row.type,
       what: title,
       details: details || "",
-      amount: row.amount,
       cash_in: row.cash_in,
       cash_out: row.cash_out,
       in_drawer: row.drawer ?? "",
@@ -184,7 +178,6 @@ export function CashMovementsPage() {
     { key: "occurred_at", header: "Date", render: (row) => <DateCell value={row.occurred_at} /> },
     { key: "type", header: "Type", render: (row) => <Pill tone={KINDS[row.type]?.tone}>{KINDS[row.type]?.label || row.type}</Pill> },
     { key: "details", header: "Details", render: (row) => <DetailsCell row={row} /> },
-    { key: "amount", header: "Amount", align: "right", render: (row) => <span className="whitespace-nowrap tabular-nums text-slate-700">{money(row.amount)}</span> },
     { key: "cash_in", header: "Cash in", align: "right", render: (row) => cash(row.cash_in, "+", "text-emerald-700") },
     { key: "cash_out", header: "Cash out", align: "right", render: (row) => cash(row.cash_out, "−", "text-rose-700") },
     { key: "drawer", header: "In drawer", align: "right", render: (row) => (row.drawer == null ? dash : <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">{row.drawer < 0 ? "− " : ""}{money(Math.abs(row.drawer))}</span>) },
@@ -233,13 +226,12 @@ export function CashMovementsPage() {
       <ListPage
         section="Sales"
         title="Cash Movements"
-        description="Everything that moved the cash drawers. Sales, refunds and udhaar payments come in by themselves; add a Pay In or Pay Out only for other cash."
+        description="Everything that moved the cash drawers. Cash sales, refunds and udhaar payments come in by themselves; add a Pay In or Pay Out only for other cash."
         path={HISTORY}
         columns={columns}
         search={{ param: "q", placeholder: "Order #, reason or name" }}
         filters={[
           { key: "types", label: "Type", type: "multi", options: KIND_OPTIONS },
-          { key: "drawer", label: "Show", type: "select", options: [{ value: "true", label: "Only cash" }] },
           LOCATIONS_FILTER,
           { key: "batchId", label: "Batch #", type: "number" },
           { key: "staffId", label: "Staff", type: "staff" },
