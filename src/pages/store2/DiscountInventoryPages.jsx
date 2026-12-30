@@ -1,192 +1,24 @@
 import { useState } from "react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgePercent, Boxes, Gift, Layers, Package, Plus, Truck } from "lucide-react"
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgePercent, Boxes, Layers, Package, Plus, Truck } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
-import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
-import { Tabs, useTabParam } from "../../ui/Tabs.jsx"
+import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
-import { ExportButton } from "../../ui/ExportButton.jsx"
 import { LocationText } from "../../ui/LocationText.jsx"
 import { TransferDetailModal } from "../../features/inventory/TransferDetailModal.jsx"
 import { TransferStatusMenu, hasArrivals, isOpenTransfer } from "../../features/inventory/TransferStatusMenu.jsx"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
-import { rowsToTables } from "../../lib/exportFile.js"
-import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
+import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { Badge, DateCell, IdChip, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
-import { Spinner } from "../../ui/Spinner.jsx"
+import { Badge, DateCell, IdChip, PersonCell, ProductCell, dateTime, qty, useRowFromList } from "../../ui/cells.jsx"
 import { LOCATIONS_FILTER, useBulkPatch, useRemove } from "./common.jsx"
-import { DISCOUNT_KINDS } from "./DiscountFormPage.jsx"
+import { rewardText, valueText } from "./discountText.js"
 
-// ---------------------------------------------------------------- Discounts (one tab: order, bulk, bundle)
+// ---------------------------------------------------------------- Discount detail (the list: DiscountsPage.jsx)
 
-const valueText = (type, value) => (type === "fixed" ? money(value) : `${value}%`)
 const windowText = (row) => (row.start_at || row.end_at ? `${row.start_at ? new Date(row.start_at).toLocaleDateString() : "…"} → ${row.end_at ? new Date(row.end_at).toLocaleDateString() : "…"}` : "Always")
-const rewardText = (reward) =>
-  reward?.type === "free_item" ? `Free: ${(reward.items || []).map((item) => `${item.qty} × ${item.product?.variant ? `${item.product.title} ${item.product.variant.name}` : item.product?.title}`).join(", ")}` : reward ? `${valueText(reward.type, reward.value)} off` : "—"
-const API_OF = { order: "/api/v1/discounts", bulk: "/api/v1/bulk-discounts", bundle: "/api/v1/bundle-discounts" }
-
-/** Add Discount: a menu of the three kinds, each opening its own form. */
-function AddDiscountMenu() {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
-      <Button onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-haspopup="menu">
-        <Plus className="h-4 w-4" /> Add Discount
-      </Button>
-      {open ? (
-        <div role="menu" className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.25)]">
-          {Object.entries(DISCOUNT_KINDS).map(([key, kind]) => {
-            const Icon = kind.icon
-            return (
-              <Link key={key} role="menuitem" to={`/discounts/new/${key}`} onClick={() => setOpen(false)} className="flex items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-brand-50">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-900">{kind.label}</span>
-                  <span className="block text-xs text-slate-500">{kind.about}</span>
-                </span>
-              </Link>
-            )
-          })}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-export function DiscountsPage() {
-  const navigate = useNavigate()
-  const remove = useRemove()
-  const patch = useBulkPatch()
-  const [active, setActive] = useState("")
-  const [editing, setEditing] = useState(null)
-  const query = useApiOne("/api/v1/discounts/lists", active ? { active } : {})
-  const data = query.data?.data || { discounts: [], bulk_discounts: [], bundle_discounts: [] }
-  const tabs = [
-    ["discounts", "Order discounts", data.discounts.length],
-    ["bulk", "Bulk discounts", data.bulk_discounts.length],
-    ["bundle", "Bundle discounts", data.bundle_discounts.length],
-  ]
-  const [tab, setTab] = useTabParam(tabs)
-  const actions = (type, row) => (
-    <RowActions
-      onView={() => navigate(`/discounts/${type}/${row.id}`, { state: { row } })}
-      // A bulk discount opens its full form (tiers, dates…); order and bundle keep the quick edit.
-      onEdit={() => (type === "bulk" ? navigate(`/discounts/edit/bulk/${row.id}`) : setEditing({ type, row }))}
-      onDelete={() => remove(`${API_OF[type]}/${row.id}`, `${type} discount #${row.id}`)}
-    />
-  )
-
-  return (
-    <section className="space-y-5">
-      <PageHeader
-        section="Discounts"
-        title="Discounts"
-        description="Order discounts, bulk (buy more, pay less) and bundle (buy together, get a reward) discounts in one place."
-        actions={
-          <>
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-              {[["", "All"], ["true", "Live"], ["false", "Not live"]].map(([value, label]) => (
-                <button key={label} type="button" onClick={() => setActive(value)} className={["rounded-md px-3 py-1.5 text-sm font-medium transition", active === value ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"].join(" ")}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            <ExportButton name="discounts" getTables={() => [...rowsToTables("Order discounts", data.discounts), ...rowsToTables("Bulk discounts", data.bulk_discounts), ...rowsToTables("Bundle discounts", data.bundle_discounts)]} />
-            <AddDiscountMenu />
-          </>
-        }
-      />
-      <StatCards
-        items={[
-          { label: "Order discounts", value: data.discounts.length, icon: BadgePercent },
-          { label: "Bulk discounts", value: data.bulk_discounts.length, icon: Layers, tone: "sky" },
-          { label: "Bundle discounts", value: data.bundle_discounts.length, icon: Gift, tone: "violet" },
-          { label: "Active", value: [...data.discounts, ...data.bulk_discounts, ...data.bundle_discounts].filter((row) => row.is_active).length, icon: Boxes, tone: "amber" },
-        ]}
-      />
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
-      {query.isPending ? (
-        <div className="flex justify-center py-16"><Spinner /></div>
-      ) : (
-        <DetailCard bodyClassName="p-5">
-          {tab === "discounts" ? (
-            <MiniTable
-              onRowClick={(row) => navigate(`/discounts/order/${row.id}`, { state: { row } })}
-              columns={[
-                { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-                { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
-                { key: "type", header: "Type", render: (row) => <Pill tone={row.discount_type === "fixed" ? "amber" : "emerald"} dot={false}>{row.discount_type}</Pill> },
-                { key: "value", header: "Value", align: "right", render: (row) => <span className="font-bold">{valueText(row.discount_type, row.discount_value)}</span> },
-                { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-                { key: "actions", header: "Actions", align: "right", render: (row) => actions("order", row) },
-              ]}
-              rows={data.discounts}
-              empty="No order discounts."
-            />
-          ) : tab === "bulk" ? (
-            <MiniTable
-              onRowClick={(row) => navigate(`/discounts/bulk/${row.id}`, { state: { row } })}
-              columns={[
-                { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-                { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
-                { key: "product", header: "Product", render: (row) => <ProductCell product={row.product} /> },
-                { key: "tiers", header: "Tiers", render: (row) => <span className="flex flex-wrap gap-1">{(row.tiers || []).map((tier, index) => <Pill key={index} tone="sky" dot={false}>{tier.min_qty}+ → {valueText(tier.discount_type, tier.discount_value)}</Pill>)}</span> },
-                { key: "window", header: "When", render: (row) => windowText(row) },
-                { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-                { key: "actions", header: "Actions", align: "right", render: (row) => actions("bulk", row) },
-              ]}
-              rows={data.bulk_discounts}
-              empty="No bulk discounts."
-            />
-          ) : (
-            <MiniTable
-              onRowClick={(row) => navigate(`/discounts/bundle/${row.id}`, { state: { row } })}
-              columns={[
-                { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
-                { key: "name", header: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
-                { key: "products", header: "Buy", render: (row) => <span className="flex flex-wrap gap-1">{(row.products || []).map((product, index) => <Pill key={index} tone="indigo" dot={false}>{product.qty} × {product.title}{product.variant ? ` ${product.variant.name}` : ""}</Pill>)}</span> },
-                { key: "reward", header: "Get", render: (row) => <Pill tone="violet">{rewardText(row.reward)}</Pill> },
-                { key: "window", header: "When", render: (row) => windowText(row) },
-                { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
-                { key: "actions", header: "Actions", align: "right", render: (row) => actions("bundle", row) },
-              ]}
-              rows={data.bundle_discounts}
-              empty="No bundle discounts."
-            />
-          )}
-        </DetailCard>
-      )}
-      <FormModal
-        open={Boolean(editing)}
-        onClose={() => setEditing(null)}
-        title={`Edit ${editing?.type} discount #${editing?.row.id ?? ""}`}
-        description="Change the discount's name, value or status."
-        submitLabel="Save changes"
-        initial={editing ? { name: editing.row.name, discount_type: editing.row.discount_type, discount_value: editing.row.discount_value, is_active: Boolean(editing.row.is_active) } : {}}
-        fields={[
-          { key: "name", label: "Name", required: true, span: 2 },
-          ...(editing?.type === "order"
-            ? [
-                { key: "discount_type", label: "Type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-                { key: "discount_value", label: "Value", type: "number" },
-              ]
-            : []),
-          { key: "is_active", label: "Active", type: "switch" },
-        ]}
-        onSubmit={(values) => {
-          const body = { name: values.name, is_active: Boolean(values.is_active) }
-          if (editing.type === "order") Object.assign(body, { discount_type: values.discount_type, discount_value: Number(values.discount_value) })
-          return patch(`${API_OF[editing.type]}/bulk`, { id: editing.row.id, ...body }, "Discount updated")
-        }}
-      />
-    </section>
-  )
-}
 
 export function DiscountDetailPage() {
   const { type, id } = useParams()

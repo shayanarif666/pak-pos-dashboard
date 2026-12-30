@@ -55,6 +55,7 @@ import { CurrencySettingsPage, TaxSettingsPage } from "./pages/store/SettingsSec
 /** Shared paths: pick platform vs store page by role (avoids duplicate-route redirect). */
 import * as Sales from "./pages/store2/SalesPages.jsx"
 import * as Catalog from "./pages/store2/CatalogPages.jsx"
+import { DiscountsListPage } from "./pages/store2/DiscountsPage.jsx"
 import * as DI from "./pages/store2/DiscountInventoryPages.jsx"
 import * as People from "./pages/store2/PeoplePages.jsx"
 import * as Cash from "./pages/store2/CashPages.jsx"
@@ -146,7 +147,7 @@ export default function App() {
             <Route path="discounts/new/:type" element={<DiscountFormPage />} />
             <Route path="discounts/edit/:type/:id" element={<DiscountFormPage />} />
             <Route path="discounts/:type/:id" element={<DI.DiscountDetailPage />} />
-            <Route path="discounts" element={<DI.DiscountsPage />} />
+            <Route path="discounts" element={<DiscountsListPage />} />
             <Route path="bulk-discounts" element={<Navigate to="/discounts?tab=bulk" replace />} />
             <Route path="bundle-discounts" element={<Navigate to="/discounts?tab=bundle" replace />} />
             <Route path="offers" element={<Navigate to="/discounts" replace />} />
