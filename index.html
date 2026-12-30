@@ -6,11 +6,10 @@
     <title>HysabPOS Dashboard</title>
     <meta name="theme-color" content="#ffffff" />
     <script>
-      // Set the theme before the first paint: the saved choice, else the device's setting.
+      // Set the theme before the first paint: the choice saved in this browser, else light.
       ;(function () {
         var t = null
         try { t = localStorage.getItem("hysab-theme") } catch (e) {}
-        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
         document.documentElement.classList.toggle("dark", t === "dark")
         document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0f1713" : "#ffffff"
       })()
