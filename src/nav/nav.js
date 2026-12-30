@@ -93,22 +93,12 @@ const storeNav = [
       { to: "/weight", label: "Weighted products", icon: Scale },
     ],
   },
-  { title: "Marketing", icon: BadgePercent, items: [{ to: "/discounts", label: "Discounts", icon: BadgePercent }] },
   {
     title: "Inventory",
     icon: Boxes,
     items: [
       { to: "/movements", label: "Stock movements", icon: ArrowLeftRight },
       { to: "/transfers", label: "Stock transfers", icon: Truck },
-    ],
-  },
-  {
-    title: "Contacts",
-    icon: Users,
-    items: [
-      { to: "/suppliers", label: "Suppliers", icon: Handshake },
-      { to: "/customers", label: "Customers", icon: UserCircle },
-      { to: "/customer-payments", label: "Udhaar payments", icon: HandCoins },
     ],
   },
   {
@@ -123,13 +113,15 @@ const storeNav = [
     ],
   },
   {
-    title: "Account",
-    icon: CreditCard,
+    title: "Contacts",
+    icon: Users,
     items: [
-      { to: "/billing", label: "Billing", icon: CreditCard, roles: ["store_admin"] },
-      { to: "/audit", label: "Audit log", icon: ClipboardList },
+      { to: "/suppliers", label: "Suppliers", icon: Handshake },
+      { to: "/customers", label: "Customers", icon: UserCircle },
+      { to: "/customer-payments", label: "Udhaar payments", icon: HandCoins },
     ],
   },
+  { title: "Marketing", icon: BadgePercent, items: [{ to: "/discounts", label: "Discounts", icon: BadgePercent }] },
   {
     title: "Settings",
     icon: Settings,
@@ -137,6 +129,14 @@ const storeNav = [
       { to: "/settings/taxes", label: "Taxes", icon: Percent },
       { to: "/settings/currency", label: "Currency", icon: Banknote },
       { to: "/settings/store", label: "Store information", icon: Store, roles: ["store_admin"] },
+    ],
+  },
+  {
+    title: "Account",
+    icon: CreditCard,
+    items: [
+      { to: "/billing", label: "Billing", icon: CreditCard, roles: ["store_admin"] },
+      { to: "/audit", label: "Audit log", icon: ClipboardList },
     ],
   },
 ]
