@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import {
-  ArrowRight, BadgePercent, BarChart3, Boxes, Check, ChevronDown, Clock, CreditCard, FolderTree, Layers, Lock, MapPin, Package, Percent, RotateCcw, Search,
-  TrendingUp, Users,
+  ArrowLeftRight, ArrowRight, BadgePercent, BarChart3, Boxes, Check, ChevronDown, Clock, CreditCard, Flame, FolderTree, Handshake, Hourglass, Layers, Lock, MapPin,
+  Package, PackageX, Percent, RotateCcw, Search, TrendingUp, TriangleAlert, UserCircle, Users, Wallet,
 } from "lucide-react"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { apiGet, withQuery } from "../../lib/http.js"
@@ -20,21 +20,57 @@ import { formatDateTime } from "../../ui/format.js"
 import { methodLabel, taxRate } from "../../ui/taxText.js"
 import { sectionVisuals } from "./reportVisuals.jsx"
 
-/** The reports the dashboard shows (in this order), with their API id, icon and colour. */
-export const REPORT_SECTIONS = [
-  { id: "sales", label: "Sales Summary", icon: TrendingUp, tone: "emerald" },
-  { id: "profit", label: "Profit & Margin", icon: BarChart3, tone: "teal" },
-  { id: "payments", label: "Payments", icon: CreditCard, tone: "blue" },
-  { id: "batches", label: "Z-Reports", icon: Layers, tone: "amber" },
-  { id: "sessions", label: "Sessions History", icon: Clock, tone: "sky" },
-  { id: "top_products", label: "By Products", icon: Package, tone: "violet" },
-  { id: "top_categories", label: "By Categories", icon: FolderTree, tone: "rose" },
-  { id: "inventory", label: "Inventory", icon: Boxes, tone: "teal" },
-  { id: "refunds_cancelled", label: "Refunds / Cancelled", icon: RotateCcw, tone: "rose" },
-  { id: "cashiers", label: "By Cashiers", icon: Users, tone: "sky" },
-  { id: "offers", label: "Discount Performance", icon: BadgePercent, tone: "amber" },
-  { id: "tax", label: "Tax Breakdown", icon: Percent, tone: "blue" },
+/** The reports the dashboard shows, by group (in this order), with their API id, icon and colour. */
+const REPORT_GROUPS = [
+  {
+    title: "Sales",
+    icon: TrendingUp,
+    reports: [
+      { id: "sales", label: "Sales Summary", icon: TrendingUp, tone: "emerald" },
+      { id: "top_products", label: "By Products", icon: Package, tone: "violet" },
+      { id: "top_categories", label: "By Categories", icon: FolderTree, tone: "rose" },
+      { id: "locations", label: "By Location", icon: MapPin, tone: "sky" },
+      { id: "comparison", label: "Period Comparison", icon: ArrowLeftRight, tone: "blue" },
+      { id: "peak_hours", label: "Peak Hours", icon: Flame, tone: "amber" },
+      { id: "offers", label: "Discount Performance", icon: BadgePercent, tone: "amber" },
+      { id: "refunds_cancelled", label: "Refunds / Cancelled", icon: RotateCcw, tone: "rose" },
+    ],
+  },
+  {
+    title: "Money",
+    icon: Wallet,
+    reports: [
+      { id: "profit", label: "Profit & Margin", icon: BarChart3, tone: "teal" },
+      { id: "payments", label: "Payments", icon: CreditCard, tone: "blue" },
+      { id: "batches", label: "Z-Reports", icon: Layers, tone: "amber" },
+      { id: "variance", label: "Variance & Losses", icon: TriangleAlert, tone: "rose" },
+      { id: "tax", label: "Tax Breakdown", icon: Percent, tone: "blue" },
+    ],
+  },
+  {
+    title: "Stock",
+    icon: Boxes,
+    reports: [
+      { id: "inventory", label: "Inventory", icon: Boxes, tone: "teal" },
+      { id: "forecast", label: "Stock Forecast", icon: Hourglass, tone: "sky" },
+      { id: "dead_stock", label: "Dead Stock", icon: PackageX, tone: "rose" },
+      { id: "suppliers", label: "Suppliers", icon: Handshake, tone: "violet" },
+    ],
+  },
+  {
+    title: "People",
+    icon: Users,
+    reports: [
+      { id: "cashiers", label: "By Cashiers", icon: Users, tone: "sky" },
+      { id: "sessions", label: "Sessions History", icon: Clock, tone: "sky" },
+      { id: "customers", label: "Customers", icon: UserCircle, tone: "emerald" },
+    ],
+  },
 ]
+const REPORT_SECTIONS = REPORT_GROUPS.flatMap((group) => group.reports)
+
+/** The groups with the reports this user has (a manager has no By Location); all of them until the API has answered. */
+const groupsFor = (cards) => (cards?.length ? REPORT_GROUPS.map((group) => ({ ...group, reports: group.reports.filter((row) => cards.some((card) => card.id === row.id)) })) : REPORT_GROUPS)
 const ICON_TINT = {
   emerald: "bg-emerald-50 text-emerald-700",
   teal: "bg-teal-50 text-teal-700",
@@ -158,10 +194,13 @@ export function ReportsHomePage() {
   const plan = overview.data?.data?.plan
   const cards = new Map((overview.data?.data?.cards || []).map((card) => [card.id, card]))
 
-  const library = REPORT_SECTIONS.filter((section) => {
-    const text = `${section.label} ${cards.get(section.id)?.about || ""}`.toLowerCase()
-    return text.includes(find.trim().toLowerCase())
-  })
+  const mine = groupsFor(overview.data?.data?.cards)
+  const library = mine
+    .map((group) => ({
+      ...group,
+      reports: group.reports.filter((section) => `${section.label} ${group.title} ${cards.get(section.id)?.about || ""}`.toLowerCase().includes(find.trim().toLowerCase())),
+    }))
+    .filter((group) => group.reports.length)
 
   return (
     <section className="space-y-5">
@@ -177,7 +216,7 @@ export function ReportsHomePage() {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
               Report library
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{REPORT_SECTIONS.length} available</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{mine.reduce((total, group) => total + group.reports.length, 0)} available</span>
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">Every report keeps the dates and locations picked above.</p>
           </div>
@@ -186,40 +225,47 @@ export function ReportsHomePage() {
             <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Find a report…" className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 hover:border-brand-300 focus:border-brand-400" />
           </label>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {library.map((section) => {
-            const card = cards.get(section.id)
-            const locked = card ? card.locked === true : false
-            const Icon = section.icon
-            return (
-              <Link
-                key={section.id}
-                to={`/reports/${section.id}${search}`}
-                className={`group flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-brand-300 hover:shadow-[0_8px_20px_-12px_rgba(16,24,40,0.2)] ${locked ? "opacity-75" : ""}`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${ICON_TINT[section.tone]}`}>
-                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                  </span>
-                  {locked ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"><Lock className="h-3 w-3" /> {LEVEL_LABEL[card.level]}</span>
-                  ) : card?.level ? (
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${card.level === "basic" ? "bg-slate-100 text-slate-600" : "bg-brand-100 text-brand-700"}`}>{LEVEL_LABEL[card.level]}</span>
-                  ) : null}
-                </div>
-                <h3 className="mt-3 text-sm font-semibold text-slate-900">{section.label}</h3>
-                <p className="mt-1 line-clamp-2 min-h-10 text-sm text-slate-500">{card?.about || " "}</p>
-                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-                  <span className="text-slate-400">{locked ? "Upgrade to open" : `${LEVEL_LABEL[card?.level] || ""} report`}</span>
-                  <span className="inline-flex items-center gap-1 font-medium text-brand-700 transition group-hover:gap-1.5">
-                    Open report <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-              </Link>
-            )
-          })}
-          {!library.length ? <p className="col-span-full rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-500">No report matches “{find}”.</p> : null}
-        </div>
+        {library.map((group) => (
+          <div key={group.title} className="space-y-3 pt-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <group.icon className="h-4 w-4 text-slate-500" aria-hidden="true" /> {group.title}
+            </h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              {group.reports.map((section) => {
+                const card = cards.get(section.id)
+                const locked = card ? card.locked === true : false
+                const Icon = section.icon
+                return (
+                  <Link
+                    key={section.id}
+                    to={`/reports/${section.id}${search}`}
+                    className={`group flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-brand-300 hover:shadow-[0_8px_20px_-12px_rgba(16,24,40,0.2)] ${locked ? "opacity-75" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${ICON_TINT[section.tone]}`}>
+                        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                      </span>
+                      {locked ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"><Lock className="h-3 w-3" /> {LEVEL_LABEL[card.level]}</span>
+                      ) : card?.level ? (
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${card.level === "basic" ? "bg-slate-100 text-slate-600" : "bg-brand-100 text-brand-700"}`}>{LEVEL_LABEL[card.level]}</span>
+                      ) : null}
+                    </div>
+                    <h4 className="mt-3 text-sm font-semibold text-slate-900">{section.label}</h4>
+                    <p className="mt-1 line-clamp-2 min-h-10 text-sm text-slate-500">{card?.about || " "}</p>
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                      <span className="text-slate-400">{locked ? "Upgrade to open" : `${LEVEL_LABEL[card?.level] || ""} report`}</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-brand-700 transition group-hover:gap-1.5">
+                        Open report <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+        {!library.length ? <p className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-500">No report matches “{find}”.</p> : null}
       </div>
     </section>
   )
@@ -301,6 +347,7 @@ const COUNT_KEYS = {
   offers: ["discounts", "orders_discounted"],
   payments: ["methods", "transactions"],
   sessions: ["sessions", "on_duty_now"],
+  variance: ["batches_with_variance"],
 }
 
 function formatValue(key, value, row = null, counts = []) {
@@ -311,6 +358,8 @@ function formatValue(key, value, row = null, counts = []) {
     const type = key === "value" ? row.type : row.surcharge_type
     return type === "percentage" ? `${formatNumber(value)}%` : money(value)
   }
+  // Period Comparison: one row per figure, some of them counts.
+  if (typeof value === "number" && row?.metric && ["current", "previous", "change"].includes(key)) return /^(orders|units)/i.test(row.metric) ? formatNumber(value) : money(value)
   if (key === "by_method" && row) return byMethodText(row) || <span className="text-slate-400">—</span>
   if (key === "rate" && row?.type === "fixed") return money(value)
   if (typeof value === "boolean") return <Badge value={value ? "yes" : "no"} />
@@ -411,34 +460,59 @@ function ReportTable({ name, table, onPage, titled = false }) {
   )
 }
 
-/** From one report to another, the dates and locations kept: a grid of tiles; on a small screen a strip that scrolls sideways. */
-function ReportTabs({ current, search, cards = [], onPick }) {
+/** From one report to another, the dates and locations kept: the groups, and below them the reports of the chosen one. */
+function ReportTabs({ current, search, cards, onPick }) {
+  const groups = groupsFor(cards)
+  const own = groups.find((group) => group.reports.some((row) => row.id === current))?.title
+  const [picked, setPicked] = useState(null)
+  const open = groups.find((group) => group.title === (picked || own)) || groups[0]
   const strip = useRef(null)
-  // The open report is brought to the middle of the strip (the page itself does not move).
+  // Another report is open: back to its group.
+  useEffect(() => setPicked(null), [current])
+  // On a small screen the open report is brought to the middle of the strip (the page itself does not move).
   useEffect(() => {
     const box = strip.current
-    const tab = box?.querySelector('[aria-current="page"]')
-    if (tab) box.scrollLeft = tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2
-  }, [current])
+    if (!box) return
+    const tab = box.querySelector('[aria-current="page"]')
+    box.scrollLeft = tab ? tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2 : 0
+  }, [current, open.title])
   return (
-    <nav aria-label="Reports" className="rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <div ref={strip} className="relative flex gap-1.5 overflow-x-auto [scrollbar-width:thin] lg:grid lg:grid-cols-4 lg:overflow-visible xl:grid-cols-6">
-        {REPORT_SECTIONS.map((row) => {
+    <nav aria-label="Reports" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <div role="group" aria-label="Report groups" className="grid grid-cols-4 border-b border-slate-200 bg-slate-50 sm:flex">
+        {groups.map((group) => {
+          const active = group.title === open.title
+          return (
+            <button
+              key={group.title}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setPicked(group.title)}
+              className={`-mb-px inline-flex min-h-11 items-center justify-center gap-2 border-b-2 px-2 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 sm:px-5 ${active ? "border-brand-700 font-semibold text-brand-700" : "border-transparent font-medium text-slate-600 hover:text-slate-900"}`}
+            >
+              <group.icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />
+              {group.title}
+              <span className={`hidden rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums sm:inline ${active ? "bg-brand-100 text-brand-700" : "bg-slate-200 text-slate-600"}`}>{group.reports.length}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div ref={strip} className="relative flex gap-1.5 overflow-x-auto p-1.5 [scrollbar-width:thin] lg:flex-wrap lg:overflow-visible">
+        {open.reports.map((row) => {
           const active = row.id === current
-          const locked = cards.find((card) => card.id === row.id)?.locked === true
+          const locked = cards?.find((card) => card.id === row.id)?.locked === true
           return (
             <Link
               key={row.id}
               to={`/reports/${row.id}${search}`}
               aria-current={active ? "page" : undefined}
               onClick={onPick}
-              className={`group flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium leading-4 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              className={`flex min-h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg py-1.5 pl-2 pr-3.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             >
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${active ? "bg-snow/20 text-white" : ICON_TINT[row.tone]}`}>
                 <row.icon className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span className="min-w-0 whitespace-nowrap lg:whitespace-normal">{row.label}</span>
-              {locked ? <Lock className={`ml-auto h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-slate-400"}`} aria-label="Not in your plan" /> : null}
+              {row.label}
+              {locked ? <Lock className={`h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-slate-400"}`} aria-label="Not in your plan" /> : null}
             </Link>
           )
         })}
@@ -476,7 +550,7 @@ export function ReportSectionPage() {
       return [filter.key, Array.isArray(value) ? value.join(",") || null : value || null]
     })))
   }
-  const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
+  const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(section === "peak_hours" ? { limit: 24 } : {}), ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
   const data = reply.data?.data
   const visuals = data ? sectionVisuals(section, data, overview.data?.data?.trend || []) : { charts: [] }
   const Icon = meta?.icon || BarChart3

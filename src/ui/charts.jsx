@@ -31,13 +31,14 @@ function useWidth(fallback = 640) {
   return [ref, width]
 }
 
-export function AreaChart({ points, height = 220, format = (value) => compactMoney(value) }) {
+/** whole: the values are counts, so the axis has whole numbers only. */
+export function AreaChart({ points, height = 220, whole = false, format = (value) => compactMoney(value) }) {
   const [hover, setHover] = useState(null)
   const [box, width] = useWidth()
   const pad = { top: 16, right: 16, bottom: 28, left: 44 }
   const values = points.map((point) => Number(point.value || 0))
   const max = Math.max(1, ...values)
-  const top = niceCeil(max)
+  const top = whole ? Math.ceil(max / 4) * 4 : niceCeil(max)
   const x = (index) => pad.left + (points.length <= 1 ? (width - pad.left - pad.right) / 2 : (index * (width - pad.left - pad.right)) / (points.length - 1))
   const y = (value) => pad.top + (1 - value / top) * (height - pad.top - pad.bottom)
   const line = points.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(Number(point.value || 0)).toFixed(1)}`).join(" ")
@@ -67,7 +68,7 @@ export function AreaChart({ points, height = 220, format = (value) => compactMon
             {hover === index || points.length <= 14 ? (
               <circle cx={x(index)} cy={y(Number(point.value || 0))} r={hover === index ? 4.5 : 3} fill="var(--ui-surface)" stroke="#16a34a" strokeWidth="2" pointerEvents="none" />
             ) : null}
-            {(index % every === 0 && points.length - 1 - index >= every / 2) || index === points.length - 1 ? (
+            {(index % every === 0 && points.length - 1 - index > every / 2) || index === points.length - 1 ? (
               <text x={x(index)} y={height - 8} textAnchor={index === 0 && points.length > 1 ? "start" : index === points.length - 1 && points.length > 1 ? "end" : "middle"} fontSize="11" fill="var(--chart-label)">{point.label}</text>
             ) : null}
           </g>
@@ -176,7 +177,7 @@ export function BarList({ rows }) {
             </span>
           </div>
           <div className="mt-1.5 h-1.5 rounded-full bg-slate-100">
-            <div className="h-1.5 rounded-full" style={{ width: `${Math.max(3, (Number(row.value || 0) / max) * 100)}%`, background: row.color || "#16a34a" }} />
+            <div className="h-1.5 rounded-full" style={{ width: Number(row.value) ? `${Math.max(3, (Number(row.value) / max) * 100)}%` : 0, background: row.color || "#16a34a" }} />
           </div>
         </li>
       ))}

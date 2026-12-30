@@ -322,6 +322,130 @@ export function sectionVisuals(section, data, trend = []) {
         ],
       }
     }
+    case "locations": {
+      const rows = rowsOf(data, "rows")
+      return {
+        charts: [
+          <BarsCard key="sales" title="Sales by location" subtitle="Total sales, with the number of orders" rows={moneyBars(rows.map((row) => ({ label: row.location, value: num(row.total_sales), orders: row.orders })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.orders)} orders` })} />,
+          <DonutCard key="share" title="Share of sales" subtitle="Each location's part of total sales" slices={topSlices(rows.map((row) => ({ label: row.location, value: num(row.total_sales) })).sort((a, b) => b.value - a.value))} />,
+        ],
+      }
+    }
+    case "comparison": {
+      const rows = rowsOf(data, "rows")
+      const of = (metric) => rows.find((row) => row.metric === metric) || {}
+      const before = `${summary.previous_from} to ${summary.previous_to}`
+      const kpi = (metric, tone, format = money) => {
+        const row = of(metric)
+        const change = num(row.change_percent)
+        return { label: metric, value: format(num(row.current)), hint: num(row.previous) ? `${change > 0 ? "+" : ""}${formatNumber(change)}% · was ${format(num(row.previous))}` : `Was ${format(0)}`, tone }
+      }
+      const pair = (metric) => [
+        { label: `${metric}: now`, value: num(of(metric).current), color: CHART_COLORS[0] },
+        { label: `${metric}: before`, value: num(of(metric).previous), color: "#94a3b8" },
+      ]
+      return {
+        kpis: [kpi("Total sales", "emerald"), kpi("Orders", "sky", formatNumber), kpi("Average order", "violet"), kpi("Gross profit", "teal"), kpi("Refunds", "rose")],
+        charts: [
+          <BarsCard key="sales" title="Sales, now and before" subtitle={`Before: ${before}`} rows={moneyBars([...pair("Total sales"), ...pair("Net sales")])} />,
+          <BarsCard key="profit" title="Profit and discounts, now and before" subtitle={`Before: ${before}`} rows={moneyBars([...pair("Gross profit"), ...pair("Discounts")])} />,
+        ],
+      }
+    }
+    case "peak_hours": {
+      const hours = rowsOf(data, "by_hour")
+      const days = rowsOf(data, "by_weekday")
+      const busy = hours.some((row) => num(row.orders) > 0)
+      const orders = sum(days, "orders")
+      return {
+        kpis: [
+          { label: "Busiest hour", value: summary.busiest_hour || "—", hint: "Most orders started in this hour", tone: "amber" },
+          { label: "Busiest day", value: summary.busiest_day || "—", hint: "Most orders on this weekday", tone: "rose" },
+          { label: "Orders", value: formatNumber(orders), tone: "sky" },
+          { label: "Sales", value: money(sum(days, "sales")), tone: "emerald" },
+        ],
+        charts: [
+          <ChartCard key="hours" title="Orders by hour" subtitle="All days of these dates together" className="lg:col-span-2">
+            {busy ? <AreaChart whole points={hours.map((row) => ({ label: row.hour, hint: row.hour, value: num(row.orders) }))} format={(value) => formatNumber(round2(value))} /> : <Empty />}
+          </ChartCard>,
+          <BarsCard key="days" title="Orders by weekday" subtitle="With the sales of that day" rows={busy ? days.map((row) => ({ label: row.weekday, value: num(row.orders), valueText: `${formatNumber(row.orders)} orders`, sub: money(row.sales) })) : []} />,
+          <DonutCard key="sales" title="Sales by weekday" subtitle="Each weekday's part of the sales" slices={topSlices(days.map((row) => ({ label: row.weekday, value: num(row.sales) })), 7)} />,
+        ],
+      }
+    }
+    case "variance": {
+      const batches = rowsOf(data, "batches")
+      const reasons = Object.entries(summary.loss_value_by_reason || {}).map(([reason, value]) => ({ label: label(reason), value: num(value) }))
+      return {
+        charts: [
+          <BarsCard
+            key="cash"
+            title="Cash short or over by batch"
+            subtitle="Counted − expected: green over, red short"
+            rows={batches.slice().sort((a, b) => Math.abs(num(b.variance)) - Math.abs(num(a.variance))).slice(0, 8).map((row) => ({ label: `#${row.batch} · ${row.cashier || "—"}`, value: Math.abs(num(row.variance)), valueText: money(row.variance), sub: num(row.variance) < 0 ? "short" : "over", color: num(row.variance) < 0 ? STATUS.short : STATUS.ok }))}
+            empty="Every closed batch balanced."
+          />,
+          <DonutCard key="losses" title="Stock lost by reason" subtitle="At the products' cost price" centerLabel="Lost" slices={topSlices(reasons)} />,
+        ],
+      }
+    }
+    case "forecast": {
+      const rows = rowsOf(data, "rows")
+      const all = num(summary.products)
+      const status = [
+        { label: "Out of stock", value: num(summary.out_of_stock), color: STATUS.out },
+        { label: "7 days or less", value: num(summary.critical_7_days), color: STATUS.critical },
+        { label: "8 to 14 days", value: num(summary.low_14_days), color: STATUS.low },
+      ]
+      const rest = { label: "More, or no sales", value: Math.max(0, all - sum(status, "value")), color: STATUS.ok }
+      return {
+        kpis: [
+          { label: "Products", value: formatNumber(all), tone: "sky" },
+          { label: "Out of stock", value: formatNumber(summary.out_of_stock), hint: "None left", tone: "rose" },
+          { label: "7 days or less", value: formatNumber(summary.critical_7_days), hint: "Order now", tone: "amber" },
+          { label: "8 to 14 days", value: formatNumber(summary.low_14_days), hint: "Order soon", tone: "violet" },
+        ],
+        charts: [
+          <BarsCard key="soon" title="Runs out first" subtitle="Days left at the average daily sale of these dates" rows={rows.filter((row) => row.days_left != null).slice(0, 8).map((row) => ({ label: row.product, value: num(row.days_left), valueText: `${formatNumber(row.days_left)} days`, sub: `${formatNumber(row.stock)} ${row.unit || ""} left`, color: STATUS[row.status] }))} empty="Nothing sold in these dates, so there is no forecast." />,
+          <DonutCard key="status" title="Stock left" subtitle="How many products run out, and how soon" format={(value) => formatNumber(value)} centerLabel="Products" slices={[...status, rest].filter((slice) => slice.value > 0)} />,
+        ],
+      }
+    }
+    case "dead_stock": {
+      const rows = rowsOf(data, "rows")
+      const hint = pageHint(data, "rows")
+      return {
+        kpis: [
+          { label: "Stock lines", value: formatNumber(summary.products), hint: "Product × location, not sold", tone: "rose" },
+          { label: "Money stuck", value: money(summary.stock_value), hint: "At the products' cost price", tone: "amber" },
+          { label: "Units in stock", value: formatNumber(summary.units_in_stock), tone: "sky" },
+          { label: "Never sold", value: formatNumber(summary.never_sold), hint: "No sale up to the last date", tone: "violet" },
+        ],
+        charts: [
+          <BarsCard key="value" title="Most money stuck" subtitle={hint || "Stock at cost price"} rows={moneyBars(rows.map((row) => ({ label: `${row.product} · ${row.location}`, value: num(row.stock_value), stock: `${formatNumber(row.stock)} ${row.unit || ""}` })).sort((a, b) => b.value - a.value).slice(0, 8), { sub: (row) => row.stock })} empty="Everything in stock sold in these dates." />,
+          <DonutCard key="where" title="Money stuck by location" subtitle={hint || "Stock at cost price"} slices={topSlices(groupSum(rows, "location", "stock_value"))} />,
+        ],
+      }
+    }
+    case "customers": {
+      const top = rowsOf(data, "top_customers")
+      const udhaar = rowsOf(data, "udhaar")
+      return {
+        charts: [
+          <BarsCard key="top" title="Top customers" subtitle="Most spent in these dates" rows={moneyBars(top.map((row) => ({ label: row.customer || `#${row.customer_number}`, value: num(row.total_spent), orders: row.orders })).sort((a, b) => b.value - a.value).slice(0, 8), { sub: (row) => `${formatNumber(row.orders)} orders` })} empty="No sale had a customer on it in these dates." />,
+          <BarsCard key="udhaar" title="Most udhaar owed" subtitle="Still owed today, whatever the dates" rows={moneyBars(udhaar.slice(0, 8).map((row) => ({ label: row.customer || `#${row.customer_number}`, value: num(row.remaining_debt), color: STATUS.low })))} empty="Nobody owes udhaar." />,
+        ],
+      }
+    }
+    case "suppliers": {
+      const rows = rowsOf(data, "rows")
+      return {
+        charts: [
+          <BarsCard key="received" title="Received by supplier" subtitle="At the products' cost price" rows={moneyBars(rows.filter((row) => num(row.received_cost)).slice(0, 8).map((row) => ({ label: row.supplier, value: num(row.received_cost), units: row.units_received })), { sub: (row) => `${formatNumber(row.units)} units` })} empty="No stock received from a supplier in these dates." />,
+          <BarsCard key="returned" title="Returned to supplier" subtitle="At the products' cost price" rows={moneyBars(rows.filter((row) => num(row.returned_cost)).map((row) => ({ label: row.supplier, value: num(row.returned_cost), units: row.units_returned })).sort((a, b) => b.value - a.value).slice(0, 8), { sub: (row) => `${formatNumber(row.units)} units` })} empty="Nothing returned in these dates." />,
+        ],
+      }
+    }
     default:
       return { charts: [] }
   }
