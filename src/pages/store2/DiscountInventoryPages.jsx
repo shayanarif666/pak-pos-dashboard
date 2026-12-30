@@ -375,8 +375,8 @@ export function TransfersListPage() {
   // Making, changing and deleting a transfer is the store admin's (the API refuses a manager).
   const { user, location } = useAuth()
   const isAdmin = user?.role === "store_admin"
-  // A manager receives or cancels only what is on its way to their own branch.
-  const canChange = (row) => isAdmin || (row.destinations || []).some((dest) => dest.status === "on_the_way" && Number(dest.to_location?.id) === Number(location?.location_number))
+  // A manager changes only what comes to their own branch (sending a cancelled one again is the admin's).
+  const ownPart = (row) => (isAdmin ? null : (row.destinations || []).find((dest) => dest.status !== "cancelled" && Number(dest.to_location?.id) === Number(location?.location_number)))
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
@@ -386,7 +386,7 @@ export function TransfersListPage() {
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
     actionsColumn((row) => ({
-      children: canChange(row) ? <TransferStatusMenu transfer={row} isAdmin={isAdmin} /> : null,
+      children: isAdmin || ownPart(row) ? <TransferStatusMenu transfer={row} own={ownPart(row)} /> : null,
       onView: () => setViewing(row),
       onEdit: isAdmin && isOpenTransfer(row) && !hasArrivals(row) ? () => navigate(`/transfers/${row.id}/edit`) : null,
       onDelete: isAdmin && !hasArrivals(row) ? () => remove(`/api/v1/stock-transfers/${row.id}`, `transfer #${row.id}`) : null,

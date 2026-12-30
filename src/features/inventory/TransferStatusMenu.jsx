@@ -13,43 +13,38 @@ export const isOpenTransfer = (transfer) => transfer.status === "on_the_way" || 
 /** Something of it arrived: its stock has moved, so it can no longer be edited or deleted. */
 export const hasArrivals = (transfer) => linesOf(transfer).some((line) => line.status === "completed")
 
-/** What each status means for this transfer: off = why it cannot be chosen now. */
-function choicesOf(transfer, isAdmin) {
+/** What choosing each status does to this transfer (status = the one it has now). */
+function choicesOf(transfer, status, branch) {
   const from = transfer.from_location?.name || "the source branch"
-  const open = isOpenTransfer(transfer)
-  const cancelled = transfer.status === "cancelled"
-  const rest = !isAdmin ? "What is coming to your branch" : hasArrivals(transfer) ? "What is still on the way" : "Everything"
-  const done = "The stock has already arrived"
+  const to = branch || (transfer.destinations || []).map((dest) => dest.to_location?.name).join(", ")
+  const rest = branch ? `What is coming to ${branch}` : hasArrivals(transfer) ? "What is still on the way" : "Everything"
+  const n = `transfer #${transfer.id}`
+  const text = {
+    on_the_way: {
+      completed: { hint: `Undo: take the stock back from ${to}`, title: `Put ${n} on the way again?`, message: `What was received leaves the stock of ${to} and is on the way again. A loss note is removed.`, confirmLabel: "Put on the way" },
+      cancelled: { hint: `Send the same products from ${from} again`, title: `Send ${n} again?`, message: `The same products and quantities leave ${from} again.`, confirmLabel: "Send again" },
+    },
+    completed: {
+      on_the_way: { hint: `${rest} arrived in full`, title: `Complete ${n}?`, message: `${rest} is added in full to the stock of ${to}.`, confirmLabel: "Complete" },
+      cancelled: { hint: `Send it again, and it arrived in full`, title: `Complete ${n}?`, message: `The same products and quantities leave ${from} again and are added in full to the stock of ${to}.`, confirmLabel: "Complete" },
+    },
+    cancelled: {
+      on_the_way: { hint: `${rest} goes back to ${from}`, title: `Cancel ${n}?`, message: `${rest} goes back to the stock of ${from}.`, confirmLabel: "Cancel transfer" },
+      completed: { hint: `Undo: the stock goes back to ${from}`, title: `Cancel ${n}?`, message: `What was received leaves the stock of ${to}, and everything that was sent goes back to ${from}.`, confirmLabel: "Cancel transfer" },
+    },
+  }
   return [
-    {
-      value: "on_the_way",
-      label: "On the way",
-      icon: Truck,
-      hint: cancelled ? `Send the same products from ${from} again` : "",
-      off: open || cancelled ? (cancelled && !isAdmin ? "Only the store admin can send it again" : "") : done,
-      confirm: { title: `Send transfer #${transfer.id} again?`, message: `The same products and quantities leave ${from} again.`, confirmLabel: "Send again" },
-    },
-    {
-      value: "completed",
-      label: "Completed",
-      icon: CheckCircle2,
-      hint: `${rest} arrived in full`,
-      off: cancelled ? "Cancelled: put it on the way first" : "",
-      confirm: { title: `Complete transfer #${transfer.id}?`, message: `${rest} is added in full to the stock of the branch it was sent to. This cannot be undone.`, confirmLabel: "Complete" },
-    },
-    {
-      value: "cancelled",
-      label: "Cancelled",
-      icon: XCircle,
-      hint: `${rest} goes back to ${from}`,
-      off: open || cancelled ? "" : done,
-      confirm: { title: `Cancel transfer #${transfer.id}?`, message: `${rest} goes back to the stock of ${from}.`, confirmLabel: "Cancel transfer", cancelLabel: "Keep it" },
-    },
-  ]
+    { value: "on_the_way", label: "On the way", icon: Truck },
+    { value: "completed", label: "Completed", icon: CheckCircle2 },
+    { value: "cancelled", label: "Cancelled", icon: XCircle },
+  ].map((choice) => ({ ...choice, ...text[choice.value][status], cancelLabel: "Keep it" }))
 }
 
-/** "Status ▾" of a transfer's row: put it on the way (again), complete it or cancel it. */
-export function TransferStatusMenu({ transfer, isAdmin }) {
+/**
+ * "Status ▾" of a transfer's row: on the way, completed or cancelled; one already completed or cancelled can
+ * still be changed (it is undone first). own = a manager's own part of it: they change only that.
+ */
+export function TransferStatusMenu({ transfer, own = null }) {
   const { toast, confirmToast } = useToast()
   const patch = useBulkPatch()
   const [open, setOpen] = useState(false)
@@ -57,8 +52,9 @@ export function TransferStatusMenu({ transfer, isAdmin }) {
   const box = useRef(null)
   const panel = useRef(null)
   const place = useFollowBox(box, open, { room: 210 })
-  const current = transfer.status === "pending" ? "on_the_way" : transfer.status
-  const choices = choicesOf(transfer, isAdmin)
+  const status = (own || transfer).status
+  const current = status === "pending" ? "on_the_way" : status
+  const choices = choicesOf(transfer, current, own?.to_location?.name)
 
   useEffect(() => {
     if (!open) return undefined
@@ -75,18 +71,11 @@ export function TransferStatusMenu({ transfer, isAdmin }) {
 
   async function choose(choice) {
     setOpen(false)
-    if (!(await confirmToast(choice.confirm))) return
+    if (!(await confirmToast(choice))) return
     setBusy(true)
     try {
-      if (choice.value === "on_the_way") {
-        const destinations = (transfer.destinations || []).map((dest) => ({
-          to_location_id: dest.to_location?.id,
-          products: (dest.products || []).map((line) => ({ product_id: line.product?.id, ...(line.product?.variant ? { variant_id: line.product.variant.id } : {}), qty: line.qty })),
-        }))
-        await patch(PATH, { id: transfer.id, destinations }, `Transfer #${transfer.id} is on the way again`)
-      } else {
-        await patch(`${PATH}/status`, { id: transfer.id, status: choice.value }, `Transfer #${transfer.id} ${choice.value}`)
-      }
+      // reopen: undo what was completed or cancelled first.
+      await patch(`${PATH}/status`, { id: transfer.id, status: choice.value, ...(current === "on_the_way" ? {} : { reopen: true }) }, `Transfer #${transfer.id} is ${choice.label.toLowerCase()}`)
     } catch (err) {
       toast(err?.message || "Could not change the status", "error")
     } finally {
@@ -132,13 +121,12 @@ export function TransferStatusMenu({ transfer, isAdmin }) {
           {choices.map((choice) => {
             const Icon = choice.icon
             const isCurrent = choice.value === current
-            const off = isCurrent || Boolean(choice.off)
             return (
-              <button key={choice.value} type="button" role="menuitemradio" aria-checked={isCurrent} disabled={off} onClick={() => choose(choice)} className="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left outline-none enabled:hover:bg-slate-100 enabled:focus-visible:bg-slate-100 disabled:cursor-not-allowed">
-                <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${off ? "text-slate-400" : "text-brand-700"}`} aria-hidden="true" />
+              <button key={choice.value} type="button" role="menuitemradio" aria-checked={isCurrent} disabled={isCurrent} onClick={() => choose(choice)} className="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left outline-none enabled:hover:bg-slate-100 enabled:focus-visible:bg-slate-100 disabled:cursor-not-allowed">
+                <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${isCurrent ? "text-slate-400" : "text-brand-700"}`} aria-hidden="true" />
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-sm font-semibold ${off && !isCurrent ? "text-slate-500" : "text-slate-900"}`}>{choice.label}</span>
-                  <span className="block text-xs text-slate-500">{isCurrent ? "Current status" : choice.off || choice.hint}</span>
+                  <span className="block text-sm font-semibold text-slate-900">{choice.label}</span>
+                  <span className="block text-xs text-slate-500">{isCurrent ? "Current status" : choice.hint}</span>
                 </span>
                 {isCurrent ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" /> : null}
               </button>
