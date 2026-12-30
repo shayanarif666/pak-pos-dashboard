@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { BadgePercent, Ban, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, ReceiptText, Scale, Tag, Upload, Warehouse } from "lucide-react"
+import { BadgePercent, Ban, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, ReceiptText, Tag, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -745,12 +745,6 @@ export function WeightedListPage() {
       rowKey={(row) => `${row.id}-${row.variant?.id ?? 0}`}
       exportName="weighted-products"
       to={(row) => `/products/${row.id}`}
-      kpis={({ rows, pagination }) => [
-        { label: "Weighted items", value: pagination?.total ?? rows.length, icon: Scale },
-        { label: "Products", value: new Set(rows.map((row) => row.id)).size, icon: Package, tone: "teal" },
-        { label: "Average price", value: rows.length ? money(rows.reduce((sum, row) => sum + Number(row.price || 0), 0) / rows.length) : "—", hint: "Per unit", icon: Tag, tone: "amber" },
-        { label: "Categories", value: new Set(rows.map((row) => row.category?.id)).size, icon: FolderTree, tone: "violet" },
-      ]}
     />
   )
 }
