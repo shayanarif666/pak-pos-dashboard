@@ -337,8 +337,8 @@ const levelText = (list = []) =>
   list
     .map((entry) =>
       entry.tiers
-        ? `${entry.level} · ${entry.name || ""} (${entry.tiers.map((tier) => `${tier.min_qty}+ ${tier.discount_type === "fixed" ? `Rs ${tier.discount_value}` : `${tier.discount_value}%`}`).join(", ")})`
-        : `${entry.level} · ${entry.name || ""} ${entry.type === "fixed" ? `Rs ${entry.value}` : `${entry.value}%`}`
+        ? `${entry.level} · ${entry.name || ""} (${entry.tiers.map((tier) => `${tier.min_qty}+ ${tier.discount_type === "fixed" ? money(tier.discount_value) : `${tier.discount_value}%`}`).join(", ")})`
+        : `${entry.level} · ${entry.name || ""} ${entry.type === "fixed" ? money(entry.value) : `${entry.value}%`}`
     )
     .join(", ")
 const finalOf = (price, discount, tax) => (price == null ? null : Math.round((Number(price) - Number(discount || 0) + Number(tax || 0)) * 100) / 100)

@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/currency.js"
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, BadgePercent, Banknote, Barcode, Boxes, Eye, ImagePlus, Layers, MapPin, Package, Palette, Plus, ReceiptText, Trash2, X } from "lucide-react"
@@ -170,13 +171,13 @@ function PricingFields({ row, unit, onChange }) {
       {row.is_pack_product ? (
         <div className="grid gap-4 md:grid-cols-3">
           <Input label="Pack size" hint={`How many ${short} in 1 pack${short === "kg" ? " (a 1 kg pack = 1)" : ""}`} type="number" min="1" step="1" required {...field("pack_size")} />
-          <Input label="Pack cost (Rs)" hint={perPack} {...money} {...field("pack_cost")} />
-          <Input label="Pack price (Rs)" hint={perPack} {...money} {...field("pack_price")} />
+          <Input label={`Pack cost (${currencySymbol()})`} hint={perPack} {...money} {...field("pack_cost")} />
+          <Input label={`Pack price (${currencySymbol()})`} hint={perPack} {...money} {...field("pack_price")} />
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          <Input label="Cost price (Rs)" hint={`What you pay for 1 ${short}`} {...money} {...field("cost")} />
-          <Input label="Selling price (Rs)" hint={`What the customer pays for 1 ${short}`} {...money} {...field("price")} />
+          <Input label={`Cost price (${currencySymbol()})`} hint={`What you pay for 1 ${short}`} {...money} {...field("cost")} />
+          <Input label={`Selling price (${currencySymbol()})`} hint={`What the customer pays for 1 ${short}`} {...money} {...field("price")} />
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -187,8 +188,8 @@ function PricingFields({ row, unit, onChange }) {
       </div>
       {row.is_pack_product && row.sell_loose ? (
         <div className="grid gap-4 md:grid-cols-2">
-          <Input label="Unit cost (Rs)" hint={`For 1 ${short} sold loose`} {...money} {...field("cost")} />
-          <Input label="Unit price (Rs)" hint={`For 1 ${short} sold loose`} {...money} {...field("price")} />
+          <Input label={`Unit cost (${currencySymbol()})`} hint={`For 1 ${short} sold loose`} {...money} {...field("cost")} />
+          <Input label={`Unit price (${currencySymbol()})`} hint={`For 1 ${short} sold loose`} {...money} {...field("price")} />
         </div>
       ) : null}
     </div>
@@ -227,9 +228,9 @@ function TaxRows({ taxes, onChange }) {
           <Input label="Tax name" value={tax.name} onChange={(e) => set(index, "name", e.target.value)} placeholder="GST" />
           <Select label="Type" value={tax.type} onChange={(e) => set(index, "type", e.target.value)}>
             <option value="percentage">Percentage (%)</option>
-            <option value="fixed">Fixed (Rs per unit)</option>
+            <option value="fixed">Fixed ({currencySymbol()} per unit)</option>
           </Select>
-          <Input label={tax.type === "percentage" ? "Rate (%)" : "Amount (Rs)"} type="number" min="0" step="0.01" required value={tax.value} onChange={(e) => set(index, "value", e.target.value)} />
+          <Input label={tax.type === "percentage" ? "Rate (%)" : `Amount (${currencySymbol()})`} type="number" min="0" step="0.01" required value={tax.value} onChange={(e) => set(index, "value", e.target.value)} />
           <Button variant="ghost" type="button" className="h-11" aria-label="Remove tax" onClick={() => onChange(taxes.filter((_, i) => i !== index))}>
             <Trash2 className="h-4 w-4" /> <span className="sm:hidden">Remove</span>
           </Button>
@@ -249,11 +250,11 @@ function DiscountFields({ row, onChange, noneLabel = null }) {
       <Select label="Discount type" value={row.discount_type} onChange={(e) => onChange("discount_type", e.target.value)}>
         {noneLabel ? <option value="">{noneLabel}</option> : null}
         <option value="percentage">Percentage (%)</option>
-        <option value="fixed">Fixed (Rs per unit)</option>
+        <option value="fixed">Fixed ({currencySymbol()} per unit)</option>
       </Select>
       {row.discount_type ? (
         <>
-          <Input label={row.discount_type === "percentage" ? "Discount (%)" : "Discount (Rs)"} type="number" min="0" step="0.01" required value={row.discount_value} onChange={(e) => onChange("discount_value", e.target.value)} />
+          <Input label={row.discount_type === "percentage" ? "Discount (%)" : `Discount (${currencySymbol()})`} type="number" min="0" step="0.01" required value={row.discount_value} onChange={(e) => onChange("discount_value", e.target.value)} />
           <Input label="Discount name (optional)" value={row.discount_name} onChange={(e) => onChange("discount_name", e.target.value)} placeholder="Eid special" />
           {options.length > 1 ? (
             <Select label="Discount applies to" value={options.some((option) => option.value === row.discount_applies_to) ? row.discount_applies_to : "all"} onChange={(e) => onChange("discount_applies_to", e.target.value)}>
@@ -487,9 +488,9 @@ export function ProductFormPage() {
           {selectedCategory?.tax_type || selectedCategory?.discount_type ? (
             <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
               {selectedCategory.name} adds its own
-              {selectedCategory.discount_type ? ` discount (${selectedCategory.discount_value}${selectedCategory.discount_type === "percentage" ? "%" : " Rs"})` : ""}
+              {selectedCategory.discount_type ? ` discount (${selectedCategory.discount_value}${selectedCategory.discount_type === "percentage" ? "%" : ` ${currencySymbol()}`})` : ""}
               {selectedCategory.discount_type && selectedCategory.tax_type ? " and" : ""}
-              {selectedCategory.tax_type ? ` tax (${selectedCategory.tax_value}${selectedCategory.tax_type === "percentage" ? "%" : " Rs"})` : ""} at checkout.
+              {selectedCategory.tax_type ? ` tax (${selectedCategory.tax_value}${selectedCategory.tax_type === "percentage" ? "%" : ` ${currencySymbol()}`})` : ""} at checkout.
             </p>
           ) : null}
         </FormSection>

@@ -5,13 +5,17 @@
  * jsPDF's built-in font covers Latin text only: other characters (Urdu…) print as "?".
  */
 
+import { storeCurrency } from "./currency.js"
+
 const NUMBER_RE = /^-?\d[\d,]*(\.\d+)?$/
 // Characters the built-in font lacks, as their nearest plain ones.
 const PLAIN = { "—": "-", "–": "-", "−": "-", "…": "...", "→": "->", "←": "<-", "₨": "Rs", "✓": "Yes", "✔": "Yes", "✗": "No", "•": "-", "“": '"', "”": '"', "‘": "'", "’": "'" }
 
 function text(value) {
   if (value === null || value === undefined) return ""
-  return String(value)
+  // A currency sign the font lacks (€, ₹): the currency's code instead.
+  const { symbol, code } = storeCurrency()
+  return (/[^\x20-\x7e\xa0-\xff]/.test(symbol) ? String(value).replaceAll(symbol, code) : String(value))
     .replace(/[—–−…→←₨✓✔✗•“”‘’]/g, (char) => PLAIN[char])
     .replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, "?")
 }

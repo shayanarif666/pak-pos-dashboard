@@ -4,8 +4,8 @@ import { formatCurrency, formatNumber } from "./Currency.jsx"
 import { formatDate, formatDateTime, PAYMENT_METHOD_LABEL } from "./format.js"
 import { Pill, StatusBadge } from "./Pill.jsx"
 
-/** Money with the store currency (Rs.). */
-export const money = (value, currency) => formatCurrency(value, currency ? { currency: currency === "PKR" ? "Rs." : currency } : {})
+/** Money in the store's currency; currency: the code of another one (a bill in PKR). */
+export const money = (value, currency) => formatCurrency(value, { currency })
 /** A +/− amount (variance, change): keeps the minus sign that money() leaves out. */
 export const signedMoney = (value) => formatCurrency(value, { signed: true })
 export const Money = ({ value, currency, className = "" }) => <span className={`font-semibold tabular-nums text-slate-900 ${className}`}>{money(value, currency)}</span>

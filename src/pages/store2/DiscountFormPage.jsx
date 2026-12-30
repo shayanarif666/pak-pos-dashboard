@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/currency.js"
 import { useEffect, useRef, useState } from "react"
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, BadgePercent, CalendarDays, Gift, Layers, Package, Plus, ShoppingBasket, Tag, Trash2, X } from "lucide-react"
@@ -31,7 +32,7 @@ export const DISCOUNT_KINDS = {
 const REWARDS = [
   { value: "free_item", title: "Free product", hint: "Something on the house", icon: Gift },
   { value: "percentage", title: "Percentage off", hint: "e.g. 10% off the bundle", icon: BadgePercent },
-  { value: "fixed", title: "Amount off", hint: "e.g. Rs 100 off the bundle", icon: Tag },
+  { value: "fixed", title: "Amount off", get hint() { return `e.g. ${money(100)} off the bundle` }, icon: Tag },
 ]
 
 let nextKey = 1
@@ -41,18 +42,19 @@ const newTier = () => ({ key: nextKey++, min_qty: "", discount_type: "percentage
 /** A discount's value with its type next to it: [ 10 ] [ % | Rs ]. onType null = the type is chosen elsewhere. */
 function ValueField({ id, label, type, value, onType = null, onValue, hint, error }) {
   const percent = type === "percentage"
+  const symbol = currencySymbol()
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-slate-700">{label}</label>
       <div className="flex gap-2">
         <span className="relative min-w-0 flex-1">
-          {percent ? null : <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500" aria-hidden="true">Rs</span>}
-          <input id={id} type="number" min="0" step="0.01" inputMode="decimal" value={value} placeholder={percent ? "10" : "100"} aria-invalid={Boolean(error)} onChange={(event) => onValue(event.target.value)} className={`w-full rounded-lg border border-slate-300 bg-white text-sm tabular-nums text-slate-900 outline-none ${percent ? "pl-3 pr-8" : "pl-10 pr-3"}`} />
+          {percent ? null : <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500" aria-hidden="true">{symbol}</span>}
+          <input id={id} type="number" min="0" step="0.01" inputMode="decimal" value={value} placeholder={percent ? "10" : "100"} aria-invalid={Boolean(error)} onChange={(event) => onValue(event.target.value)} className={`w-full rounded-lg border border-slate-300 bg-white text-sm tabular-nums text-slate-900 outline-none ${percent ? "pl-3 pr-8" : "pr-3"}`} style={percent ? undefined : { paddingLeft: `calc(${Math.max(2, symbol.length)}ch + 1.375rem)` }} />
           {percent ? <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500" aria-hidden="true">%</span> : null}
         </span>
         {onType ? (
           <span role="group" aria-label={`${label.replace(" *", "")}: type`} className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-white p-1">
-            {[["percentage", "%", "Percentage"], ["fixed", "Rs", "Amount in Rs"]].map(([key, sign, name]) => (
+            {[["percentage", "%", "Percentage"], ["fixed", symbol, `Amount in ${symbol}`]].map(([key, sign, name]) => (
               <button key={key} type="button" aria-label={name} title={name} aria-pressed={type === key} onClick={() => onType(key)} className={`min-w-10 rounded-md px-2.5 text-sm font-semibold transition ${type === key ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
                 {sign}
               </button>
@@ -310,7 +312,7 @@ export function DiscountFormPage() {
         if (bad) return { error: bad, field: `tier-value-${tier.key}` }
         // A fixed amount cannot be more than what the tier's qty costs.
         if (tier.discount_type === "fixed" && tierBase && Number(tier.discount_value) > Number(tier.min_qty) * tierBase.price) {
-          return { error: `Tier ${index + 1}: Rs ${tier.discount_value} off is more than ${tier.min_qty} × ${money(tierBase.price)}.`, field: `tier-value-${tier.key}` }
+          return { error: `Tier ${index + 1}: ${money(tier.discount_value)} off is more than ${tier.min_qty} × ${money(tierBase.price)}.`, field: `tier-value-${tier.key}` }
         }
       }
       const { qty: _qty, ...product } = lineBody(bulkLine, { withQty: false })
@@ -507,7 +509,7 @@ export function DiscountFormPage() {
                       linesEditor(freeLines, setFreeLines, "Free product")
                     ) : (
                       <div className="sm:max-w-xs">
-                        <ValueField id="discount-value" label={rewardType === "percentage" ? "Percentage off *" : "Amount off (Rs) *"} type={rewardType} value={value.discount_value} onValue={(discount_value) => setAmount({ discount_value })} error={errorAt("discount-value")} />
+                        <ValueField id="discount-value" label={rewardType === "percentage" ? "Percentage off *" : `Amount off (${currencySymbol()}) *`} type={rewardType} value={value.discount_value} onValue={(discount_value) => setAmount({ discount_value })} error={errorAt("discount-value")} />
                       </div>
                     )}
                   </div>

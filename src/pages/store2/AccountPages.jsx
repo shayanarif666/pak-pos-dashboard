@@ -13,7 +13,12 @@ import { PAYMENT_METHODS } from "../../ui/format.js"
 import { methodLabel, methodRates, taxRate } from "../../ui/taxText.js"
 
 import { actionsColumn } from "../../ui/RowActions.jsx"
-import { useBulkPatch, usePost, useRemove } from "./common.jsx"
+import { Input } from "../../ui/Input.jsx"
+import { Select } from "../../ui/Select.jsx"
+import { formatNumber } from "../../ui/Currency.jsx"
+import { CURRENCIES, currencySymbol, withSymbol } from "../../lib/currency.js"
+import { apiPut } from "../../lib/http.js"
+import { useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 
 // ---------------------------------------------------------------- Billings
 
@@ -141,7 +146,7 @@ export function BillingsPage() {
       <StatCards
         items={[
           { label: "Payments", value: rows.length, icon: Receipt },
-          { label: "Paid", value: money(rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.amount || 0), 0)), icon: Banknote, tone: "teal" },
+          { label: "Paid", value: money(rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.amount || 0), 0), rows[0]?.currency || "PKR"), icon: Banknote, tone: "teal" },
           { label: "Pending", value: rows.filter((row) => row.status === "pending").length, icon: CreditCard, tone: "amber" },
           { label: "Current plan", value: rows[0]?.plan?.name || "—", hint: rows[0] ? `Until ${new Date(rows[0].period_end).toLocaleDateString()}` : null, icon: Crown, tone: "violet" },
         ]}
@@ -171,7 +176,7 @@ export function BillingsPage() {
 
 // ---------------------------------------------------------------- Settings → Taxes
 
-const TYPE_OPTIONS = [{ value: "percentage", label: "Percentage (%)" }, { value: "fixed", label: "Fixed (Rs per unit)" }]
+const TYPE_OPTIONS = [{ value: "percentage", label: "Percentage (%)" }, { value: "fixed", get label() { return `Fixed (${currencySymbol()} per unit)` } }]
 
 // The till's methods first; the rest open with "Other payment methods". Cash is the tax's own rate.
 const MAIN_METHODS = ["card", "easypaisa", "jazzcash", "raast"]
@@ -321,27 +326,131 @@ export function TaxesPage() {
 
 // ---------------------------------------------------------------- Settings → Currency
 
+const OTHER = "other"
+const CURRENCY_FIELDS = ["code", "name", "symbol", "decimal_places", "symbol_position"]
+
+/** One currency for the whole store. Only the way amounts are shown changes: none is converted. */
+function CurrencyForm({ saved }) {
+  const { toast, confirmToast } = useToast()
+  const refresh = useRefreshAll()
+  const [form, setForm] = useState(saved)
+  const [other, setOther] = useState(!CURRENCIES.some((row) => row.code === saved.code))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const set = (patch) => {
+    setError("")
+    setForm((current) => ({ ...current, ...patch }))
+  }
+  const pick = (code) => {
+    setOther(code === OTHER)
+    if (code === saved.code) set(saved)
+    else set(code === OTHER ? { code: "", name: "", symbol: "" } : CURRENCIES.find((row) => row.code === code))
+  }
+  const changed = CURRENCY_FIELDS.some((key) => String(form[key]) !== String(saved[key]))
+  const reset = () => {
+    setOther(!CURRENCIES.some((row) => row.code === saved.code))
+    set(saved)
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    const body = { code: form.code.trim().toUpperCase(), name: form.name.trim(), symbol: form.symbol.trim(), decimal_places: Number(form.decimal_places), symbol_position: form.symbol_position }
+    if (!/^[A-Z]{3}$/.test(body.code)) return setError("The code is 3 letters, e.g. PKR")
+    if (!body.name) return setError("Enter the currency's name")
+    if (!body.symbol) return setError("Enter the symbol")
+    if (body.code !== saved.code) {
+      const ok = await confirmToast({
+        title: `Change the currency to ${body.code}?`,
+        message: `Amounts are not converted: ${withSymbol("140", saved)} becomes ${withSymbol("140", body)}, on old sales and prices too.`,
+        confirmLabel: `Use ${body.code}`,
+      })
+      if (!ok) return undefined
+    }
+    setSaving(true)
+    try {
+      await apiPut("/api/v1/currency", body, { auth: true })
+      toast("Currency saved")
+      await refresh()
+    } catch (err) {
+      setError(err?.message || "Could not save the currency")
+    } finally {
+      setSaving(false)
+    }
+    return undefined
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <DetailCard title="Store currency" icon={Banknote}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select label="Currency" className="sm:col-span-2" value={other ? OTHER : form.code} onChange={(event) => pick(event.target.value)}>
+            {CURRENCIES.map((row) => (
+              <option key={row.code} value={row.code}>{row.code} — {row.name}</option>
+            ))}
+            <option value={OTHER}>Another currency…</option>
+          </Select>
+          {other ? (
+            <>
+              <Input label="Code" value={form.code} maxLength={3} placeholder="e.g. NOK" hint="Its 3-letter code" onChange={(event) => set({ code: event.target.value.toUpperCase() })} />
+              <Input label="Name" value={form.name} maxLength={64} placeholder="e.g. Norwegian Krone" onChange={(event) => set({ name: event.target.value })} />
+            </>
+          ) : null}
+          <Input label="Symbol" value={form.symbol} maxLength={8} placeholder="e.g. Rs" hint="Shown next to every amount" onChange={(event) => set({ symbol: event.target.value })} />
+          <Select label="Symbol position" value={form.symbol_position} onChange={(event) => set({ symbol_position: event.target.value })}>
+            <option value="before">Before the amount</option>
+            <option value="after">After the amount</option>
+          </Select>
+          <Select label="Decimal places" value={String(form.decimal_places)} hint="The most shown; an amount without paisa or cents is shown whole" onChange={(event) => set({ decimal_places: Number(event.target.value) })}>
+            {[...new Set([0, 1, 2, Number(saved.decimal_places)])].map((places) => (
+              <option key={places} value={places}>{places}</option>
+            ))}
+          </Select>
+          <div>
+            <span className="mb-1.5 block text-sm font-semibold text-slate-700">Example</span>
+            <p className="flex h-10 items-center rounded-lg bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-900" aria-live="polite">
+              {withSymbol(formatNumber(1250.75, { maximumFractionDigits: Number(form.decimal_places) }), { ...form, symbol: form.symbol.trim() })}
+            </p>
+          </div>
+        </div>
+        {error ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+          <p className="text-xs text-slate-500">Used for prices, sales, receipts and reports of every location. Amounts are not converted.</p>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" disabled={!changed || saving} onClick={reset}>Reset</Button>
+            <Button type="submit" disabled={!changed || saving}>{saving ? "Saving…" : "Save currency"}</Button>
+          </div>
+        </div>
+      </DetailCard>
+    </form>
+  )
+}
+
 export function CurrencyPage() {
+  const { user } = useAuth()
   const query = useApiOne("/api/v1/currency")
   return (
     <section className="space-y-5">
-      <PageHeader section="Settings" title="Currency" description="The currency the store sells in." />
+      <PageHeader section="Settings" title="Currency" description="The currency the whole store sells in." />
       <DetailState query={query}>
         {(currency) => (
           <>
             <div className="card fade-up relative overflow-hidden p-6">
               <div className="relative flex items-center gap-5">
-                <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-brand-700 text-2xl font-semibold text-white">{currency.symbol}</span>
+                <span className={`flex h-16 min-w-16 items-center justify-center rounded-xl bg-brand-700 px-3 font-semibold text-white ${currency.symbol.length > 3 ? "text-base" : "text-2xl"}`}>{currency.symbol}</span>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.06em] text-slate-500">{currency.code}</p>
                   <p className="text-xl font-semibold text-slate-900">{currency.name}</p>
-                  <p className="text-sm text-slate-500">Example: {currency.symbol_position === "after" ? `1,250.00 ${currency.symbol}` : `${currency.symbol} 1,250.00`}</p>
+                  <p className="text-sm text-slate-500">Example: {money(1250)}</p>
                 </div>
               </div>
             </div>
-            <DetailCard title="Details" icon={Banknote}>
-              <KeyValues items={[["Code", currency.code], ["Name", currency.name], ["Symbol", currency.symbol], ["Decimal places", currency.decimal_places], ["Symbol position", currency.symbol_position]]} />
-            </DetailCard>
+            {user?.role === "store_admin" ? (
+              <CurrencyForm key={CURRENCY_FIELDS.map((key) => currency[key]).join("|")} saved={currency} />
+            ) : (
+              <DetailCard title="Details" icon={Banknote}>
+                <KeyValues items={[["Code", currency.code], ["Name", currency.name], ["Symbol", currency.symbol], ["Decimal places", currency.decimal_places], ["Symbol position", currency.symbol_position]]} />
+              </DetailCard>
+            )}
           </>
         )}
       </DetailState>

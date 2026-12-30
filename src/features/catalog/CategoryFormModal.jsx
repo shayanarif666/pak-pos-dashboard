@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/currency.js"
 import { useEffect, useState } from "react"
 import { X } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
@@ -111,7 +112,7 @@ export function CategoryFormModal({ open, onClose, category = null, categories =
               <Select label="Type" value={form.tax_type} onChange={(e) => set("tax_type", e.target.value)}>
                 <option value="">None</option>
                 <option value="percentage">Percentage (%)</option>
-                <option value="fixed">Fixed (Rs per unit)</option>
+                <option value="fixed">Fixed ({currencySymbol()} per unit)</option>
               </Select>
               <Input label="Value" type="number" min="0" step="0.01" disabled={!form.tax_type} value={form.tax_value} onChange={(e) => set("tax_value", e.target.value)} />
               <Input label="Name" disabled={!form.tax_type} value={form.tax_name} onChange={(e) => set("tax_name", e.target.value)} placeholder="GST" />
@@ -124,7 +125,7 @@ export function CategoryFormModal({ open, onClose, category = null, categories =
               <Select label="Type" value={form.discount_type} onChange={(e) => set("discount_type", e.target.value)}>
                 <option value="">None</option>
                 <option value="percentage">Percentage (%)</option>
-                <option value="fixed">Fixed (Rs off)</option>
+                <option value="fixed">Fixed ({currencySymbol()} off)</option>
               </Select>
               <Input label="Value" type="number" min="0" step="0.01" disabled={!form.discount_type} value={form.discount_value} onChange={(e) => set("discount_value", e.target.value)} />
               <Input label="Name" disabled={!form.discount_type} value={form.discount_name} onChange={(e) => set("discount_name", e.target.value)} placeholder="Eid Sale" />

@@ -1,3 +1,4 @@
+import { storeCurrency } from "../lib/currency.js"
 import { useState } from "react"
 import { KeyRound, Mail, MapPin, Pencil, Phone, Store, X } from "lucide-react"
 import { useAuth } from "../auth/AuthContext.jsx"
@@ -87,7 +88,7 @@ function StoreDetails() {
             <Field label="Contact phone">{store.contact_phone}</Field>
             <Field label="City">{store.city}</Field>
             <Field label="Address">{store.address}</Field>
-            <Field label="Currency">{store.currency}</Field>
+            <Field label="Currency">{storeCurrency().code}</Field>
             <Field label="Timezone">{store.timezone}</Field>
             <Field label={store.status === "trial" ? "Trial ends" : "Since"}>
               {formatDate(store.status === "trial" ? store.trial_ends_at : store.created_at)}

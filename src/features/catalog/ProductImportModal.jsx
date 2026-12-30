@@ -1,3 +1,4 @@
+import { currencySymbol, withSymbol } from "../../lib/currency.js"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload, X } from "lucide-react"
 import { Modal } from "../../ui/Modal.jsx"
@@ -496,9 +497,9 @@ function MapStep({ book, file, sheetIndex, onSheet, rows, headerRow, onHeaderRow
           </Select>
         ) : null}
         {mapped("discount") ? (
-          <Select label="Discount column is" value={options.discountType} onChange={(event) => set("discountType", event.target.value)} hint="A cell with % or Rs. is read as written">
+          <Select label="Discount column is" value={options.discountType} onChange={(event) => set("discountType", event.target.value)} hint={`A cell with % or ${currencySymbol()} is read as written`}>
             <option value="percentage">Percent (10 = 10% off)</option>
-            <option value="fixed">Rupees (10 = Rs. 10 off)</option>
+            <option value="fixed">Amount (10 = {withSymbol("10")} off)</option>
           </Select>
         ) : null}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { ChevronLeft, ChevronRight, CornerDownLeft, LogOut, Menu, Search, ShieldCheck, Store, X } from "lucide-react"
 import { useAuth } from "../auth/AuthContext.jsx"
@@ -9,6 +9,8 @@ import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../na
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
 import { LicenseBar, useStoreLicense } from "./LicenseClock.jsx"
 import { useRealtimeSync } from "../lib/realtime.js"
+import { setStoreCurrency } from "../lib/currency.js"
+import { PageLoader } from "../ui/Spinner.jsx"
 import { Logo, LogoMark } from "../ui/Logo.jsx"
 import { ThemeToggle } from "../ui/ThemeToggle.jsx"
 
@@ -308,6 +310,14 @@ function SigningOutOverlay() {
   )
 }
 
+/** The page in the store's currency: waits for it once, and draws the page again when it is changed. PKR when it cannot be read. */
+function StoreCurrency({ enabled, children }) {
+  const query = useApiOne("/api/v1/currency", {}, { enabled })
+  const key = setStoreCurrency(enabled ? query.data?.data : null)
+  if (enabled && query.isPending) return <PageLoader />
+  return <Fragment key={key}>{children}</Fragment>
+}
+
 export function AppShell() {
   const { signOut, user } = useAuth()
   const navigate = useNavigate()
@@ -388,7 +398,9 @@ export function AppShell() {
           <TopBar onSearch={() => setPalette(true)} barOffset={bar} />
           <main className={["min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6", bar ? "min-h-[calc(100vh-6rem)]" : "min-h-[calc(100vh-3.5rem)]"].join(" ")}>
             <ErrorBoundary resetKey={pathname}>
-              <Outlet />
+              <StoreCurrency enabled={isStoreStaff(user?.role)}>
+                <Outlet />
+              </StoreCurrency>
             </ErrorBoundary>
           </main>
         </div>

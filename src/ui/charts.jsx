@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react"
+import { withSymbol } from "../lib/currency.js"
 
 /*
  * Small SVG charts for the dashboard (no chart library): an area / line trend, a donut and a ranked
  * bar list. They size to their container's width and use the green theme.
  */
 
-/** "Rs 2.78k" / "Rs 1.2M" — short amounts for chart labels. */
-export function compactMoney(value, prefix = "Rs ") {
+/** "Rs 2.78k" / "Rs 1.2M" — short amounts for chart labels, in the store's currency (symbol = false: the number alone). */
+export function compactMoney(value, symbol = true) {
+  const show = (text) => (symbol ? withSymbol(text) : text)
   const n = Number(value || 0)
   const abs = Math.abs(n)
-  if (abs >= 1e6) return `${prefix}${(n / 1e6).toFixed(abs >= 1e7 ? 1 : 2)}M`
-  if (abs >= 1e3) return `${prefix}${(n / 1e3).toFixed(abs >= 1e4 ? 1 : 2)}k`
-  return `${prefix}${n.toFixed(n % 1 ? 2 : 0)}`
+  if (abs >= 1e6) return show(`${(n / 1e6).toFixed(abs >= 1e7 ? 1 : 2)}M`)
+  if (abs >= 1e3) return show(`${(n / 1e3).toFixed(abs >= 1e4 ? 1 : 2)}k`)
+  return show(n.toFixed(n % 1 ? 2 : 0))
 }
 
 /**
@@ -57,7 +59,7 @@ export function AreaChart({ points, height = 220, whole = false, format = (value
         {grid.map((value) => (
           <g key={value}>
             <line x1={pad.left} x2={width - pad.right} y1={y(value)} y2={y(value)} stroke="var(--chart-grid)" strokeWidth="1" />
-            <text x={pad.left - 8} y={y(value) + 4} textAnchor="end" fontSize="11" fill="var(--chart-axis)">{compactMoney(value, "")}</text>
+            <text x={pad.left - 8} y={y(value) + 4} textAnchor="end" fontSize="11" fill="var(--chart-axis)">{compactMoney(value, false)}</text>
           </g>
         ))}
         {area ? <path d={area} fill="url(#area-fill)" /> : null}

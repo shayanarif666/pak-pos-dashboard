@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/currency.js"
 import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Banknote, HandCoins, MapPin, Smartphone, Wallet } from "lucide-react"
@@ -142,7 +143,7 @@ export function ReceivePaymentModal({ customer, onClose }) {
           title: "Payment",
           description: "How much the customer paid back, and how.",
           fields: [
-            { key: "amount", label: "Amount (Rs)", type: "number", required: true, placeholder: "0", hint: `Up to ${money(owed)}` },
+            { key: "amount", label: `Amount (${currencySymbol()})`, type: "number", required: true, placeholder: "0", hint: `Up to ${money(owed)}` },
             { key: "method", label: "Payment method", type: "select", required: true, options: METHODS, hint: "Paid in two ways? Save two payments." },
             { key: "paid_at", label: "When", type: "datetime-local", required: true, hint: "Now, unless you change it" },
             { key: "note", label: "Note", placeholder: "e.g. Rest on Friday" },

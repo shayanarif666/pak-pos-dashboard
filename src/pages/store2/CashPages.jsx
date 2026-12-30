@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/currency.js"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowDownLeft, ArrowUpRight, HandCoins, RotateCcw, ShoppingBag } from "lucide-react"
@@ -194,7 +195,7 @@ export function CashMovementsPage() {
 
   const fields = [
     { key: "type", label: "Type", type: "select", required: true, options: TYPE_OPTIONS, placeholder: "Pay In or Pay Out" },
-    { key: "amount", label: "Amount (Rs)", type: "number", required: true, placeholder: "0" },
+    { key: "amount", label: `Amount (${currencySymbol()})`, type: "number", required: true, placeholder: "0" },
     { key: "reason", label: "Reason", required: true, span: 2, placeholder: "e.g. Milk bill #88, Chai, Change for the drawer" },
     { key: "party_type", label: "Paid to / received from", type: "select", options: PARTY_OPTIONS, placeholder: "Nobody in particular", span: 2 },
     { key: "party_supplier", label: "Supplier", type: "select", required: true, options: supplierOptions, placeholder: "Choose the supplier", span: 2, showIf: (values) => values.party_type === "supplier" },

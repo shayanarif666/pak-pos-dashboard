@@ -12,6 +12,7 @@
  * Only a product name and a price are needed; everything else has a default (a barcode is made, no
  * category = "General", no cost = 0, no unit = piece, no stock = 0 at the chosen location).
  */
+import { storeCurrency, withSymbol } from "../../lib/currency.js"
 import { generateBarcode } from "./barcode.js"
 
 export const MAX_IMPORT_ROWS = 5000
@@ -39,7 +40,7 @@ export const IMPORT_FIELDS = [
   { key: "pack_cost", label: "Pack cost", aliases: ["pack cost", "carton cost", "case cost", "pack cost price", "box cost", "pack purchase price", "carton purchase price"] },
   { key: "weight", label: "Sold by weight", hint: "yes / no", aliases: ["sold by weight", "by weight", "weighted", "weight based", "is weight based", "weighable", "scale item"] },
   { key: "tax", label: "Tax %", aliases: ["tax", "tax %", "tax percent", "tax rate", "gst", "gst %", "sales tax", "vat", "vat %", "tax percentage"] },
-  { key: "discount", label: "Discount", hint: "% or Rs. — choose below", aliases: ["discount", "discount %", "disc", "disc %", "discount percent", "discount rate", "off", "discount amount", "discount rs"] },
+  { key: "discount", label: "Discount", hint: "% or an amount — choose below", aliases: ["discount", "discount %", "disc", "disc %", "discount percent", "discount rate", "off", "discount amount", "discount rs"] },
   { key: "description", label: "Description", aliases: ["description", "details", "product description", "detail", "about"] },
   { key: "image", label: "Image URL", aliases: ["image", "image url", "image link", "photo", "picture", "img", "image src", "photo url"] },
   { key: "status", label: "Active", hint: "active / inactive, yes / no", aliases: ["status", "active", "is active", "enabled", "product status"] },
@@ -156,6 +157,12 @@ export function fieldLabel(key, locations = []) {
 
 const clean = (value) => String(value ?? "").replace(/[ ​-‏﻿]/g, " ").replace(/\s+/g, " ").trim()
 
+/** The words and signs of a currency in a cell: the usual rupee ones and the store's own (letters may end in a dot: "Rs."). */
+function moneySigns() {
+  const own = [storeCurrency().symbol, storeCurrency().code].map((sign) => `${sign.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${/[a-z]$/i.test(sign) ? "\\.?" : ""}`)
+  return new RegExp(`${own.join("|")}|rs\\.?|pkr|inr|usd|\\$|€|£|₹|₨|روپے`, "gi")
+}
+
 /**
  * A money / qty cell → a number: "Rs. 1,200/-", "PKR 99.50", "1 200", "(50)" (= −50).
  * Returns null for a blank cell and NaN when it holds no number.
@@ -170,7 +177,7 @@ export function parseAmount(value) {
   }
   text = text
     .replace(/\/-$/, "")
-    .replace(/(rs\.?|pkr|inr|usd|\$|₨|روپے)/gi, "")
+    .replace(moneySigns(), "")
     .replace(/[,\s']/g, "")
   if (text.endsWith("%")) text = text.slice(0, -1)
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(text)) return Number.NaN
@@ -543,10 +550,10 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     const discountValue = parseAmount(discountText)
     if (Number.isNaN(discountValue)) warn(`Discount "${discountText}" is not a number — no discount added`)
     else if (discountValue != null && discountValue > 0) {
-      const type = discountText.includes("%") ? "percentage" : /rs|pkr/i.test(discountText) ? "fixed" : opts.discountType
+      const type = discountText.includes("%") ? "percentage" : moneySigns().test(discountText) ? "fixed" : opts.discountType
       const value = type === "percentage" && discountValue < 1 && !discountText.includes("%") ? round(discountValue * 100, 2) : discountValue
       if (type === "percentage" && value > 100) warn(`Discount ${value}% is above 100% — no discount added`)
-      else if (type === "fixed" && selling != null && value >= selling) warn(`Discount Rs. ${value} is not below the price — no discount added`)
+      else if (type === "fixed" && selling != null && value >= selling) warn(`Discount ${withSymbol(String(value))} is not below the price — no discount added`)
       else line.discount = { type, value }
     }
     line.description = cell(row, "description") || null
@@ -962,7 +969,7 @@ export function templateTables(locationName = "") {
       title: "How to fill",
       rows: [
         ["Product Name*", "Required. The name shown on the POS and the receipt."],
-        ["Selling Price*", "Required (or a Pack Price). Rs. 1,200/- or 1200 are both fine."],
+        ["Selling Price*", "Required (or a Pack Price). 1,200/- or 1200 are both fine."],
         ["Variant", "Sizes / flavours: one row per variant with the same Product Name (see Pepsi). Leave empty for a single product."],
         ["Barcode", "Leave empty and one is made for it. Format this column as Text in Excel so long barcodes keep every digit."],
         ["Category", "Empty = General. A category that is not in your store is made for you."],
