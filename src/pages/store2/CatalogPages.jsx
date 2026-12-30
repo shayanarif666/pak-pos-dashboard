@@ -730,7 +730,7 @@ export function WeightedListPage() {
   const navigate = useNavigate()
   const columns = [
     { key: "product", header: "Product", render: (row) => <span className="font-semibold text-slate-900">{row.variant ? `${row.title} - ${row.variant.name}` : row.title}</span> },
-    { key: "category", header: "Category", render: (row) => (row.category ? <Pill tone="teal" dot={false}>{row.category.name}</Pill> : "—") },
+    { key: "category", header: "Category", render: (row) => row.category?.name || "—" },
     { key: "price", header: "Price", align: "right", render: (row) => <span><Money value={row.price} /> <span className="text-xs text-slate-500">/ {row.unit}</span></span> },
     { key: "cost", header: "Cost", align: "right", render: (row) => (row.cost_price == null ? "—" : <span>{money(row.cost_price)} <span className="text-xs text-slate-500">/ {row.unit}</span></span>) },
     actionsColumn((row) => ({ onView: () => navigate(`/products/${row.id}`), onEdit: () => navigate(`/products/${row.id}/edit`) })),
@@ -743,6 +743,7 @@ export function WeightedListPage() {
       path="/api/v1/products/weighted"
       columns={columns}
       rowKey={(row) => `${row.id}-${row.variant?.id ?? 0}`}
+      search={{ param: "q", placeholder: "Name, SKU, barcode or category" }}
       exportName="weighted-products"
       to={(row) => `/products/${row.id}`}
     />
