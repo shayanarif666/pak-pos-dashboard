@@ -8,6 +8,9 @@ export const PRODUCT_UNITS = [
 
 export const emptyTax = () => ({ name: "GST", type: "percentage", value: "" })
 
+// What a variant's own discount opens with when it is switched on.
+const emptyVariantDiscount = { discount_type: "percentage", discount_value: "", discount_name: "", discount_applies_to: "all" }
+
 // A variant row: id = an existing variant's product id (edit); none = a new variant. key keeps
 // a new row's stock inputs apart until it is saved.
 export const emptyVariant = () => ({
@@ -29,7 +32,11 @@ export const emptyVariant = () => ({
   low_stock_threshold: "10",
   low_stock_unit: "unit",
   is_weight_based: false,
+  // Its own taxes (on top of the product's) and its own discount (in place of the product's), each with a switch: off = none is saved.
+  has_taxes: false,
   taxes: [],
+  has_discount: false,
+  ...emptyVariantDiscount,
   // The colours it comes in (hex codes).
   colors: [],
   // The Colors switch: off = no colours are saved.
@@ -83,6 +90,14 @@ const text = (value) => (value == null ? "" : String(value))
 
 const taxesToForm = (taxes) => (taxes || []).map((tax) => ({ name: tax.name || "", type: tax.type === "fixed" ? "fixed" : "percentage", value: text(tax.value) }))
 
+/** The discount set on the variant itself (row.discounts also lists the product's, the category's and bulk ones). */
+function ownDiscountToForm(row) {
+  const own = (row.discounts || []).find((entry) => entry.level === "variant")
+  return own
+    ? { has_discount: true, discount_type: own.type, discount_value: text(own.value), discount_name: own.name || "", discount_applies_to: own.applies_to || "all" }
+    : { has_discount: false, ...emptyVariantDiscount }
+}
+
 /** A product from the API (GET /products/:id) as form values (edit). */
 export function productToForm(product) {
   const discount = product.product_discount
@@ -112,6 +127,7 @@ export function productToForm(product) {
     // Only the taxes set on the product: product.taxes also lists the store's and the category's.
     taxes: taxesToForm(product.product_taxes),
     variants: (product.variants || []).map((row) => ({
+      ...ownDiscountToForm(row),
       id: row.id,
       key: row.id,
       variant_number: row.id,
@@ -135,6 +151,7 @@ export function productToForm(product) {
       imageFile: null,
       removeImage: false,
       // Only the variant's own taxes; the product's taxes reach every variant anyway.
+      has_taxes: (row.taxes || []).some((tax) => tax.level === "variant"),
       taxes: taxesToForm((row.taxes || []).filter((tax) => tax.level === "variant")),
     })),
     is_active: product.is_active !== false,
@@ -165,6 +182,19 @@ export function stockToForm(product) {
   return rows
 }
 
+function taxesError(taxes, label) {
+  for (const [index, tax] of taxes.entries()) {
+    if (tax.value === "" || Number(tax.value) < 0) return `${label} ${index + 1}: enter its value.`
+    if (tax.type === "percentage" && Number(tax.value) > 100) return `${label} ${index + 1}: a percentage cannot be over 100.`
+  }
+  return ""
+}
+
+function discountError(row, noValue, tooHigh) {
+  if (!(Number(row.discount_value) > 0)) return noValue
+  return row.discount_type === "percentage" && Number(row.discount_value) > 100 ? tooHigh : ""
+}
+
 /** Checks the form; returns an error message or "". */
 export function productFormError(form) {
   if (!form.title.trim()) return "Title is required."
@@ -186,8 +216,13 @@ export function productFormError(form) {
         if (row.cost === "" || Number(row.cost) < 0) return `${label}: enter its cost.`
         if (row.price === "" || Number(row.price) < 0) return `${label}: enter its price.`
       }
-      for (const [t, tax] of row.taxes.entries()) {
-        if (tax.value === "" || Number(tax.value) < 0) return `${label}, tax ${t + 1}: enter its value.`
+      if (row.has_taxes) {
+        const problem = taxesError(row.taxes, `${label}, tax`)
+        if (problem) return problem
+      }
+      if (row.has_discount) {
+        const problem = discountError(row, `${label}: enter its discount value, or turn its discount off.`, `${label}: a discount percentage cannot be over 100.`)
+        if (problem) return problem
       }
     }
   } else if (!form.barcode.trim()) {
@@ -204,30 +239,31 @@ export function productFormError(form) {
   } else if (form.price === "" || Number(form.price) < 0) {
     return "Price is required."
   }
-  for (const [index, tax] of form.taxes.entries()) {
-    if (tax.value === "" || Number(tax.value) < 0) return `Tax ${index + 1}: enter its value.`
-    if (tax.type === "percentage" && Number(tax.value) > 100) return `Tax ${index + 1}: a percentage cannot be over 100.`
-  }
-  if (form.discount_type) {
-    if (form.discount_value === "" || !(Number(form.discount_value) > 0)) return "Enter the discount value, or set the discount to None."
-    if (form.discount_type === "percentage" && Number(form.discount_value) > 100) return "A discount percentage cannot be over 100."
-  }
-  return ""
+  return (
+    taxesError(form.taxes, "Tax") ||
+    (form.discount_type ? discountError(form, "Enter the discount value, or press Clear discount.", "A discount percentage cannot be over 100.") : "")
+  )
 }
 
 /**
  * What a product discount can be taken off, by how the product is sold: the pack, the loose
- * item, the weight, or all of them. Only the ways this product is sold are listed; with variants
+ * item, the weight, or all of them (form = the product or one variant row). Only the ways this product is sold are listed; with variants
  * (each sold in its own way) it is always all.
  */
 export function discountAppliesToOptions(form) {
   const options = [{ value: "all", label: "All" }]
-  if (form.variants.length) return options
+  if (form.variants?.length) return options
   if (form.is_pack_product) options.push({ value: "pack", label: "Pack" })
   if (!form.is_weight_based && (!form.is_pack_product || form.sell_loose)) options.push({ value: "loose", label: "Loose item" })
   if (form.is_weight_based) options.push({ value: "weight", label: "Weight" })
   return options
 }
+
+const taxesBody = (taxes) =>
+  taxes.filter((tax) => tax.value !== "").map((tax) => ({ name: tax.name.trim() || null, type: tax.type, value: Number(tax.value) }))
+
+/** discount_applies_to as it can be saved: all when it is not sold that way any more. */
+const appliesTo = (row) => (discountAppliesToOptions(row).some((option) => option.value === row.discount_applies_to) ? row.discount_applies_to : "all")
 
 /**
  * The body for POST / PATCH /products (same names as the API docs: cost, price, pack_cost…).
@@ -253,9 +289,7 @@ export function productPayload(form, { withScope = false, stockFor = () => undef
     low_stock_threshold: hasVariants ? 0 : form.low_stock_threshold === "" ? 10 : Math.max(0, Math.round(Number(form.low_stock_threshold))),
     // Only a pack + loose product has a choice; the others are decided by how they are sold.
     ...(!hasVariants && form.is_pack_product && form.sell_loose ? { low_stock_unit: form.low_stock_unit === "pack" ? "pack" : "unit" } : {}),
-    taxes: form.taxes
-      .filter((tax) => tax.value !== "")
-      .map((tax) => ({ name: tax.name.trim() || null, type: tax.type, value: Number(tax.value) })),
+    taxes: taxesBody(form.taxes),
     is_active: Boolean(form.is_active),
     is_pos_visible: Boolean(form.is_pos_visible),
     is_web_visible: Boolean(form.is_web_visible),
@@ -278,9 +312,9 @@ export function productPayload(form, { withScope = false, stockFor = () => undef
         ? { pack_size: Number(row.pack_size), pack_cost: Number(row.pack_cost), pack_price: Number(row.pack_price), sell_loose: Boolean(row.sell_loose), ...(row.sell_loose ? { cost: Number(row.cost), price: Number(row.price) } : {}) }
         : { cost: Number(row.cost), price: Number(row.price) }),
       // Its own taxes, on top of the product's taxes.
-      taxes: row.taxes
-        .filter((tax) => tax.value !== "")
-        .map((tax) => ({ name: tax.name.trim() || null, type: tax.type, value: Number(tax.value) })),
+      taxes: row.has_taxes ? taxesBody(row.taxes) : [],
+      // Its own discount replaces the product's; null = none of its own (it takes the product's).
+      discount: row.has_discount ? { name: row.discount_name.trim() || null, type: row.discount_type, value: Number(row.discount_value), applies_to: appliesTo(row) } : null,
       ...(stockFor(row.id || row.key) ? { stock: stockFor(row.id || row.key) } : {}),
     }))
   } else if (form.is_pack_product) {
@@ -301,7 +335,7 @@ export function productPayload(form, { withScope = false, stockFor = () => undef
   body.discount_type = discount ? form.discount_type : null
   body.discount_value = discount ? Number(form.discount_value) : null
   body.discount_name = discount ? form.discount_name.trim() || null : null
-  body.discount_applies_to = discount && discountAppliesToOptions(form).some((option) => option.value === form.discount_applies_to) ? form.discount_applies_to : "all"
+  body.discount_applies_to = discount ? appliesTo(form) : "all"
   if (!hasVariants && stockFor("product")) body.stock = stockFor("product")
   if (withScope) {
     body.location_scope = form.location_scope

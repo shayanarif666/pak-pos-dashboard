@@ -8,7 +8,7 @@ import { Select } from "./Select.jsx"
 import { Switch } from "./Switch.jsx"
 import { PagedSelect } from "./PagedSelect.jsx"
 import { PIN_LENGTH, pinDigits } from "./pin.js"
-import { FormSection, SectionSwitch } from "./FormSection.jsx"
+import { ClearButton, FormSection, SectionSwitch } from "./FormSection.jsx"
 
 // The editor is only loaded by a form that has one.
 const RichTextEditor = lazy(() => import("./RichTextEditor.jsx"))
@@ -20,6 +20,7 @@ const RichTextEditor = lazy(() => import("./RichTextEditor.jsx"))
  * pin: digits only, PIN_LENGTH at most. editor: a small text editor (see richText.js). hint may be a function of the values.
  * paged: a dropdown over a long API list ({ path, params, labelOf, renderRow }, see PagedSelect); its value is the picked row or null.
  * sections: in place of fields, the fields in titled cards: [{ key, icon, title, description, fields, toggle? }].
+ *   clear: { label, keys } puts a button in the title bar that empties those fields.
  *   toggle: { key, label } puts an On / Off switch in the title bar; off = its fields are hidden and not checked.
  * summary(values): a line of text under the fields (e.g. a total).
  * onSubmit(values) returns a promise; its error message shows above the buttons and the form stays filled.
@@ -163,7 +164,13 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
                 icon={section.icon}
                 title={section.title}
                 description={section.description}
-                actions={section.toggle ? <SectionSwitch label={section.toggle.label} checked={isOn(section)} onChange={(on) => set(section.toggle.key, on)} /> : null}
+                actions={section.toggle ? <SectionSwitch label={section.toggle.label} checked={isOn(section)} onChange={(on) => set(section.toggle.key, on)} /> : section.clear ? (
+                  <ClearButton
+                    label={section.clear.label}
+                    show={section.clear.keys.some((key) => (values[key] ?? "") !== "")}
+                    onClick={() => setValues((current) => ({ ...current, ...Object.fromEntries(section.clear.keys.map((key) => [key, ""])) }))}
+                  />
+                ) : null}
               >
                 {isOn(section) ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{section.fields.map(renderField)}</div> : null}
               </FormSection>

@@ -1,3 +1,5 @@
+import { X } from "lucide-react"
+import { Button } from "./Button.jsx"
 import { Switch } from "./Switch.jsx"
 
 /**
@@ -22,6 +24,15 @@ export function FormSection({ icon: Icon, title, description, children, actions 
       {children ? <div className="p-4 sm:p-6">{children}</div> : null}
     </section>
   )
+}
+
+/** Removes what is filled in (a discount, the taxes…) in one click; only shown while there is something to remove. */
+export function ClearButton({ label, show, onClick }) {
+  return show ? (
+    <Button variant="ghost" type="button" onClick={onClick}>
+      <X className="h-4 w-4" aria-hidden="true" /> {label}
+    </Button>
+  ) : null
 }
 
 /** The On / Off switch of a section, for its title bar (FormSection actions). */

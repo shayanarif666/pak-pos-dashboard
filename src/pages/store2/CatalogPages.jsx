@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { Ban, Boxes, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, Scale, Tag, Upload, Warehouse } from "lucide-react"
+import { BadgePercent, Ban, Boxes, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, ReceiptText, Scale, Tag, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -17,21 +17,6 @@ import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRe
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
 import { AddStockButton, ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
 import { stockLines } from "../../features/catalog/stockLines.js"
-
-const levelBadges = (list = [], tone = "emerald") =>
-  list.length ? (
-    <span className="flex flex-wrap gap-1">
-      {list.map((entry, index) => (
-        <Pill key={index} tone={entry.level === "bulk" ? "sky" : tone} dot={false}>
-          {entry.level ? `${entry.level} · ` : ""}
-          {entry.name || ""}
-          {entry.value != null ? ` ${entry.type === "fixed" ? money(entry.value) : `${entry.value}%`}` : entry.tiers ? ` ${entry.tiers.length} tiers` : ""}
-        </Pill>
-      ))}
-    </span>
-  ) : (
-    <span className="text-slate-400">—</span>
-  )
 
 /** Location names as badges: at most 3, then "+N more". */
 export function LocationBadges({ names }) {
@@ -66,6 +51,13 @@ const PRODUCT_SORT = [
 
 /** A low stock level with what it counts: "3 packs", "10 piece". */
 const lowStockText = (row, unit) => (row.low_stock_threshold == null ? null : `${qty(row.low_stock_threshold)} ${row.low_stock_unit === "pack" ? "packs" : unit || "units"}`)
+
+/** The pack of a product or variant, each figure on its own (— when it is not sold in packs). */
+const packFacts = (row, unit) => [
+  ["Pack size", row.is_pack_product ? `${row.pack_size} ${unit || "units"}` : null],
+  ["Pack cost", row.is_pack_product ? money(row.pack_cost_price) : null],
+  ["Pack price", row.is_pack_product ? money(row.pack_selling_price) : null],
+]
 
 /** Bulk Activate / Deactivate for the ticked rows: PATCH /<resource>/bulk with isActive (the docs body). */
 export function BulkStatusActions({ path, keys, noun, onDone }) {
@@ -294,15 +286,14 @@ export function VariantDetailPage() {
               section={`Variant #${variant.id}`}
               title={variant.name}
               description={[product.title, product.category?.name, variant.sku].filter(Boolean).join(" · ")}
-              actions={<Badge value={variant.is_active === false ? "inactive" : "active"} />}
-            />
-            <StatCards
-              items={[
-                { label: "In stock", value: `${qty(variant.total_qty || 0)} ${product.unit || ""}`, hint: `${(variant.stock || []).length} locations`, icon: Warehouse, tone: "teal" },
-                { label: "Price", value: money(variant.selling_price), hint: `Cost ${money(variant.cost_price)}`, icon: Tag },
-                { label: "Pack", value: variant.is_pack_product ? money(variant.pack_selling_price) : "No pack", hint: variant.is_pack_product ? `${variant.pack_size} per pack` : null, icon: Boxes, tone: "indigo" },
-                { label: "Final price", value: money(round2(Number(variant.selling_price || 0) - Number(variant.unit_discount_value || 0) + Number(variant.unit_tax_value || 0))), hint: `per ${product.unit || "unit"}, with discount and tax`, icon: Percent, tone: "rose" },
-              ]}
+              actions={
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge value={variant.is_active === false ? "inactive" : "active"} />
+                  <Link to={`/products/${id}/edit`}>
+                    <Button variant="ghost">Edit</Button>
+                  </Link>
+                </span>
+              }
             />
             <DetailCard title="Information" icon={Package}>
               <div className="flex flex-col gap-5 sm:flex-row">
@@ -320,7 +311,7 @@ export function VariantDetailPage() {
                       ["Unit", product.unit],
                       ["Cost price", money(variant.cost_price)],
                       ["Selling price", money(variant.selling_price)],
-                      ["Pack", variant.is_pack_product ? `${variant.pack_size} per pack · cost ${money(variant.pack_cost_price)} · price ${money(variant.pack_selling_price)}` : "No"],
+                      ...packFacts(variant, product.unit),
                       ["Sold loose", variant.sell_loose ? "Yes" : "No"],
                       ["Sold by weight", variant.is_weight_based ? "Yes" : "No"],
                       ["Low stock level", lowStockText(variant, product.unit)],
@@ -445,7 +436,7 @@ export function ProductDetailPage() {
                     : [
                         ["Cost price", money(product.cost_price)],
                         ["Selling price", money(product.selling_price)],
-                        ["Pack", product.is_pack_product ? `${product.pack_size} per pack · ${money(product.pack_selling_price)}` : "No"],
+                        ...packFacts(product, product.unit),
                         ["Sold loose", product.sell_loose ? "Yes" : "No"],
                       ]),
                   // With variants each variant has its own level (the Variants table).
@@ -492,8 +483,6 @@ export function ProductDetailPage() {
                         </span>
                       ),
                     },
-                    { key: "discounts", header: "Discounts", render: (row) => levelBadges(row.discounts) },
-                    { key: "taxes", header: "Taxes", render: (row) => levelBadges(row.taxes, "indigo") },
                     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active === false ? "inactive" : "active"} /> },
                     actionsColumn((row) => ({ onView: () => navigate(`/products/${product.id}/variants/${row.id}`) })),
                   ]}
@@ -518,17 +507,25 @@ export function ProductDetailPage() {
 const soldAtText = (soldAt) => (soldAt?.scope === "selected" ? (soldAt.locations || []).map((loc) => loc.name).join(", ") || "Selected" : "All locations")
 
 /** The category form: its details, tax, discount and where it is sold (every location, or the ones picked). */
-const categoryFields = (locations) => [
-  { key: "name", label: "Name", required: true, span: 2 },
-  { key: "tax_name", label: "Tax name", placeholder: "e.g. GST" },
-  { key: "tax_type", label: "Tax type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-  { key: "tax_value", label: "Tax value", type: "number", span: 2 },
-  { key: "discount_name", label: "Discount name" },
-  { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
-  { key: "discount_value", label: "Discount value", type: "number", span: 2 },
-  { key: "location_scope", label: "Sold at", type: "select", required: true, options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
-  { key: "is_active", label: "Active", type: "switch" },
-  { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this category is sold at." },
+const categorySections = (locations) => [
+  { key: "category", icon: FolderTree, title: "Category", description: "Its name and whether it is in use.", fields: [
+    { key: "name", label: "Name", required: true },
+    { key: "is_active", label: "Active", type: "switch" },
+  ] },
+  { key: "tax", icon: ReceiptText, title: "Tax", description: "Optional. Charged on every product of the category.", clear: { label: "Clear tax", keys: ["tax_name", "tax_type", "tax_value"] }, fields: [
+    { key: "tax_name", label: "Tax name", placeholder: "e.g. GST" },
+    { key: "tax_type", label: "Tax type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
+    { key: "tax_value", label: "Tax value", type: "number", span: 2 },
+  ] },
+  { key: "discount", icon: BadgePercent, title: "Discount", description: "Optional. Taken off every product of the category.", clear: { label: "Clear discount", keys: ["discount_name", "discount_type", "discount_value"] }, fields: [
+    { key: "discount_name", label: "Discount name" },
+    { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
+    { key: "discount_value", label: "Discount value", type: "number", span: 2 },
+  ] },
+  { key: "places", icon: MapPin, title: "Locations", description: "The branches that sell it.", fields: [
+    { key: "location_scope", label: "Sold at", type: "select", required: true, span: 2, options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
+    { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this category is sold at." },
+  ] },
 ]
 const CATEGORY_LEVY_KEYS = ["tax_name", "tax_type", "tax_value", "discount_name", "discount_type", "discount_value"]
 /** The body of the form. An edit (initial) sends the whole tax and discount, so an emptied one is removed. */
@@ -605,7 +602,7 @@ export function CategoriesListPage() {
         description={form?.id ? "Change the category's name, tax, discount or locations." : "Group products; a category may carry its own tax and discount."}
         submitLabel={form?.id ? "Save changes" : "Create category"}
         initial={form?.initial || {}}
-        fields={categoryFields(locations)}
+        sections={categorySections(locations)}
         onSubmit={(values) => (form?.id ? patch("/api/v1/categories/bulk", { id: form.id, ...categoryBody(values, form.initial) }, "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
       />
     </>

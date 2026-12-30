@@ -26,7 +26,7 @@ import {
 } from "../../features/catalog/productForm.js"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
-import { FormSection, SectionSwitch } from "../../ui/FormSection.jsx"
+import { ClearButton, FormSection, SectionSwitch } from "../../ui/FormSection.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
@@ -241,6 +241,33 @@ function TaxRows({ taxes, onChange }) {
   )
 }
 
+const NO_DISCOUNT = { discount_type: "", discount_value: "", discount_name: "", discount_applies_to: "all" }
+
+/** A product's or a variant's discount. row = its values; noneLabel: the type can be left at none. */
+function DiscountFields({ row, onChange, noneLabel = null }) {
+  const options = discountAppliesToOptions(row)
+  return (
+    <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
+      <Select label="Discount type" value={row.discount_type} onChange={(e) => onChange("discount_type", e.target.value)}>
+        {noneLabel ? <option value="">{noneLabel}</option> : null}
+        <option value="percentage">Percentage (%)</option>
+        <option value="fixed">Fixed (Rs per unit)</option>
+      </Select>
+      {row.discount_type ? (
+        <>
+          <Input label={row.discount_type === "percentage" ? "Discount (%)" : "Discount (Rs)"} type="number" min="0" step="0.01" required value={row.discount_value} onChange={(e) => onChange("discount_value", e.target.value)} />
+          <Input label="Discount name (optional)" value={row.discount_name} onChange={(e) => onChange("discount_name", e.target.value)} placeholder="Eid special" />
+          {options.length > 1 ? (
+            <Select label="Discount applies to" value={options.some((option) => option.value === row.discount_applies_to) ? row.discount_applies_to : "all"} onChange={(e) => onChange("discount_applies_to", e.target.value)}>
+              {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </Select>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 const emptyBox = "rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-sm text-slate-600"
 
 /** Add and edit a product: one form (/products/new and /products/:id/edit). */
@@ -313,8 +340,9 @@ export function ProductFormPage() {
 
   const patch = (key, value) => setForm((current) => ({ ...current, [key]: value }))
   const savedKeys = new Set(form.variants.filter((row) => row.id).map((row) => row.id))
-  const patchVariant = (index, key, value) =>
-    setForm((current) => ({ ...current, variants: current.variants.map((row, i) => (i === index ? { ...row, [key]: value } : row)) }))
+  const patchVariantAll = (index, values) =>
+    setForm((current) => ({ ...current, variants: current.variants.map((row, i) => (i === index ? { ...row, ...values } : row)) }))
+  const patchVariant = (index, key, value) => patchVariantAll(index, { [key]: value })
   // The Variants switch is on when there are variants: on shows them, off shows the product's own price, colours…
   const hasVariants = form.variants.length > 0
   const toggleVariants = (on) => {
@@ -541,15 +569,40 @@ export function ProductFormPage() {
                       {row.has_colors ? <ColorsField label="Pick a colour, then press Add color" value={row.colors} onChange={(colors) => patchVariant(index, "colors", colors)} /> : null}
                     </Group>
                     <Group
-                      title="Extra taxes"
-                      hint="Only for this variant. The product's taxes apply too."
+                      title="Taxes"
+                      hint={row.has_taxes ? "Only for this variant. The product's taxes apply too." : "Turn on to add a tax to this variant only."}
                       actions={
-                        <Button variant="ghost" type="button" onClick={() => patchVariant(index, "taxes", [...row.taxes, emptyTax()])}>
-                          <Plus className="h-4 w-4" /> Add tax to this variant
-                        </Button>
+                        <span className="flex flex-wrap items-center gap-3">
+                          <ClearButton label="Clear taxes" show={row.has_taxes} onClick={() => patchVariantAll(index, { has_taxes: false, taxes: [] })} />
+                          <SectionSwitch
+                            label={`Variant ${index + 1} has its own taxes`}
+                            checked={row.has_taxes}
+                            onChange={(on) => patchVariantAll(index, { has_taxes: on, taxes: on && !row.taxes.length ? [emptyTax()] : row.taxes })}
+                          />
+                        </span>
                       }
                     >
-                      {row.taxes.length ? <TaxRows taxes={row.taxes} onChange={(taxes) => patchVariant(index, "taxes", taxes)} /> : <p className="text-sm text-slate-600">No extra tax.</p>}
+                      {row.has_taxes ? (
+                        <div className="space-y-3">
+                          {/* Without a tax left the switch goes off. */}
+                          <TaxRows taxes={row.taxes} onChange={(taxes) => patchVariantAll(index, { taxes, has_taxes: taxes.length > 0 })} />
+                          <Button variant="ghost" type="button" onClick={() => patchVariant(index, "taxes", [...row.taxes, emptyTax()])}>
+                            <Plus className="h-4 w-4" /> Add another tax
+                          </Button>
+                        </div>
+                      ) : null}
+                    </Group>
+                    <Group
+                      title="Discount"
+                      hint={row.has_discount ? "Used in place of the product's discount." : form.discount_type ? "Off: this variant takes the product's discount." : "Turn on to give this variant its own discount."}
+                      actions={
+                        <span className="flex flex-wrap items-center gap-3">
+                          <ClearButton label="Clear discount" show={row.has_discount} onClick={() => patchVariantAll(index, { ...NO_DISCOUNT, discount_type: "percentage", has_discount: false })} />
+                          <SectionSwitch label={`Variant ${index + 1} has its own discount`} checked={row.has_discount} onChange={(on) => patchVariant(index, "has_discount", on)} />
+                        </span>
+                      }
+                    >
+                      {row.has_discount ? <DiscountFields row={row} onChange={(key, value) => patchVariant(index, key, value)} /> : null}
                     </Group>
                   </div>
                 </div>
@@ -665,25 +718,13 @@ export function ProductFormPage() {
           </div>
         </FormSection>
 
-        <FormSection icon={BadgePercent} title="Discount" description={hasVariants ? "Optional. Taken off every variant. Category and order discounts are separate." : "Optional. Category and order discounts are separate."}>
-          <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
-            <Select label="Discount type" value={form.discount_type} onChange={(e) => patch("discount_type", e.target.value)}>
-              <option value="">No discount</option>
-              <option value="percentage">Percentage (%)</option>
-              <option value="fixed">Fixed (Rs per unit)</option>
-            </Select>
-            {form.discount_type ? (
-              <>
-                <Input label={form.discount_type === "percentage" ? "Discount (%)" : "Discount (Rs)"} type="number" min="0" step="0.01" required value={form.discount_value} onChange={(e) => patch("discount_value", e.target.value)} />
-                <Input label="Discount name (optional)" value={form.discount_name} onChange={(e) => patch("discount_name", e.target.value)} placeholder="Eid special" />
-                {discountAppliesToOptions(form).length > 1 ? (
-                  <Select label="Discount applies to" value={discountAppliesToOptions(form).some((option) => option.value === form.discount_applies_to) ? form.discount_applies_to : "all"} onChange={(e) => patch("discount_applies_to", e.target.value)}>
-                    {discountAppliesToOptions(form).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </Select>
-                ) : null}
-              </>
-            ) : null}
-          </div>
+        <FormSection
+          icon={BadgePercent}
+          title="Discount"
+          description={hasVariants ? "Optional. Taken off every variant without a discount of its own. Category and order discounts are separate." : "Optional. Category and order discounts are separate."}
+          actions={<ClearButton label="Clear discount" show={Boolean(form.discount_type)} onClick={() => setForm((current) => ({ ...current, ...NO_DISCOUNT }))} />}
+        >
+          <DiscountFields row={form} onChange={patch} noneLabel="No discount" />
         </FormSection>
 
         <FormSection
@@ -691,9 +732,12 @@ export function ProductFormPage() {
           title="Taxes"
           description="Optional. The category tax and the store's sales tax are added at checkout."
           actions={
-            <Button variant="soft" type="button" className="min-h-11" onClick={() => patch("taxes", [...form.taxes, emptyTax()])}>
-              <Plus className="h-4 w-4" /> Add tax
-            </Button>
+            <span className="flex flex-wrap items-center gap-3">
+              <ClearButton label="Clear taxes" show={form.taxes.length > 0} onClick={() => patch("taxes", [])} />
+              <Button variant="soft" type="button" className="min-h-11" onClick={() => patch("taxes", [...form.taxes, emptyTax()])}>
+                <Plus className="h-4 w-4" /> Add tax
+              </Button>
+            </span>
           }
         >
           {form.taxes.length ? <TaxRows taxes={form.taxes} onChange={(taxes) => patch("taxes", taxes)} /> : <p className={emptyBox}>No tax on this product.</p>}
