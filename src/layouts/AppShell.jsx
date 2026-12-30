@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { ChevronRight, CornerDownLeft, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, ShieldCheck, Store, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, CornerDownLeft, LogOut, Menu, Search, ShieldCheck, Store, X } from "lucide-react"
 import { useAuth } from "../auth/AuthContext.jsx"
 import { ROLE_LABEL, isStoreStaff } from "../auth/roles.js"
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx"
@@ -147,6 +147,24 @@ function Sidebar({ collapsed = false, onNavigate, onSignOut }) {
   )
 }
 
+/** The round arrow on the sidebar's edge, beside the logo: folds the sidebar to icons and back. */
+function FoldButton({ collapsed, onToggle }) {
+  const label = collapsed ? "Expand menu" : "Collapse menu"
+  const Icon = collapsed ? ChevronRight : ChevronLeft
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={label}
+      aria-expanded={!collapsed}
+      title={label}
+      className="absolute right-0 top-4 z-10 flex h-6 w-6 translate-x-1/2 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-brand-700 hover:bg-brand-700 hover:text-white"
+    >
+      <Icon className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+    </button>
+  )
+}
+
 /** ⌘K / Ctrl K: jump to any page of the menu by typing its name. */
 function CommandPalette({ open, onClose }) {
   const { user } = useAuth()
@@ -230,17 +248,14 @@ function CommandPalette({ open, onClose }) {
   )
 }
 
-/** Desktop top bar: fold the menu, where the page is (breadcrumbs), page search (⌘K) and the user. */
-function TopBar({ collapsed, onToggle, onSearch, barOffset = false }) {
+/** Desktop top bar: where the page is (breadcrumbs), page search (⌘K) and the user. */
+function TopBar({ onSearch, barOffset = false }) {
   const { user } = useAuth()
   const { pathname } = useLocation()
   const place = placeOfPath(user.role, pathname)
   const crumbs = [PRODUCT, place.group, place.exact ? place.label : null].filter(Boolean)
   return (
     <div className={`sticky ${barOffset ? "top-10" : "top-0"} z-20 hidden h-14 items-center gap-4 border-b border-slate-200 bg-white/95 px-6 backdrop-blur lg:flex`}>
-      <button type="button" onClick={onToggle} aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"} className="rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
-        {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
-      </button>
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
         {crumbs.map((crumb, index) => (
           <span key={`${crumb}-${index}`} className="flex min-w-0 items-center gap-1.5">
@@ -341,6 +356,7 @@ export function AppShell() {
         {bar ? <LicenseBar license={license} isAdmin={user?.role === "store_admin"} /> : null}
         <aside className={["fixed bottom-0 left-0 z-30 hidden transition-[width] duration-200 lg:block", bar ? "top-10" : "top-0", collapsed ? "w-[68px]" : "w-60"].join(" ")}>
           <Sidebar collapsed={collapsed} onSignOut={handleSignOut} />
+          <FoldButton collapsed={collapsed} onToggle={() => setFolded(!collapsed)} />
         </aside>
 
         {open ? (
@@ -369,7 +385,7 @@ export function AppShell() {
               <Avatar name={user.name} />
             </Link>
           </header>
-          <TopBar collapsed={collapsed} onToggle={() => setFolded(!collapsed)} onSearch={() => setPalette(true)} barOffset={bar} />
+          <TopBar onSearch={() => setPalette(true)} barOffset={bar} />
           <main className={["min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6", bar ? "min-h-[calc(100vh-6rem)]" : "min-h-[calc(100vh-3.5rem)]"].join(" ")}>
             <ErrorBoundary resetKey={pathname}>
               <Outlet />
