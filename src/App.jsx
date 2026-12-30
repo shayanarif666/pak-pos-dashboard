@@ -156,7 +156,7 @@ export default function App() {
             <Route path="movements" element={<DI.MovementsListPage />} />
             <Route path="transfers/new" element={<TransferFormPage />} />
             <Route path="transfers/:transferNumber/edit" element={<TransferFormPage />} />
-            <Route path="transfers/:id" element={<DI.TransferDetailPage />} />
+            <Route path="transfers/:id" element={<DI.TransfersListPage />} />
             <Route path="transfers" element={<DI.TransfersListPage />} />
             {/* People */}
             <Route path="suppliers/:id" element={<Navigate to="/suppliers" replace />} />

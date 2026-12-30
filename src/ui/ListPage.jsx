@@ -53,6 +53,7 @@ async function fetchAll(path, params) {
  *   filters:     filters (sent with their param, a list as a,b); the first `quickFilters` show in the bar
  *   dateRange:   true = from / to are sent
  *   to(row):     the detail page of a row (a click opens it, the row is handed over)
+ *   onRowClick(row): instead of `to`: what a click on a row does (e.g. open its details in a dialog)
  *   kpis(page):  KPI cards from the loaded page ({ rows, pagination })
  *   sort:        { param, options: [{ value, label }] } — a sort menu; the first option is the default
  *   exportName:  the export file name (null = no Export menu)
@@ -73,6 +74,7 @@ export function ListPage({
   dateRange = false,
   sort = null,
   to = null,
+  onRowClick = null,
   kpis = null,
   actions = null,
   baseParams = {},
@@ -204,7 +206,7 @@ export function ListPage({
         loading={list.isPending}
         error={list.error}
         server={{ total, onChange: (next) => setPaging((current) => (current.page === next.page && current.limit === next.limit ? current : { page: next.page, limit: next.limit })) }}
-        onRowClick={to ? (row) => navigate(to(row), { state: { row } }) : null}
+        onRowClick={to ? (row) => navigate(to(row), { state: { row } }) : onRowClick}
         selection={selection}
         emptyText={chips.length || applied ? "No rows match these filters." : emptyText}
       />

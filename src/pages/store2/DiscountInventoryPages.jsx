@@ -1,14 +1,17 @@
 import { useState } from "react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgePercent, Boxes, Gift, Layers, MapPin, Package, Plus, Truck, User } from "lucide-react"
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgePercent, Boxes, Gift, Layers, Package, Plus, Truck } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Tabs, useTabParam } from "../../ui/Tabs.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { ExportButton } from "../../ui/ExportButton.jsx"
-import { useApiOne } from "../../lib/apiList.js"
+import { LocationText } from "../../ui/LocationText.jsx"
+import { TransferDetailModal } from "../../features/inventory/TransferDetailModal.jsx"
+import { TransferStatusMenu, hasArrivals, isOpenTransfer } from "../../features/inventory/TransferStatusMenu.jsx"
+import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { rowsToTables } from "../../lib/exportFile.js"
 import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
@@ -361,24 +364,32 @@ export function MovementDetailPage() {
 
 const TRANSFER_STATUS = ["pending", "on_the_way", "completed", "cancelled"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
 
+/** Stock Transfers; /transfers/:id opens the list with that transfer's details over it. */
 export function TransfersListPage() {
   const navigate = useNavigate()
+  const { id: linked } = useParams()
+  const [viewing, setViewing] = useState(null)
+  const link = useApiList("/api/v1/stock-transfers", { q: linked, limit: 200 }, { enabled: Boolean(linked) })
+  const shown = viewing || (linked && link.data?.rows.find((row) => String(row.id) === linked)) || null
   const remove = useRemove()
   // Making, changing and deleting a transfer is the store admin's (the API refuses a manager).
-  const { user } = useAuth()
+  const { user, location } = useAuth()
   const isAdmin = user?.role === "store_admin"
+  // A manager receives or cancels only what is on its way to their own branch.
+  const canChange = (row) => isAdmin || (row.destinations || []).some((dest) => dest.status === "on_the_way" && Number(dest.to_location?.id) === Number(location?.location_number))
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
-    { key: "from", header: "From", render: (row) => <span className="inline-flex items-center gap-1 font-semibold"><MapPin className="h-3.5 w-3.5 text-slate-400" />{row.from_location?.name}</span> },
-    { key: "to", header: "To", render: (row) => <span className="flex flex-wrap gap-1">{(row.destinations || []).map((dest) => <Pill key={dest.to_location?.id} tone="sky" dot={false}>{dest.to_location?.name}</Pill>)}</span> },
+    { key: "from", header: "From", render: (row) => <LocationText name={row.from_location?.name} /> },
+    { key: "to", header: "To", render: (row) => <LocationText name={(row.destinations || []).map((dest) => dest.to_location?.name)} /> },
     { key: "items", header: "Items", align: "center", render: (row) => (row.destinations || []).reduce((sum, dest) => sum + (dest.products || []).length, 0) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
     actionsColumn((row) => ({
-      onView: () => navigate(`/transfers/${row.id}`, { state: { row } }),
-      onEdit: isAdmin && (row.status === "pending" || row.status === "on_the_way") ? () => navigate(`/transfers/${row.id}/edit`) : null,
-      onDelete: isAdmin && row.status !== "completed" ? () => remove(`/api/v1/stock-transfers/${row.id}`, `transfer #${row.id}`) : null,
+      children: canChange(row) ? <TransferStatusMenu transfer={row} isAdmin={isAdmin} /> : null,
+      onView: () => setViewing(row),
+      onEdit: isAdmin && isOpenTransfer(row) && !hasArrivals(row) ? () => navigate(`/transfers/${row.id}/edit`) : null,
+      onDelete: isAdmin && !hasArrivals(row) ? () => remove(`/api/v1/stock-transfers/${row.id}`, `transfer #${row.id}`) : null,
     })),
   ]
   return (
@@ -392,7 +403,7 @@ export function TransfersListPage() {
       filters={[LOCATIONS_FILTER, { key: "status", label: "Status", type: "multi", options: TRANSFER_STATUS }]}
       dateRange
       exportName="stock-transfers"
-      to={(row) => `/transfers/${row.id}`}
+      onRowClick={setViewing}
       actions={isAdmin ? <Link to="/transfers/new"><Button><Plus className="h-4 w-4" /> New Transfer</Button></Link> : null}
       kpis={({ rows, pagination }) => [
         { label: "Transfers", value: pagination?.total ?? rows.length, icon: Truck },
@@ -400,38 +411,17 @@ export function TransfersListPage() {
         { label: "Completed", value: rows.filter((row) => row.status === "completed").length, icon: Boxes, tone: "teal" },
         { label: "Cancelled", value: rows.filter((row) => row.status === "cancelled").length, icon: Boxes, tone: "rose" },
       ]}
-    />
-  )
-}
-
-export function TransferDetailPage() {
-  const { id } = useParams()
-  const { row, isPending, error, notFound } = useRowFromList("/api/v1/stock-transfers", id)
-  return (
-    <DetailState query={{ isPending, error: error || (notFound ? new Error("Transfer not found") : null), data: { data: row } }}>
-      {(transfer) => (
-        <section className="space-y-5">
-          <PageHeader back={<BackLink to="/transfers" label="Stock Transfers" />} section={`Transfer #${transfer.id}`} title={`From ${transfer.from_location?.name}`} description={`${dateTime(transfer.created_at)}${transfer.note ? ` · ${transfer.note}` : ""}`} actions={<Badge value={transfer.status} />} />
-          <DetailCard title="Transfer" icon={User}>
-            <KeyValues items={[["From", transfer.from_location?.name], ["Staff", transfer.staff?.name], ["Status", transfer.status], ["Note", transfer.note]]} />
-          </DetailCard>
-          {(transfer.destinations || []).map((dest) => (
-            <DetailCard key={dest.to_location?.id} title={`To ${dest.to_location?.name}`} icon={MapPin} actions={<Badge value={dest.status} />}>
-              <MiniTable
-                rowKey={(row, index) => index}
-                columns={[
-                  { key: "product", header: "Product", render: (row) => <ProductCell product={row.product} /> },
-                  { key: "qty", header: "Sent", align: "right", render: (row) => qty(row.qty) },
-                  { key: "received_qty", header: "Received", align: "right", render: (row) => (row.received_qty == null ? "—" : qty(row.received_qty)) },
-                  { key: "loss", header: "Loss note", render: (row) => row.loss_reason_note || "—" },
-                  { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
-                ]}
-                rows={dest.products}
-              />
-            </DetailCard>
-          ))}
-        </section>
-      )}
-    </DetailState>
+    >
+      <TransferDetailModal
+        open={Boolean(viewing || linked)}
+        transfer={shown}
+        loading={link.isPending}
+        error={link.error?.message}
+        onClose={() => {
+          setViewing(null)
+          if (linked) navigate("/transfers", { replace: true })
+        }}
+      />
+    </ListPage>
   )
 }
