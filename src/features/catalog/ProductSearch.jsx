@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { Loader2, Package, ScanBarcode, Search } from "lucide-react"
 import { apiGet, withQuery } from "../../lib/http.js"
 import { withUnit } from "../../ui/units.js"
+import { useFollowBox } from "../../ui/useFollowBox.js"
 
 /*
  * The product picker of the dashboard: GET /products/search (name, SKU or barcode, a page at a time) —
@@ -79,16 +81,21 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
   const [active, setActive] = useState(0)
   const [pendingEnter, setPendingEnter] = useState(false)
   const box = useRef(null)
+  const panel = useRef(null)
+  const place = useFollowBox(box, open, { max: 384 })
   const search = useProductSearch(text, open)
 
   useEffect(() => {
     const close = (event) => {
-      if (box.current && !box.current.contains(event.target)) setOpen(false)
+      if (!box.current?.contains(event.target) && !panel.current?.contains(event.target)) setOpen(false)
     }
     document.addEventListener("mousedown", close)
     return () => document.removeEventListener("mousedown", close)
   }, [])
   useEffect(() => setActive(0), [search.query])
+  useEffect(() => {
+    if (open) panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
+  }, [active, open])
 
   const pick = (row) => {
     onPick(row)
@@ -112,6 +119,7 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
     if (event.key === "ArrowDown") {
       event.preventDefault()
       setOpen(true)
+      if (search.hasMore && !search.loading && active >= search.rows.length - 2) search.more()
       setActive((index) => Math.min(index + 1, Math.max(search.rows.length - 1, 0)))
     } else if (event.key === "ArrowUp") {
       event.preventDefault()
@@ -124,16 +132,16 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
         const row = exact || search.rows[active]
         if (row) pick(row)
       }
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" || event.key === "Tab") {
       setOpen(false)
     }
   }
 
   return (
-    <div ref={box} className="relative">
+    <div>
       <label className="block">
         {label ? <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span> : null}
-        <span className="relative block">
+        <span ref={box} className="relative block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
             value={text}
@@ -154,8 +162,8 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
           </span>
         </span>
       </label>
-      {open ? (
-        <div className="absolute left-0 right-0 z-30 mt-1 max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.25)]" role="listbox">
+      {place ? createPortal(
+        <div ref={panel} style={place} className="fixed z-[80] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.25)]" role="listbox">
           {search.tooShort ? (
             <p className="px-3 py-4 text-center text-sm text-slate-500">Type one more letter…</p>
           ) : search.error ? (
@@ -201,7 +209,8 @@ export function ProductSearch({ onPick, addedIds = [], label = "Product *", plac
               ) : null}
             </>
           )}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   )

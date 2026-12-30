@@ -1,12 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Check, ChevronDown } from "lucide-react"
 import { apiGet, withQuery } from "../lib/http.js"
 import { Spinner } from "./Spinner.jsx"
+import { useFollowBox } from "./useFollowBox.js"
 
 const PAGE = 20
-const PANEL_ROOM = 300
 
 /**
  * A dropdown over a long API list: 20 rows at first, 20 more each time the list is scrolled near its end.
@@ -17,11 +17,11 @@ const PANEL_ROOM = 300
 export function PagedSelect({ label, hint, className = "", path, params = {}, row = null, required = false, onPick, labelOf, renderRow = labelOf, placeholder = "Choose…", emptyText = "Nothing here yet." }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  const [place, setPlace] = useState(null)
   const [active, setActive] = useState(0)
   const box = useRef(null)
   const list = useRef(null)
   const panel = useRef(null)
+  const place = useFollowBox(box, open)
   const query = useInfiniteQuery({
     queryKey: ["api", path, "pages", params],
     queryFn: ({ pageParam }) => apiGet(withQuery(path, { ...params, page: pageParam, limit: PAGE }), { auth: true }),
@@ -41,23 +41,8 @@ export function PagedSelect({ label, hint, className = "", path, params = {}, ro
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) more()
   }
 
-  useLayoutEffect(() => {
-    if (!open) return undefined
-    setActive(0)
-    // The list lies over the page (a card or dialog would cut it off), so it follows its box.
-    const follow = () => {
-      const rect = box.current.getBoundingClientRect()
-      const below = window.innerHeight - rect.bottom
-      const up = below < PANEL_ROOM && rect.top > below
-      setPlace({ left: rect.left, width: rect.width, maxHeight: Math.min(PANEL_ROOM, (up ? rect.top : below) - 14), ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }) })
-    }
-    follow()
-    window.addEventListener("resize", follow)
-    window.addEventListener("scroll", follow, true)
-    return () => {
-      window.removeEventListener("resize", follow)
-      window.removeEventListener("scroll", follow, true)
-    }
+  useEffect(() => {
+    if (open) setActive(0)
   }, [open])
   useEffect(() => {
     if (!open) return undefined
