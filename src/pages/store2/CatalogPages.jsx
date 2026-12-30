@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { BadgePercent, Ban, Boxes, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, ReceiptText, Scale, Tag, Upload, Warehouse } from "lucide-react"
+import { BadgePercent, Ban, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, ReceiptText, Scale, Tag, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -666,7 +666,7 @@ export function StockListPage() {
   const columns = [
     { key: "product", header: "Product", render: (row) => <ProductCell product={{ title: row.product.title, sku: row.product.sku, image: row.product.image }} /> },
     { key: "variants", header: "Variants", align: "center", render: (row) => (row.product.variants?.length ? <Pill tone="indigo" dot={false}>{row.product.variants.length} {row.product.variants.length === 1 ? "variant" : "variants"}</Pill> : <span className="text-slate-400">—</span>) },
-    { key: "locations", header: "Locations", render: (row) => <LocationBadges names={locationNames(row.product)} /> },
+    { key: "locations", header: "Locations", render: (row) => (row.product.all_locations ? <Pill tone="emerald" dot={false}>All locations</Pill> : <LocationBadges names={locationNames(row.product)} />) },
     actionsColumn((row) => ({ onView: () => navigate(`/stock/${row.product.id}`, { state: { row } }) })),
   ]
   return (
@@ -682,12 +682,6 @@ export function StockListPage() {
       dateRange
       exportName="stock"
       to={(row) => `/stock/${row.product.id}`}
-      kpis={({ rows, pagination }) => [
-        { label: "Products", value: pagination?.total ?? rows.length, icon: Warehouse },
-        { label: "Variants", value: rows.reduce((sum, row) => sum + (row.product.variants?.length || 0), 0), hint: "On this page", icon: Layers, tone: "indigo" },
-        { label: "Locations", value: new Set(rows.flatMap((row) => locationNames(row.product)).filter(Boolean)).size, hint: "Holding stock", icon: MapPin, tone: "sky" },
-        { label: "Lots", value: rows.reduce((sum, row) => sum + stockLines(row.product).reduce((s, line) => s + (line.stock || []).reduce((n, stock) => n + (stock.lots || []).length, 0), 0), 0), hint: "On this page", icon: Boxes, tone: "amber" },
-      ]}
     />
   )
 }
