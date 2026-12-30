@@ -69,7 +69,7 @@ function BatchLine({ batch }) {
 
 /** What the picked batch means for this payment. */
 function batchHint({ batch, method }) {
-  if (!batch) return `Automatic = your own open batch, received by you.${method === "cash" ? " If you have none, the cash is not counted in any drawer." : ""}`
+  if (!batch) return `If none is selected: your own open batch, received by you.${method === "cash" ? " If you have no open batch, the cash is not counted in any drawer." : ""}`
   const by = batch.staff?.name ? `Received by ${batch.staff.name}.` : ""
   if (method !== "cash") return `${by} Not cash, so the drawer does not change.`
   return batch.status === "closed" ? `${by} This batch is closed: the cash changes its expected cash and variance.` : `${by} The cash goes into this drawer.`
@@ -161,7 +161,7 @@ export function ReceivePaymentModal({ customer, onClose }) {
           title: "Received at",
           description: "The batch (shift) the money was taken in. Cash also goes into its drawer.",
           fields: [
-            { key: "batch", label: "Batch", type: "paged", path: "/api/v1/batches", placeholder: "Automatic", span: 2, labelOf: batchLabel, renderRow: (row) => <BatchLine batch={row} />, hint: batchHint },
+            { key: "batch", label: "Batch", type: "paged", path: "/api/v1/batches", placeholder: "Select Batch", span: 2, labelOf: batchLabel, renderRow: (row) => <BatchLine batch={row} />, hint: batchHint },
             ...(isAdmin ? [{ key: "location_id", label: "Location", type: "select", options: locationOptions, placeholder: "Default location", span: 2, showIf: (values) => !values.batch }] : []),
           ],
         },
