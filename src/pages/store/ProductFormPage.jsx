@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, BadgePercent, Banknote, Barcode, Boxes, Eye, ImagePlus, Layers, MapPin, Package, Palette, Plus, ReceiptText, Trash2, X } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
@@ -27,7 +27,7 @@ import {
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
 import { FormSection, SectionSwitch } from "../../ui/FormSection.jsx"
-import { Input, Textarea } from "../../ui/Input.jsx"
+import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
@@ -35,6 +35,9 @@ import { useToast } from "../../ui/Toast.jsx"
 import { unitShort } from "../../ui/units.js"
 import { ColorsField } from "../../features/catalog/ColorsField.jsx"
 import { ProductStock } from "../../features/catalog/ProductStock.jsx"
+
+// A big file: loaded with this page only.
+const RichTextEditor = lazy(() => import("../../ui/RichTextEditor.jsx"))
 
 /** Barcode input with a Generate button (a new 13-digit barcode). */
 function BarcodeField({ label, required, value, onChange, hint = null }) {
@@ -270,7 +273,9 @@ export function ProductFormPage() {
   }, [form])
 
   // Inactive categories are not offered (a product being edited keeps the one it is in).
-  const categories = (categoriesQuery.data || []).filter((row) => row.is_active !== false || row.id === form.category_id)
+  const ownCategory = product?.category
+  const categories = (categoriesQuery.data || []).filter((row) => row.is_active !== false || row.id === ownCategory?.id)
+  if (ownCategory && !categories.some((row) => row.id === ownCategory.id)) categories.unshift(ownCategory)
   const allLocations = useMemo(() => locationsQuery.data || [], [locationsQuery.data])
   const activeLocations = allLocations.filter((row) => row.is_active !== false)
   // Sold at: every location or the selected ones. Stock is held at all of those or a few of them.
@@ -285,10 +290,10 @@ export function ProductFormPage() {
     : ownLocation
       ? [ownLocation]
       : []
-  const selectedCategory = categories.find((row) => row.id === form.category_id)
+  const selectedCategory = categories.find((row) => String(row.id) === String(form.category_id))
   const imagePreview = useMemo(() => (imageFile ? URL.createObjectURL(imageFile) : ""), [imageFile])
   useEffect(() => () => imagePreview && URL.revokeObjectURL(imagePreview), [imagePreview])
-  const currentImage = removeImage ? "" : imagePreview || product?.featured_image || ""
+  const currentImage = removeImage ? "" : imagePreview || product?.image || ""
 
   // A variant is not edited on its own: its product's form edits every variant.
   useEffect(() => {
@@ -374,10 +379,13 @@ export function ProductFormPage() {
     if (isAdmin && form.stock_scope === "selected" && !stockLocations.length) {
       return setError("Pick at least one location that holds its stock, or choose All locations.")
     }
+    const body = productPayload(form, { withScope: isAdmin, stockFor: stockOf })
+    // Switching a product on or off does the same to its variants: only sent when it was changed here.
+    if (isEdit && form.is_active === (product.is_active !== false)) delete body.is_active
     try {
       const json = await saveProduct.mutateAsync({
         id: isEdit ? id : undefined,
-        body: productPayload(form, { withScope: isAdmin, stockFor: stockOf }),
+        body,
         imageFile,
         removeImage: removeImage && !imageFile,
         variantImages: form.variants.map((row) => ({
@@ -419,7 +427,7 @@ export function ProductFormPage() {
       <PageHeader
         section="Catalog"
         title={isEdit ? `Edit ${product?.title || "product"}` : "New product"}
-        description={isEdit ? `#${product?.product_number} · SKU ${product?.sku}` : "Fill in the fields marked * and press Create product. Everything else is optional."}
+        description={isEdit ? `#${product?.id} · SKU ${product?.sku}` : "Fill in the fields marked * and press Create product. Everything else is optional."}
       />
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
 
@@ -446,7 +454,9 @@ export function ProductFormPage() {
               onChange={(value) => patch("barcode", value)}
             />
             <Input label="SKU (optional)" value={form.sku} onChange={(e) => patch("sku", e.target.value)} placeholder="Made from the title if empty" />
-            <Textarea label="Description (optional)" className="md:col-span-2" value={form.description} onChange={(e) => patch("description", e.target.value)} placeholder="Enter description" />
+            <Suspense fallback={<div className="h-40 animate-pulse rounded-lg bg-slate-100 md:col-span-2" />}>
+              <RichTextEditor label="Description (optional)" className="md:col-span-2" value={form.description} onChange={(value) => patch("description", value)} placeholder="Enter description" />
+            </Suspense>
           </div>
           {selectedCategory?.tax_type || selectedCategory?.discount_type ? (
             <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
@@ -469,7 +479,7 @@ export function ProductFormPage() {
             }}
             onRemove={() => {
               setImageFile(null)
-              setRemoveImage(Boolean(product?.featured_image))
+              setRemoveImage(Boolean(product?.image))
             }}
           />
         </FormSection>
@@ -497,7 +507,7 @@ export function ProductFormPage() {
                       {row.variant_number ? <span className="text-xs font-normal text-slate-500">#{row.variant_number}</span> : null}
                     </p>
                     {row.id ? (
-                      <Link to={`/products/${row.id}`} className="text-sm font-medium text-brand-700 hover:underline">Stock & detail →</Link>
+                      <Link to={`/products/${id}/variants/${row.id}`} className="text-sm font-medium text-brand-700 hover:underline">Stock & detail →</Link>
                     ) : (
                       <Button variant="ghost" type="button" aria-label={`Remove variant ${index + 1}`} onClick={() => patch("variants", form.variants.filter((_, i) => i !== index))}>
                         <Trash2 className="h-4 w-4" /> Remove
@@ -655,28 +665,26 @@ export function ProductFormPage() {
           </div>
         </FormSection>
 
-        {hasVariants ? null : (
-          <FormSection icon={BadgePercent} title="Discount" description="Optional. Category and order discounts are separate.">
-            <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
-              <Select label="Discount type" value={form.discount_type} onChange={(e) => patch("discount_type", e.target.value)}>
-                <option value="">No discount</option>
-                <option value="percentage">Percentage (%)</option>
-                <option value="fixed">Fixed (Rs per unit)</option>
-              </Select>
-              {form.discount_type ? (
-                <>
-                  <Input label={form.discount_type === "percentage" ? "Discount (%)" : "Discount (Rs)"} type="number" min="0" step="0.01" required value={form.discount_value} onChange={(e) => patch("discount_value", e.target.value)} />
-                  <Input label="Discount name (optional)" value={form.discount_name} onChange={(e) => patch("discount_name", e.target.value)} placeholder="Eid special" />
-                  {discountAppliesToOptions(form).length > 1 ? (
-                    <Select label="Discount applies to" value={discountAppliesToOptions(form).some((option) => option.value === form.discount_applies_to) ? form.discount_applies_to : "all"} onChange={(e) => patch("discount_applies_to", e.target.value)}>
-                      {discountAppliesToOptions(form).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </Select>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          </FormSection>
-        )}
+        <FormSection icon={BadgePercent} title="Discount" description={hasVariants ? "Optional. Taken off every variant. Category and order discounts are separate." : "Optional. Category and order discounts are separate."}>
+          <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
+            <Select label="Discount type" value={form.discount_type} onChange={(e) => patch("discount_type", e.target.value)}>
+              <option value="">No discount</option>
+              <option value="percentage">Percentage (%)</option>
+              <option value="fixed">Fixed (Rs per unit)</option>
+            </Select>
+            {form.discount_type ? (
+              <>
+                <Input label={form.discount_type === "percentage" ? "Discount (%)" : "Discount (Rs)"} type="number" min="0" step="0.01" required value={form.discount_value} onChange={(e) => patch("discount_value", e.target.value)} />
+                <Input label="Discount name (optional)" value={form.discount_name} onChange={(e) => patch("discount_name", e.target.value)} placeholder="Eid special" />
+                {discountAppliesToOptions(form).length > 1 ? (
+                  <Select label="Discount applies to" value={discountAppliesToOptions(form).some((option) => option.value === form.discount_applies_to) ? form.discount_applies_to : "all"} onChange={(e) => patch("discount_applies_to", e.target.value)}>
+                    {discountAppliesToOptions(form).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </Select>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        </FormSection>
 
         <FormSection
           icon={ReceiptText}

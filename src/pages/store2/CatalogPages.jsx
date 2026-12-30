@@ -10,6 +10,8 @@ import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/cells.jsx"
+import { RichText } from "../../ui/RichText.jsx"
+import { richTextToPlain } from "../../ui/richText.js"
 import { methodRates } from "../../ui/taxText.js"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
@@ -55,6 +57,15 @@ const PRODUCT_TYPES = [
   { value: "loose", label: "Loose" },
   { value: "weight", label: "By weight" },
 ]
+
+const PRODUCT_SORT = [
+  { value: "id_asc", label: "Product # ascending" },
+  { value: "id_desc", label: "Product # descending" },
+  { value: "name", label: "Name A to Z" },
+]
+
+/** A low stock level with what it counts: "3 packs", "10 piece". */
+const lowStockText = (row, unit) => (row.low_stock_threshold == null ? null : `${qty(row.low_stock_threshold)} ${row.low_stock_unit === "pack" ? "packs" : unit || "units"}`)
 
 /** Bulk Activate / Deactivate for the ticked rows: PATCH /<resource>/bulk with isActive (the docs body). */
 export function BulkStatusActions({ path, keys, noun, onDone }) {
@@ -124,11 +135,12 @@ export function ProductsListPage() {
           </Link>
         </>
       }
-      kpis={({ rows, pagination }) => [
-        { label: "Products", value: pagination?.total ?? rows.length, hint: "Matching the filters", icon: Package },
-        { label: "With variants", value: rows.filter((row) => row.total_variants > 0).length, hint: "On this page", icon: Layers, tone: "indigo" },
-        { label: "Active", value: rows.filter((row) => row.status === "active").length, hint: "On this page", icon: Tag, tone: "teal" },
-        { label: "Selected", value: selected.length, hint: "Rows ticked", icon: Boxes, tone: "amber" },
+      sort={{ param: "sort", options: PRODUCT_SORT }}
+      kpis={({ summary }) => [
+        { label: "Total Products", value: summary?.total ?? 0, icon: Package },
+        { label: "With Variants", value: summary?.with_variants ?? 0, icon: Layers, tone: "indigo" },
+        { label: "Active", value: summary?.active ?? 0, icon: CheckCircle2, tone: "teal" },
+        { label: "Inactive", value: summary?.inactive ?? 0, icon: Ban, tone: "amber" },
       ]}
       emptyText="No products yet."
     />
@@ -311,6 +323,7 @@ export function VariantDetailPage() {
                       ["Pack", variant.is_pack_product ? `${variant.pack_size} per pack · cost ${money(variant.pack_cost_price)} · price ${money(variant.pack_selling_price)}` : "No"],
                       ["Sold loose", variant.sell_loose ? "Yes" : "No"],
                       ["Sold by weight", variant.is_weight_based ? "Yes" : "No"],
+                      ["Low stock level", lowStockText(variant, product.unit)],
                       ["Colours", (variant.colors || []).length ? variant.colors.join(", ") : null],
                     ]}
                   />
@@ -349,7 +362,7 @@ function productExportRows(products) {
     const base = {
       product_id: product.id,
       title: product.title,
-      description: product.description || "",
+      description: richTextToPlain(product.description),
       category: product.category?.name || "",
       unit: product.unit,
       product_sku: product.sku,
@@ -418,19 +431,6 @@ export function ProductDetailPage() {
                 </span>
               }
             />
-            <StatCards
-              items={[
-                { label: "Variants", value: product.total_variants || 0, icon: Layers, tone: "indigo" },
-                { label: "Price", value: product.has_variants ? "Per variant" : money(product.selling_price), hint: product.is_pack_product ? `Pack ${money(product.pack_selling_price)}` : product.unit, icon: Tag },
-                // With variants the discounts, taxes and final price sit on each variant (see Variants below).
-                product.has_variants
-                  ? { label: "Discounts & taxes", value: "Per variant", hint: "Open a variant for its final price", icon: Percent, tone: "amber" }
-                  : { label: "Discounts", value: (product.discounts || []).length, icon: Percent, tone: "amber" },
-                product.has_variants
-                  ? { label: "Final price", value: "Per variant", hint: "Shown in the Variants table", icon: Percent, tone: "rose" }
-                  : { label: "Final price", value: money(round2(Number(product.selling_price || 0) - Number(product.unit_discount_value || 0) + Number(product.unit_tax_value || 0))), hint: `per ${product.unit || "unit"}, with discount and tax`, icon: Percent, tone: "rose" },
-              ]}
-            />
             <DetailCard title="Information" icon={Package}>
               <KeyValues
                 items={[
@@ -448,11 +448,18 @@ export function ProductDetailPage() {
                         ["Pack", product.is_pack_product ? `${product.pack_size} per pack · ${money(product.pack_selling_price)}` : "No"],
                         ["Sold loose", product.sell_loose ? "Yes" : "No"],
                       ]),
-                  ["Low stock level", product.low_stock_threshold != null ? `${product.low_stock_threshold} ${product.low_stock_unit || ""}` : null],
+                  // With variants each variant has its own level (the Variants table).
+                  ...(product.has_variants ? [] : [["Low stock level", lowStockText(product, product.unit)]]),
                   ["Sold at", product.location_scope === "selected" ? `${(product.location_ids || []).length} locations` : "All locations"],
                   ["Shown on", [product.is_pos_visible ? "POS" : null, product.is_web_visible ? "Web" : null].filter(Boolean).join(" · ") || "Hidden"],
                 ]}
               />
+              {product.description ? (
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <p className="mb-1 text-xs font-medium text-slate-500">Description</p>
+                  <RichText value={product.description} className="text-sm text-slate-800" />
+                </div>
+              ) : null}
             </DetailCard>
             {product.has_variants ? null : (
               <DetailCard title="Stock" icon={Warehouse} actions={<Link to={`/stock/${product.id}`} className="text-sm font-medium text-brand-700 hover:underline">Open in Stock</Link>}>
@@ -470,6 +477,7 @@ export function ProductDetailPage() {
                     { key: "cost_price", header: "Cost", align: "right", render: (row) => money(row.cost_price) },
                     { key: "selling_price", header: "Price", align: "right", render: (row) => <Money value={row.selling_price} /> },
                     { key: "pack", header: "Pack", render: (row) => (row.is_pack_product ? `${row.pack_size} · ${money(row.pack_selling_price)}` : "—") },
+                    { key: "low_stock", header: "Low stock at", render: (row) => <span className="whitespace-nowrap">{lowStockText(row, product.unit) || "—"}</span> },
                     // What the customer pays per unit (and per pack): price − discount + tax, from the API's figures.
                     {
                       key: "final",

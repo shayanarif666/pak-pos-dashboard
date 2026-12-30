@@ -41,7 +41,15 @@ export const catalogKeys = {
 export function useCategoriesQuery() {
   return useQuery({
     queryKey: catalogKeys.categories,
-    queryFn: async () => unwrap(await listCategories()) || [],
+    // Every category: the API gives at most 200 at a time.
+    queryFn: async () => {
+      const rows = []
+      for (let page = 1; ; page += 1) {
+        const batch = unwrap(await listCategories(page)) || []
+        rows.push(...batch)
+        if (batch.length < 200) return rows
+      }
+    },
   })
 }
 
@@ -117,7 +125,8 @@ export function useBulkTiersQuery(id, options = {}) {
 export function useInvalidateCatalog() {
   const queryClient = useQueryClient()
   return function invalidateCatalog() {
-    return queryClient.invalidateQueries({ queryKey: catalogKeys.all })
+    // "api": the lists and detail pages (useApiList / useApiOne), they show the same products, categories and stock.
+    return Promise.all([catalogKeys.all, ["api"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   }
 }
 

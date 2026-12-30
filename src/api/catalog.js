@@ -2,8 +2,8 @@ import { apiBulkPatch, apiDelete, apiGet, apiPatch, apiPost, apiPut, postNames, 
 
 const auth = { auth: true }
 
-export function listCategories() {
-  return apiGet("/api/v1/categories", auth)
+export function listCategories(page = 1) {
+  return apiGet(`/api/v1/categories?limit=200&page=${page}`, auth)
 }
 
 /** One category with its products and totals (params: location_id). */
@@ -137,7 +137,7 @@ export function putProductStock(productId, body) {
 }
 
 export function listLocations() {
-  return apiGet("/api/v1/locations", auth)
+  return apiGet("/api/v1/locations?limit=200", auth)
 }
 
 /** One row per lot (all=1: lots without an expiry date too — the whole stock, lot by lot). */
