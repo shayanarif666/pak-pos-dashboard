@@ -1,14 +1,14 @@
 import { useState } from "react"
-import { AlertTriangle, Banknote, Building2, Copy, CreditCard, Crown, Globe2, Hash, KeyRound, MapPin, Monitor, Percent, Plus, Receipt, Store, Users } from "lucide-react"
+import { AlertTriangle, Banknote, Copy, CreditCard, KeyRound, Monitor, Percent, Plus, Receipt } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { ListPage } from "../../ui/ListPage.jsx"
-import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
+import { PageHeader } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { Badge, IdChip, Money, Pill, dateTime, money } from "../../ui/cells.jsx"
+import { Badge, IdChip, Money, Pill, money } from "../../ui/cells.jsx"
 import { PAYMENT_METHODS } from "../../ui/format.js"
 import { methodLabel, methodRates, taxRate } from "../../ui/taxText.js"
 
@@ -484,41 +484,3 @@ export function CurrencyPage() {
     </section>
   )
 }
-
-// ---------------------------------------------------------------- Settings → Store information (store admin)
-
-export function StoreInfoPage() {
-  const query = useApiOne("/api/v1/stores/detail")
-  return (
-    <DetailState query={query}>
-      {(store) => (
-        <section className="space-y-5">
-          <PageHeader section="Settings" title={store.name} description={store.legal_name || "Store information"} actions={<span className="flex gap-2"><Badge value={store.status} />{store.plan ? <Pill tone="violet"><Crown className="h-3.5 w-3.5" />{store.plan.name}</Pill> : null}</span>} />
-          <StatCards
-            items={[
-              { label: "Locations", value: store.counts?.locations ?? 0, hint: store.plan ? `Plan allows ${store.plan.max_locations}` : null, icon: MapPin },
-              { label: "Devices", value: store.counts?.devices ?? 0, hint: store.plan ? `Plan allows ${store.plan.max_devices}` : null, icon: Monitor, tone: "sky" },
-              { label: "Staff", value: store.counts?.staff ?? 0, icon: Users, tone: "violet" },
-              { label: "Store #", value: store.id, icon: Hash, tone: "amber" },
-            ]}
-          />
-          <div className="grid gap-5 xl:grid-cols-2">
-            <DetailCard title="Business" icon={Building2}>
-              <KeyValues columns={2} items={[["Name", store.name], ["Legal name", store.legal_name], ["Owner", store.owner_name], ["Business type", store.business_type], ["Address", store.address], ["City", store.city], ["Default location", store.default_location?.name]]} />
-            </DetailCard>
-            <DetailCard title="Contact" icon={Store}>
-              <KeyValues columns={2} items={[["Email", store.contact_email], ["Phone", store.contact_phone], ["Account manager", store.account_manager?.name], ["Manager phone", store.account_manager?.phone]]} />
-            </DetailCard>
-            <DetailCard title="Tax & invoices" icon={Receipt}>
-              <KeyValues columns={2} items={[["NTN", store.ntn], ["STRN", store.strn], ["FBR invoices", store.fbr_invoice_enabled ? "On" : "Off"], ["Receipt footer", store.receipt_footer]]} />
-            </DetailCard>
-            <DetailCard title="Region & plan" icon={Globe2}>
-              <KeyValues columns={2} items={[["Currency", store.currency], ["Timezone", store.timezone], ["Plan", store.plan?.name], ["Reporting", store.plan?.reporting_level], ["Expiry warning", `${store.expiry_warning_days} days`], ["Expiry critical", `${store.expiry_critical_days} days`], ["Trial ends", store.trial_ends_at ? dateTime(store.trial_ends_at) : "—"], ["Since", dateTime(store.created_at)]]} />
-            </DetailCard>
-          </div>
-        </section>
-      )}
-    </DetailState>
-  )
-}
-

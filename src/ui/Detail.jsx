@@ -54,6 +54,23 @@ export function KeyValues({ items, columns = 3 }) {
   )
 }
 
+/** Label on the left, value on the right, a line per fact: items = [[label, value, hint?], …] (an empty value shows "Not added"). */
+export function InfoRows({ items }) {
+  return (
+    <dl className="-my-3 divide-y divide-slate-100">
+      {items.filter(Boolean).map(([label, value, hint]) => (
+        <div key={label} className="grid gap-x-4 gap-y-0.5 py-3 text-sm sm:grid-cols-[minmax(120px,38%)_minmax(0,1fr)]">
+          <dt className="text-slate-500">{label}</dt>
+          <dd className="min-w-0 break-words font-medium text-slate-900">
+            {value === null || value === undefined || value === "" ? <span className="font-normal text-slate-500">Not added</span> : value}
+            {hint ? <span className="mt-0.5 block text-xs font-normal text-slate-500">{hint}</span> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** A compact table inside a detail card: columns = [{ key, header, render?, align? }]. */
 export function MiniTable({ columns, rows, rowKey = (row, index) => row.id ?? index, empty = "Nothing here yet.", onRowClick = null }) {
   if (!rows?.length) {

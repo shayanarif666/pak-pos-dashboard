@@ -41,6 +41,7 @@ import { BillingsPage } from "./pages/superadmin/BillingsPage.jsx"
 import { LicensesPage } from "./pages/superadmin/LicensesPage.jsx"
 import { PlansPage } from "./pages/superadmin/PlansPage.jsx"
 import { StoreDetailPage } from "./pages/superadmin/StoreDetailPage.jsx"
+import { StoreInfoPage } from "./pages/store2/StoreInfoPage.jsx"
 import { StoreFormPage } from "./pages/superadmin/StoreFormPage.jsx"
 import { StoresPage } from "./pages/superadmin/StoresPage.jsx"
 import { AuditPage } from "./pages/superadmin/AuditPage.jsx"
@@ -188,7 +189,7 @@ export default function App() {
           <Route element={<RequireRole roles={["store_admin"]} />}>
             <Route path="backup" element={<BackupPage />} />
             <Route path="billing" element={<Account.BillingsPage />} />
-            <Route path="settings/store" element={<Account.StoreInfoPage />} />
+            <Route path="settings/store" element={<StoreInfoPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

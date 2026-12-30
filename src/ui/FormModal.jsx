@@ -3,6 +3,7 @@ import { X } from "lucide-react"
 import { TickChips } from "./TickChips.jsx"
 import { Modal } from "./Modal.jsx"
 import { Button } from "./Button.jsx"
+import { ImageField } from "./ImageField.jsx"
 import { Input, Textarea } from "./Input.jsx"
 import { Select } from "./Select.jsx"
 import { Switch } from "./Switch.jsx"
@@ -15,10 +16,11 @@ const RichTextEditor = lazy(() => import("./RichTextEditor.jsx"))
 
 /**
  * An add / edit form in a dialog, built from fields:
- *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi | pin | editor | paged, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
+ *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi | pin | editor | paged | image, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
  * multi: several of options (a list of values), shown as tick chips. showIf: the field shows (and is checked) only when it returns true.
  * pin: digits only, PIN_LENGTH at most. editor: a small text editor (see richText.js). hint may be a function of the values.
  * paged: a dropdown over a long API list ({ path, params, labelOf, renderRow }, see PagedSelect); its value is the picked row or null.
+ * image: a picture; its value is { file, url } (file = newly picked, url = the saved one).
  * sections: in place of fields, the fields in titled cards: [{ key, icon, title, description, fields, toggle? }].
  *   clear: { label, keys } puts a button in the title bar that empties those fields.
  *   toggle: { key, label } puts an On / Off switch in the title bar; off = its fields are hidden and not checked.
@@ -116,6 +118,10 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
     if (field.type === "paged") {
       return <PagedSelect key={field.key} {...common} required={field.required} emptyText={field.emptyText} path={field.path} params={field.params} placeholder={field.placeholder} labelOf={field.labelOf} renderRow={field.renderRow} row={values[field.key] || null} onPick={(row) => set(field.key, row)} />
     }
+    if (field.type === "image") {
+      const image = values[field.key] || {}
+      return <ImageField key={field.key} {...common} file={image.file || null} url={image.url || ""} onFile={(file) => set(field.key, { ...image, file })} onClear={() => set(field.key, { file: null, url: "" })} />
+    }
     if (field.type === "pin") {
       return (
         <Input
@@ -139,7 +145,7 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
         value={values[field.key] ?? ""}
         onChange={(event) => set(field.key, event.target.value)}
         step={field.type === "number" ? "any" : undefined}
-        autoComplete={field.type === "password" ? "new-password" : undefined}
+        autoComplete={field.autoComplete || (field.type === "password" ? "new-password" : undefined)}
       />
     )
   }

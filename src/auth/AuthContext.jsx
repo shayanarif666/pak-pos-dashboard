@@ -57,6 +57,15 @@ export function AuthProvider({ children }) {
     [applySession]
   )
 
+  /** Reads the signed-in user and store again, so the header and sidebar show an edit at once. */
+  const refreshSession = useCallback(async () => {
+    const json = await getMe()
+    // Signed out meanwhile: do not bring the session back.
+    if (!readSession()) return
+    const { user, store = null, location = null, locations = null } = json.data || {}
+    if (user) setSession(writeSession({ user, store, location, locations }))
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     const current = readSession()
@@ -130,8 +139,9 @@ export function AuthProvider({ children }) {
       locations: session?.locations ?? null,
       signIn,
       signOut,
+      refreshSession,
     }),
-    [ready, session, signIn, signOut]
+    [ready, session, signIn, signOut, refreshSession]
   )
 
   return (
