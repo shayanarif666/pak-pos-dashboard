@@ -38,7 +38,7 @@ const DEVICE_COLUMNS = [
   { key: "clock_in_device_id", header: "In device", render: (row) => deviceCell(row.clock_in_device_id) },
   { key: "clock_out_device_id", header: "Out device", render: (row) => deviceCell(row.clock_out_device_id) },
 ]
-// A device is shown by its number only (#1), never its name.
+// A device by its number (#1), never its name.
 const deviceLabel = (row) => `#${row.id}`
 const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
 /**
@@ -742,7 +742,12 @@ export function BatchesListPage() {
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
-  const deviceOptions = useDeviceOptions()
+  // A batch carries the tills' numbers; the page shows their Device Id (as the Devices page does).
+  const deviceOptions = useOptions("/api/v1/devices", (row) => row.device_id || deviceLabel(row))
+  const deviceIdCell = (number) => {
+    const id = deviceOptions.find((option) => option.value === String(number))?.label
+    return id ? <span title={id} className="block max-w-44 truncate font-mono text-xs font-semibold text-slate-800">{id}</span> : deviceCell(number)
+  }
   const [opening, setOpening] = useState(false)
   const [closing, setClosing] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -755,9 +760,9 @@ export function BatchesListPage() {
     { key: "opening_at", header: "Opened", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
     { key: "hours", header: "Total hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
-    // The tills (device numbers) it was opened and closed on.
-    { key: "opening_device_id", header: "In device", render: (row) => deviceCell(row.opening_device_id) },
-    { key: "closing_device_id", header: "Out device", render: (row) => deviceCell(row.closing_device_id) },
+    // The tills it was opened and closed on.
+    { key: "opening_device_id", header: "In device", render: (row) => deviceIdCell(row.opening_device_id) },
+    { key: "closing_device_id", header: "Out device", render: (row) => deviceIdCell(row.closing_device_id) },
     { key: "opening_amount", header: "Opening", align: "right", render: (row) => money(row.opening_amount) },
     { key: "cash_sales", header: "Cash sales", align: "right", render: (row) => <Money value={row.cash_sales} /> },
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
