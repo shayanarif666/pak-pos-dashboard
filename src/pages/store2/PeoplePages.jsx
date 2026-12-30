@@ -32,15 +32,23 @@ function useOptions(path, label = (row) => row.name) {
 }
 const useLocationOptions = () => useOptions("/api/v1/locations/lists")
 const useStaffOptions = () => useOptions("/api/v1/staff", (row) => `${row.name} (${row.role})`)
-// The till (device number) a staff member clocked in / out on; a dash when none was recorded.
-const deviceCell = (number) => (number == null ? <span className="text-slate-400">—</span> : <IdChip value={number} />)
-const DEVICE_COLUMNS = [
+// A till is shown by its Device Id, as on the Devices page (its number when it has none).
+const deviceLabel = (row) => row.device_id || `#${row.id}`
+const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
+/** Renders a till from its number, which is what sessions and batches carry; a dash when none was recorded. */
+function useDeviceCell() {
+  const devices = useDeviceOptions()
+  return (number) => {
+    if (number == null) return <span className="text-slate-400">—</span>
+    const id = devices.find((option) => option.value === String(number))?.label
+    return id ? <span title={id} className="block max-w-44 truncate font-mono text-xs font-semibold text-slate-800">{id}</span> : <IdChip value={number} />
+  }
+}
+/** The tills a staff member clocked in and out on. */
+const deviceColumns = (deviceCell) => [
   { key: "clock_in_device_id", header: "In device", render: (row) => deviceCell(row.clock_in_device_id) },
   { key: "clock_out_device_id", header: "Out device", render: (row) => deviceCell(row.clock_out_device_id) },
 ]
-// A device by its number (#1), never its name.
-const deviceLabel = (row) => `#${row.id}`
-const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
 /**
  * The tills a session at one location can use, as select options: the ones at that location and the
  * ones with no location yet (the backend accepts those anywhere). The devices already on the session
@@ -543,6 +551,7 @@ export function StaffListPage() {
 
 /** A staff member (GET /staff/:id) with their sessions history, paged in a table. */
 export function StaffDetailPage() {
+  const deviceCell = useDeviceCell()
   const { id } = useParams()
   const [paging, setPaging] = useState({ page: 1, limit: 10 })
   const query = useApiOne(`/api/v1/staff/${id}`, paging)
@@ -554,7 +563,7 @@ export function StaffDetailPage() {
   const sessionColumns = [
     { key: "id", header: "Session #", render: (row) => <IdChip value={row.id} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
-    ...DEVICE_COLUMNS,
+    ...deviceColumns(deviceCell),
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">On shift</span>) },
     { key: "hours_worked", header: "Hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
@@ -612,6 +621,7 @@ export function SessionsListPage() {
   // clock: "in" (the header button) or { out: session } (a row's Clock out: that staff member's shift).
   const [clock, setClock] = useState(null)
   const clockOut = clock && clock !== "in" ? clock.out : null
+  const deviceCell = useDeviceCell()
   const outDeviceOptions = useLocationDeviceOptions(clockOut?.location?.id ?? null)
   const [editing, setEditing] = useState(null)
   const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null, [editing?.clock_in_device_id, editing?.clock_out_device_id])
@@ -620,7 +630,7 @@ export function SessionsListPage() {
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} showRole={false} /> },
     { key: "role", header: "Role", render: (row) => <Badge value={row.staff?.role} /> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
-    ...DEVICE_COLUMNS,
+    ...deviceColumns(deviceCell),
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => <DateCell value={row.closing_at} /> },
     { key: "hours", header: "Hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
@@ -742,12 +752,8 @@ export function BatchesListPage() {
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
-  // A batch carries the tills' numbers; the page shows their Device Id (as the Devices page does).
-  const deviceOptions = useOptions("/api/v1/devices", (row) => row.device_id || deviceLabel(row))
-  const deviceIdCell = (number) => {
-    const id = deviceOptions.find((option) => option.value === String(number))?.label
-    return id ? <span title={id} className="block max-w-44 truncate font-mono text-xs font-semibold text-slate-800">{id}</span> : deviceCell(number)
-  }
+  const deviceOptions = useDeviceOptions()
+  const deviceCell = useDeviceCell()
   const [opening, setOpening] = useState(false)
   const [closing, setClosing] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -761,8 +767,8 @@ export function BatchesListPage() {
     { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
     { key: "hours", header: "Total hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
     // The tills it was opened and closed on.
-    { key: "opening_device_id", header: "In device", render: (row) => deviceIdCell(row.opening_device_id) },
-    { key: "closing_device_id", header: "Out device", render: (row) => deviceIdCell(row.closing_device_id) },
+    { key: "opening_device_id", header: "In device", render: (row) => deviceCell(row.opening_device_id) },
+    { key: "closing_device_id", header: "Out device", render: (row) => deviceCell(row.closing_device_id) },
     { key: "opening_amount", header: "Opening", align: "right", render: (row) => money(row.opening_amount) },
     { key: "cash_sales", header: "Cash sales", align: "right", render: (row) => <Money value={row.cash_sales} /> },
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
