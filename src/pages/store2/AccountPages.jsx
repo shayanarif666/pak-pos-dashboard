@@ -186,7 +186,8 @@ const rateKey = (method) => `rate_${method}`
 /** One rate field per payment method: blank = the cash rate. */
 const rateField = (method, showIf) => ({ key: rateKey(method), label: methodLabel(method), type: "number", placeholder: "Same as cash", showIf })
 
-const TAX_FIELDS = [
+/** products: how many picked products the tax being edited is on (off keeps it on them). */
+const taxFields = (products = 0) => [
   { key: "name", label: "Tax name", required: true, placeholder: "e.g. GST" },
   { key: "type", label: "Tax type", type: "select", required: true, options: TYPE_OPTIONS },
   { key: "value", label: "Cash rate", type: "number", required: true, span: 2, hint: "Charged on cash, on udhaar, and on every payment method without a rate of its own." },
@@ -194,6 +195,10 @@ const TAX_FIELDS = [
   ...MAIN_METHODS.map((method) => rateField(method, (values) => values.by_method)),
   { key: "others", label: "Other payment methods", type: "switch", span: 2, hint: "Bank transfer, cheque, SadaPay, NayaPay…", showIf: (values) => values.by_method },
   ...OTHER_METHODS.map((method) => rateField(method, (values) => values.by_method && values.others)),
+  {
+    key: "all_products", label: "Apply to all products", type: "switch", span: 2,
+    hint: `On: every product gets this tax, new products too. Off: ${products ? `it stays only on its ${products} picked product${products === 1 ? "" : "s"}` : "the tax is only saved, no product gets it"}.`,
+  },
   { key: "is_active", label: "Active", type: "switch", span: 2 },
 ]
 
@@ -201,7 +206,7 @@ const TAX_FIELDS = [
 function taxForm(tax) {
   const rates = tax.method_values || {}
   return {
-    name: tax.name, type: tax.type, value: tax.value, is_active: tax.is_active,
+    name: tax.name, type: tax.type, value: tax.value, is_active: tax.is_active, all_products: tax.product_scope !== "selected",
     by_method: Object.keys(rates).length > 0,
     others: OTHER_METHODS.some((method) => rates[method] != null),
     ...Object.fromEntries(Object.entries(rates).map(([method, value]) => [rateKey(method), value])),
@@ -280,10 +285,10 @@ export function TaxesPage() {
       },
     },
     { key: "type", header: "Type", render: (row) => <Pill tone={row.type === "fixed" ? "amber" : "indigo"} dot={false}>{row.type}</Pill> },
-    { key: "scope", header: "Applies to", render: (row) => (row.product_scope === "selected" ? `${(row.product_ids || []).length} products` : <Pill tone="emerald" dot={false}>All products</Pill>) },
+    { key: "scope", header: "Applies to", render: (row) => (row.product_scope === "selected" ? (row.product_ids?.length ? `${row.product_ids.length} product${row.product_ids.length === 1 ? "" : "s"}` : <Pill tone="zinc" dot={false}>No products</Pill>) : <Pill tone="emerald" dot={false}>All products</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
     actionsColumn((row) => ({
-      onEdit: () => setForm({ id: row.id, initial: taxForm(row) }),
+      onEdit: () => setForm({ id: row.id, scope: row.product_scope, products: (row.product_ids || []).length, initial: taxForm(row) }),
       onDelete: () => remove(`/api/v1/taxes/${row.id}`, `tax ${row.name}`),
     })),
   ]
@@ -297,7 +302,7 @@ export function TaxesPage() {
         path="/api/v1/taxes"
         columns={columns}
         exportName="taxes"
-        actions={<Button onClick={() => setForm({ id: null, initial: { type: "percentage", is_active: true } })}><Plus className="h-4 w-4" /> Add Tax</Button>}
+        actions={<Button onClick={() => setForm({ id: null, initial: { type: "percentage", all_products: true, is_active: true } })}><Plus className="h-4 w-4" /> Add Tax</Button>}
         kpis={({ rows }) => [
           { label: "Taxes", value: rows.length, icon: Percent },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Percent, tone: "teal" },
@@ -309,15 +314,17 @@ export function TaxesPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit tax #${form.id}` : "Add Tax"}
-        description={form?.id ? "Change the tax's name, rates or status. Sales already made keep the rate they were charged." : "A new tax is charged on every product."}
+        description={form?.id ? "Change the tax's name, rates, products or status. Sales already made keep the rate they were charged." : "Charged on every product, or only saved for now."}
         submitLabel={form?.id ? "Save changes" : "Create tax"}
         initial={form?.initial || {}}
-        fields={TAX_FIELDS}
+        fields={taxFields(form?.products)}
         onSubmit={async (values) => {
           const method_values = methodValues(values)
           checkRates(values, method_values)
-          const body = { name: values.name, type: values.type, value: Number(values.value), method_values, isActive: Boolean(values.is_active) }
-          return form.id ? patch("/api/v1/taxes/bulk", { id: form.id, ...body }, "Tax updated") : post("/api/v1/taxes/bulk", { items: [{ ...body, product_scope: "all" }] }, "Tax created")
+          // "selected" without products = on no product. A tax that already has picked products keeps them.
+          const product_scope = values.all_products ? "all" : "selected"
+          const body = { name: values.name, type: values.type, value: Number(values.value), method_values, isActive: Boolean(values.is_active), ...(product_scope === form.scope ? {} : { product_scope }) }
+          return form.id ? patch("/api/v1/taxes/bulk", { id: form.id, ...body }, "Tax updated") : post("/api/v1/taxes/bulk", { items: [body] }, "Tax created")
         }}
       />
     </>
