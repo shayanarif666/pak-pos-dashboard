@@ -186,9 +186,9 @@ const locationText = (location) => (location === "all" || !location ? "All locat
 // ---------------------------------------------------------------- the reports home
 
 export function ReportsHomePage() {
-  const params = useReportParams()
-  const { query, search } = params
-  const overview = useApiOne("/api/v1/reporting", query)
+  // The dates and locations are picked inside a report; one opened from here keeps those of the report before it.
+  const { search } = useReportParams()
+  const overview = useApiOne("/api/v1/reporting", {})
   const [find, setFind] = useState("")
 
   const plan = overview.data?.data?.plan
@@ -207,9 +207,8 @@ export function ReportsHomePage() {
       <PageHeader
         title="Reports"
         badge={plan?.name ? <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-bold text-brand-700">Plan: {plan.name}</span> : null}
-        description="Sales, tax, payments, till batches and stock — for the dates and locations you pick."
+        description="Sales, tax, payments, till batches and stock."
       />
-      <ReportToolbar params={params} />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -218,7 +217,7 @@ export function ReportsHomePage() {
               Report library
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{mine.reduce((total, group) => total + group.reports.length, 0)} available</span>
             </h2>
-            <p className="mt-0.5 text-sm text-slate-500">Every report keeps the dates and locations picked above.</p>
+            <p className="mt-0.5 text-sm text-slate-500">Open a report to pick its dates, locations and channel.</p>
           </div>
           <label className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
