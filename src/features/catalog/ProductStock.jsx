@@ -21,18 +21,17 @@ const lowUnitText = (stock, unit) => (stock.low_stock_unit === "pack" ? "packs" 
  * A product's / variant's stock: one row per location (qty, packs, loose items, low stock level, status),
  * the arrow at its start opens its lots. Stock is updated lot by lot (PATCH /product-stocks/bulk with lot_id).
  * product = { id (product number), variantId (variant number or null), unit, isPack, sellLoose }.
- * lotsOpen: the lots of every location show from the start.
  */
-export function StockByLocation({ stocks, product, lotsOpen = false }) {
+export function StockByLocation({ stocks, product }) {
   const patch = useBulkPatch()
-  // The locations whose lots were opened / closed by hand (the others: open only with lotsOpen).
-  const [toggled, setToggled] = useState(() => new Set())
+  // The locations whose lots are shown (none at first).
+  const [opened, setOpened] = useState(() => new Set())
   const [editing, setEditing] = useState(null)
   const list = stocks || []
   if (!list.length) return <p className="py-6 text-center text-sm text-slate-500">No stock held.</p>
 
   const toggle = (id) =>
-    setToggled((current) => {
+    setOpened((current) => {
       const next = new Set(current)
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -124,7 +123,7 @@ export function StockByLocation({ stocks, product, lotsOpen = false }) {
           <tbody className="divide-y divide-slate-100">
             {list.map((row) => {
               const id = row.location?.id
-              const expanded = (lotsOpen && Boolean(row.lots?.length)) !== toggled.has(id)
+              const expanded = opened.has(id)
               const lots = row.lots || []
               return (
                 <Fragment key={id}>
@@ -328,13 +327,29 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
 }
 
 /**
+ * "Add stock" with its form, for a store admin or manager.
+ * product = GET /products/:id (null while it loads); variantId = the variant's number, null for the product itself.
+ */
+export function AddStockButton({ product, variantId = null }) {
+  const auth = useAuth()
+  const [open, setOpen] = useState(false)
+  if (!["store_admin", "manager"].includes(auth.user?.role)) return null
+  const line = product ? stockLines(product).find((row) => String(row.id) === String(variantId)) : null
+  return (
+    <>
+      <Button variant="soft" disabled={!line} aria-label={line?.name ? `Add stock to ${line.name}` : undefined} onClick={() => setOpen(true)}>
+        <Plus className="h-4 w-4" aria-hidden="true" /> Add stock
+      </Button>
+      {open && line ? <AddStockModal open onClose={() => setOpen(false)} product={product} line={line} variantId={variantId} /> : null}
+    </>
+  )
+}
+
+/**
  * A saved product's stock: per variant (or the product) its branches with their lots (GET /products/stock?product_id)
  * and Add stock. product = GET /products/:id. Everything here saves on its own, apart from any form around it.
  */
 export function ProductStock({ product }) {
-  const auth = useAuth()
-  const canAdd = ["store_admin", "manager"].includes(auth.user?.role)
-  const [adding, setAdding] = useState(null)
   const query = useApiList("/api/v1/products/stock", { product_id: product.id, limit: 1 })
   // While another product loads the query still holds the previous one.
   const held = (query.data?.rows || []).map((row) => row.product).find((row) => String(row.id) === String(product.id)) || null
@@ -345,30 +360,22 @@ export function ProductStock({ product }) {
   // Every saved variant shows, also one without stock yet.
   const lines = stockLines(product).map((line) => ({ line, stock: heldLines.find((row) => String(row.id) === String(line.id)) }))
   return (
-    <>
-      <div className="space-y-6">
-        {lines.map(({ line, stock }) => (
-          <div key={line.id ?? "product"}>
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-slate-600">
-                {line.id != null ? <span className="mr-2 font-semibold text-slate-900">{line.name}</span> : null}
-                <span className="font-semibold tabular-nums text-slate-900">{qty(stock?.total_qty || 0)}</span> {product.unit} in stock
-              </p>
-              {canAdd ? (
-                <Button variant="soft" aria-label={line.id != null ? `Add stock to ${line.name}` : undefined} onClick={() => setAdding(line)}>
-                  <Plus className="h-4 w-4" aria-hidden="true" /> Add stock
-                </Button>
-              ) : null}
-            </div>
-            <StockByLocation
-              lotsOpen
-              stocks={stock?.stock}
-              product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: line.sell_loose !== false }}
-            />
+    <div className="space-y-6">
+      {lines.map(({ line, stock }) => (
+        <div key={line.id ?? "product"}>
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">
+              {line.id != null ? <span className="mr-2 font-semibold text-slate-900">{line.name}</span> : null}
+              <span className="font-semibold tabular-nums text-slate-900">{qty(stock?.total_qty || 0)}</span> {product.unit} in stock
+            </p>
+            <AddStockButton product={product} variantId={line.id} />
           </div>
-        ))}
-      </div>
-      {adding ? <AddStockModal key={adding.id ?? "product"} open onClose={() => setAdding(null)} product={product} line={adding} variantId={adding.id} /> : null}
-    </>
+          <StockByLocation
+            stocks={stock?.stock}
+            product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: line.sell_loose !== false }}
+          />
+        </div>
+      ))}
+    </div>
   )
 }

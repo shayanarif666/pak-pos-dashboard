@@ -13,7 +13,7 @@ import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/ce
 import { methodRates } from "../../ui/taxText.js"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
-import { ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
+import { AddStockButton, ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
 import { stockLines } from "../../features/catalog/stockLines.js"
 
 const levelBadges = (list = [], tone = "emerald") =>
@@ -691,6 +691,8 @@ export function StockListPage() {
 export function StockDetailPage() {
   const { id } = useParams()
   const query = useApiList("/api/v1/products/stock", { product_id: id, limit: 1 })
+  // The whole product: its packs and branches, for Add stock.
+  const full = useApiOne(`/api/v1/products/${id}`)
   const row = query.data?.rows?.[0] || null
   return (
     <DetailState query={{ isPending: query.isPending, error: query.error || (!query.isPending && !row ? new Error("Product not found in stock") : null), data: { data: row } }}>
@@ -704,7 +706,12 @@ export function StockDetailPage() {
               <DetailCard
                 key={line.id ?? "product"}
                 title={<ProductCell product={{ title: line.name || product.title, sku: line.sku }} image={line.image || product.image || null} />}
-                actions={line.total_qty != null ? <Pill tone="brand" dot={false}>{qty(line.total_qty)} in stock</Pill> : null}
+                actions={
+                  <span className="flex flex-wrap items-center gap-3">
+                    {line.total_qty != null ? <Pill tone="brand" dot={false}>{qty(line.total_qty)} in stock</Pill> : null}
+                    <AddStockButton product={full.data?.data || null} variantId={line.id ?? null} />
+                  </span>
+                }
                 bodyClassName="p-4"
               >
                 <StockByLocation
