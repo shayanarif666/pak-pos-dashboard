@@ -252,8 +252,8 @@ export function sectionVisuals(section, data, trend = []) {
           { label: "Stock in", value: formatNumber(sum(rows, "stock_in")), hint, tone: "sky" },
           { label: "Stock out", value: formatNumber(sum(rows, "stock_out")), hint, tone: "amber" },
           { label: "Current stock", value: formatNumber(sum(rows, "current_stock")), hint, tone: "violet" },
-          { label: "Low stock", value: formatNumber(statusCount("warning") + statusCount("critical")), hint: "Lines at or under their level", tone: "amber" },
-          { label: "Out of stock", value: formatNumber(statusCount("out")), hint: "Lines with none left", tone: "rose" },
+          { label: "Low stock", value: formatNumber(statusCount("low")), hint: hint || "Lines at or under their level", tone: "amber" },
+          { label: "Out of stock", value: formatNumber(statusCount("out")), hint: hint || "Lines with none left", tone: "rose" },
         ],
         charts: [
           <DonutCard
