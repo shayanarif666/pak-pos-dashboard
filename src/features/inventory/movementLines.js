@@ -25,7 +25,7 @@ export function targetsOf(product) {
     sku: row.sku,
     image: row.image || product.image || null,
     unit: product.unit,
-    packSize: row.is_pack_product && Number(row.pack_size) >= 2 ? Number(row.pack_size) : null,
+    packSize: row.is_pack_product && Number(row.pack_size) >= 1 ? Number(row.pack_size) : null,
     sellLoose: row.sell_loose !== false,
   })
   if (!product.has_variants) return [target(product, null)]

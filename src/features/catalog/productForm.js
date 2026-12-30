@@ -206,7 +206,7 @@ export function productFormError(form) {
       if (!row.name.trim()) return `${label}: enter its name (e.g. Size: M).`
       if (!row.barcode.trim()) return `${label}: enter its barcode (or press Generate).`
       if (row.is_pack_product) {
-        if (!(Number(row.pack_size) >= 2)) return `${label}: pack size must be 2 or more.`
+        if (!(Number(row.pack_size) >= 1)) return `${label}: pack size must be 1 or more.`
         if (!(Number(row.pack_cost) > 0)) return `${label}: enter its pack cost.`
         if (!(Number(row.pack_price) > 0)) return `${label}: enter its pack price.`
         // A pack variant that is also sold loose has its own unit cost and price.
@@ -228,7 +228,7 @@ export function productFormError(form) {
   } else if (!form.barcode.trim()) {
     return "Barcode is required."
   } else if (form.is_pack_product) {
-    if (!(Number(form.pack_size) >= 2)) return "Pack size must be 2 or more."
+    if (!(Number(form.pack_size) >= 1)) return "Pack size must be 1 or more."
     if (!(Number(form.pack_cost) > 0)) return "Pack cost is required."
     if (!(Number(form.pack_price) > 0)) return "Pack price is required."
     // A pack that is also sold loose has its own unit cost and price (a loose item may cost more than pack price ÷ size).

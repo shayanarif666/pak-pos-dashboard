@@ -169,7 +169,7 @@ function PricingFields({ row, unit, onChange }) {
       </div>
       {row.is_pack_product ? (
         <div className="grid gap-4 md:grid-cols-3">
-          <Input label="Pack size" hint={`How many ${short} in 1 pack`} type="number" min="2" step="1" required {...field("pack_size")} />
+          <Input label="Pack size" hint={`How many ${short} in 1 pack${short === "kg" ? " (a 1 kg pack = 1)" : ""}`} type="number" min="1" step="1" required {...field("pack_size")} />
           <Input label="Pack cost (Rs)" hint={perPack} {...money} {...field("pack_cost")} />
           <Input label="Pack price (Rs)" hint={perPack} {...money} {...field("pack_price")} />
         </div>
@@ -195,7 +195,7 @@ function PricingFields({ row, unit, onChange }) {
   )
 }
 
-/** When its stock counts as low (for a pack also sold loose: in packs or in units). */
+/** When its stock counts as low, and in what: packs, units, or (a pack also sold loose) the one picked. */
 function LowStockFields({ row, unit, onChange }) {
   const inPacks = row.is_pack_product && (!row.sell_loose || row.low_stock_unit === "pack")
   return (
@@ -209,12 +209,10 @@ function LowStockFields({ row, unit, onChange }) {
         value={row.low_stock_threshold}
         onChange={(e) => onChange("low_stock_threshold", e.target.value)}
       />
-      {row.is_pack_product && row.sell_loose ? (
-        <Select label="Low stock is counted in" value={row.low_stock_unit} onChange={(e) => onChange("low_stock_unit", e.target.value)}>
-          <option value="unit">Single units ({unitShort(unit)})</option>
-          <option value="pack">Packs</option>
-        </Select>
-      ) : null}
+      <Select label="Low stock is counted in" value={inPacks ? "pack" : "unit"} onChange={(e) => onChange("low_stock_unit", e.target.value)}>
+        {row.is_pack_product && !row.sell_loose ? null : <option value="unit">{row.is_pack_product ? `Single units (${unitShort(unit)})` : unitShort(unit)}</option>}
+        {row.is_pack_product ? <option value="pack">Packs</option> : null}
+      </Select>
     </div>
   )
 }
@@ -354,7 +352,7 @@ export function ProductFormPage() {
   const packSizeOf = (key) => {
     const row = key === "product" ? form : form.variants.find((variant) => (variant.id || variant.key) === key)
     const size = Number(row?.pack_size)
-    return row?.is_pack_product && size >= 2 ? size : null
+    return row?.is_pack_product && size >= 1 ? size : null
   }
   // Sold as single units too: its loose units are counted next to its packs.
   const sellsLoose = (key) => Boolean((key === "product" ? form : form.variants.find((variant) => (variant.id || variant.key) === key))?.sell_loose)
@@ -665,7 +663,9 @@ export function ProductFormPage() {
                 <div className="space-y-5">
                   {stockTargets.map((target) => {
                     const packSize = packSizeOf(target.key)
-                    const withLoose = Boolean(packSize) && sellsLoose(target.key)
+                    // A pack product is counted in packs, also while its pack size is not filled in yet.
+                    const inPacks = Boolean((target.key === "product" ? form : form.variants.find((variant) => (variant.id || variant.key) === target.key))?.is_pack_product)
+                    const withLoose = inPacks && sellsLoose(target.key)
                     const unit = unitShort(form.unit)
                     return (
                       <div key={target.key}>
@@ -688,8 +688,8 @@ export function ProductFormPage() {
                                   {location.is_default ? <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Default location</span> : null}
                                 </p>
                                 <div className={`grid items-start gap-4 ${withLoose ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
-                                  {packSize ? (
-                                    <Input label={`Packs (1 pack = ${packSize} ${unit})`} placeholder="0" type="number" min="0" step="1" value={row.packs} onChange={setStockField("packs")} />
+                                  {inPacks ? (
+                                    <Input label={packSize ? `Quantity in packs (1 pack = ${packSize} ${unit})` : "Quantity in packs"} placeholder="0" type="number" min="0" step="1" value={row.packs} onChange={setStockField("packs")} />
                                   ) : (
                                     <Input label={`Quantity (${unit})`} placeholder="0" type="number" min="0" step="0.01" value={row.qty} onChange={setStockField("qty")} />
                                   )}

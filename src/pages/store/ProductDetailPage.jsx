@@ -76,7 +76,7 @@ function daysText(days) {
 /** Units as "3 packs + 2" for a pack product. */
 function packsText(qty, packSize) {
   const size = Number(packSize || 0)
-  if (size < 2) return null
+  if (size < 1) return null
   const packs = Math.floor(Number(qty) / size)
   const loose = Math.round((Number(qty) - packs * size) * 1000) / 1000
   return `${packs} pack${packs === 1 ? "" : "s"}${loose ? ` + ${loose}` : ""}`

@@ -42,7 +42,7 @@ const emptyForm = {
 // On a pack product: what the discount applies to.
 const SALE_UNIT_LABEL = { unit: "Single item", pack: "Full pack", both: "Both" }
 
-const isPack = (product) => Boolean(product?.is_pack_product) && Number(product?.pack_size) >= 2
+const isPack = (product) => Boolean(product?.is_pack_product) && Number(product?.pack_size) >= 1
 /** unit | pack | both for this product (a pack sold only whole: pack). */
 function effectiveSaleUnit(product, own, fallback) {
   if (!isPack(product)) return "unit"

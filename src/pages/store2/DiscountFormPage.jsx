@@ -54,7 +54,7 @@ function Section({ title, description, actions, children }) {
 /** The prices of a product / variant (POS shape): one unit, and one pack when it is a pack product. */
 function pricesOf(row) {
   if (!row) return null
-  const packSize = row.is_pack_product && Number(row.pack_size) >= 2 ? Number(row.pack_size) : null
+  const packSize = row.is_pack_product && Number(row.pack_size) >= 1 ? Number(row.pack_size) : null
   return {
     unit: row.selling_price == null ? null : Number(row.selling_price),
     pack: packSize && row.pack_selling_price != null ? Number(row.pack_selling_price) : null,
@@ -91,7 +91,7 @@ function ProductLine({ line, onChange, onRemove, withQty = true, label = "Produc
   const product = line.product ? productQuery.data : null
   const variants = product?.has_variants ? product.variants || [] : []
   const chosen = variants.find((row) => String(row.id) === String(line.variant_id)) || (product && !product.has_variants ? product : null)
-  const packSize = chosen?.is_pack_product && Number(chosen.pack_size) >= 2 ? Number(chosen.pack_size) : null
+  const packSize = chosen?.is_pack_product && Number(chosen.pack_size) >= 1 ? Number(chosen.pack_size) : null
   const set = (fields) => onChange({ ...line, ...fields })
 
   if (!line.product) {

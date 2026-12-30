@@ -39,7 +39,7 @@ const KIND_TABS = [
 function qtyParts(row) {
   const qty = Number(row.stocks?.[0]?.qty ?? 0)
   const size = Number(row.pack_size)
-  if (stockKind(row) === "loose" || !(size >= 2)) return { main: withUnit(qty, row.unit), sub: null }
+  if (stockKind(row) === "loose" || !(size >= 1)) return { main: withUnit(qty, row.unit), sub: null }
   const packs = Math.floor(qty / size)
   const loose = Math.round((qty - packs * size) * 10000) / 10000
   return { main: withUnit(qty, row.unit), sub: `${packs} ${packs === 1 ? "pack" : "packs"}${loose ? ` + ${withUnit(loose, row.unit)}` : ""}` }
@@ -263,7 +263,7 @@ function productNumberText(row) {
 function lotQty(row, lot) {
   const qty = Number(lot.qty || 0)
   const size = Number(row.pack_size)
-  if (stockKind(row) === "loose" || !(size >= 2)) return withUnit(qty, row.unit)
+  if (stockKind(row) === "loose" || !(size >= 1)) return withUnit(qty, row.unit)
   const packs = Math.floor(qty / size)
   const loose = Math.round((qty - packs * size) * 10000) / 10000
   return `${withUnit(qty, row.unit)} (${packs} ${packs === 1 ? "pack" : "packs"}${loose ? ` + ${withUnit(loose, row.unit)}` : ""})`

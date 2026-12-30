@@ -251,7 +251,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
   const locations = useStockLocations(product, open && isAdmin)
   const suppliers = useApiList("/api/v1/suppliers", { limit: 200 }, { enabled: open })
   const unit = product.unit || "units"
-  const packSize = line.is_pack_product && Number(line.pack_size) >= 2 ? Number(line.pack_size) : null
+  const packSize = line.is_pack_product && Number(line.pack_size) >= 1 ? Number(line.pack_size) : null
   const withLoose = Boolean(packSize) && line.sell_loose !== false
   // One branch only: nothing to choose.
   const branchOf = (values) => values.location_id || (locations.length === 1 ? locations[0].value : "")

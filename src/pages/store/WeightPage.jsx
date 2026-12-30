@@ -115,7 +115,7 @@ export function WeightPage() {
         return (
           <div className="whitespace-nowrap">
             <p className={`font-semibold ${qty <= 0 ? "text-rose-700" : "text-slate-900"}`}>{withUnit(qty, row.unit)}</p>
-            {row.is_pack_product && size >= 2 ? <p className="text-xs text-slate-500">{Math.floor(qty / size)} packs</p> : null}
+            {row.is_pack_product && size >= 1 ? <p className="text-xs text-slate-500">{Math.floor(qty / size)} packs</p> : null}
           </div>
         )
       },

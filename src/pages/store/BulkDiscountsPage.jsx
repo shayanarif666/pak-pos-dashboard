@@ -29,7 +29,7 @@ import { useToast } from "../../ui/Toast.jsx"
 const SALE_UNIT_LABEL = { unit: "Single item", pack: "Full pack", both: "Both" }
 const COUNT_UNIT_LABEL = { unit: "Single items", pack: "Packs" }
 
-const isPack = (product) => Boolean(product?.is_pack_product) && Number(product?.pack_size) >= 2
+const isPack = (product) => Boolean(product?.is_pack_product) && Number(product?.pack_size) >= 1
 /** unit | pack | both for this product (a pack sold only whole: pack). */
 function effectiveSaleUnit(product, own, fallback) {
   if (!isPack(product)) return "unit"

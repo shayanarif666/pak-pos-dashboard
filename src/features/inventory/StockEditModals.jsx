@@ -153,7 +153,7 @@ export function MovementEditModal({ movement, onClose, productLabel }) {
 
 /** "loose" | "pack" (whole packs only) | "pack_loose" (packs, and single units sold loose too). */
 export function stockKind(row) {
-  if (!row?.is_pack_product || !(Number(row.pack_size) >= 2)) return "loose"
+  if (!row?.is_pack_product || !(Number(row.pack_size) >= 1)) return "loose"
   return row.sell_loose ? "pack_loose" : "pack"
 }
 

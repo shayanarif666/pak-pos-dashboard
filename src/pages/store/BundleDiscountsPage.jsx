@@ -22,7 +22,7 @@ import { discountAmountText } from "./OrderDiscountsPage.jsx"
 
 const emptyForm = { name: "", products: [], discount_type: "percentage", discount_value: "", start_at: "", end_at: "", is_active: true }
 
-const isPack = (product) => Boolean(product?.is_pack_product) && Number(product?.pack_size) >= 2
+const isPack = (product) => Boolean(product?.is_pack_product) && Number(product?.pack_size) >= 1
 
 function toLocalInput(value) {
   if (!value) return ""
