@@ -1,15 +1,18 @@
 import { useState } from "react"
-import { ArrowDownLeft, ArrowUpRight, Scale, Wallet } from "lucide-react"
+import { Link } from "react-router-dom"
+import { ArrowDownLeft, ArrowUpRight, HandCoins, RotateCcw, ShoppingBag } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList } from "../../lib/apiList.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { actionsColumn } from "../../ui/RowActions.jsx"
-import { DateCell, IdChip, Pill, PersonCell, money } from "../../ui/cells.jsx"
+import { DateCell, IdChip, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
+import { PAYMENT_METHOD_LABEL } from "../../ui/format.js"
 import { LOCATIONS_FILTER, useBulkPatch, usePost, useRemove } from "./common.jsx"
 
 const PATH = "/api/v1/cash-movements"
+const HISTORY = `${PATH}/history`
 const TYPE_OPTIONS = [
   { value: "pay_in", label: "Pay In (cash put in)" },
   { value: "pay_out", label: "Pay Out (cash taken out)" },
@@ -35,37 +38,79 @@ function useOptions(path, label = (row) => row.name, enabled = true) {
   return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: label(row) }))
 }
 
-const TypePill = ({ type }) =>
-  type === "pay_in" ? (
-    <Pill tone="emerald">
-      <ArrowDownLeft className="h-3 w-3" aria-hidden="true" /> Pay In
-    </Pill>
-  ) : (
-    <Pill tone="rose">
-      <ArrowUpRight className="h-3 w-3" aria-hidden="true" /> Pay Out
-    </Pill>
-  )
+/** What a line of the history is. */
+const KINDS = {
+  opening: { label: "Batch opened", tone: "zinc" },
+  sale: { label: "Sale", tone: "brand" },
+  refund: { label: "Refund", tone: "violet" },
+  void: { label: "Voided", tone: "rose" },
+  udhaar: { label: "Udhaar paid", tone: "amber" },
+  pay_in: { label: "Pay In", tone: "teal" },
+  pay_out: { label: "Pay Out", tone: "orange" },
+}
+const KIND_OPTIONS = Object.entries(KINDS).map(([value, kind]) => ({ value, label: kind.label }))
 
 const dash = <span className="text-slate-400">—</span>
+const nameOf = (method) => (method === "credit" ? "Udhaar" : PAYMENT_METHOD_LABEL[method] || method)
 
-function PartyCell({ party }) {
-  if (!party) return dash
+/** The words of a line: [what it is, the details under it]. */
+function wordsOf(row) {
+  const notCash = (row.payments || []).filter((part) => part.method !== "cash" && part.amount > 0).map((part) => `${nameOf(part.method)} ${money(part.amount)}`)
+  const party = row.party?.name || null
+  if (row.type === "opening") return [`Batch #${row.number} opened`, row.typed_on_batch ? `Cash in / out typed on the batch: ${row.typed_on_batch < 0 ? "−" : "+"} ${money(Math.abs(row.typed_on_batch))}` : null]
+  if (row.type === "sale") {
+    const details = [
+      party,
+      row.cash_given != null ? `${money(row.cash_given)} given, ${money(row.change_given)} change` : null,
+      ...notCash,
+      row.on_credit > 0 ? `Udhaar ${money(row.on_credit)}` : null,
+    ]
+    return [`Order #${row.order?.id}`, details.filter(Boolean).join(" · ")]
+  }
+  if (row.type === "refund") return [`Refund #${row.number} of order #${row.order?.id}`, [row.reason, ...notCash].filter(Boolean).join(" · ")]
+  if (row.type === "void") return [`Order #${row.order?.id} voided`, [row.reason, ...notCash, row.drawer == null && row.cash_out > 0 ? "After its batch was closed" : null].filter(Boolean).join(" · ")]
+  if (row.type === "udhaar") return [party || "Customer", [row.reason, ...notCash].filter(Boolean).join(" · ")]
+  const hands = row.movement?.from_user || row.movement?.to_user ? `${row.movement.from_user?.name || "—"} → ${row.movement.to_user?.name || "—"}` : null
+  return [row.reason, [party ? `${PARTY_LABEL[row.party.type] || ""}: ${party}` : null, hands].filter(Boolean).join(" · ")]
+}
+
+function DetailsCell({ row }) {
+  const [title, details] = wordsOf(row)
   return (
-    <span className="flex flex-col leading-tight">
-      <span className="font-medium text-slate-900">{party.name || (party.id != null ? `#${party.id}` : "—")}</span>
-      <span className="text-xs text-slate-500">{PARTY_LABEL[party.type] || party.type}{party.id != null ? ` #${party.id}` : ""}</span>
+    <span className="flex min-w-48 max-w-80 flex-col leading-tight">
+      {row.order ? (
+        <Link to={`/orders/${row.order.id}`} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">{title}</Link>
+      ) : (
+        <span className="line-clamp-2 font-medium text-slate-900" title={title}>{title}</span>
+      )}
+      {details ? <span className="mt-0.5 line-clamp-2 text-xs text-slate-500" title={details}>{details}</span> : null}
+      {row.movement?.attachment_url ? (
+        <a href={row.movement.attachment_url} target="_blank" rel="noreferrer" className="mt-0.5 text-xs font-medium text-brand-700 hover:underline">View receipt</a>
+      ) : null}
     </span>
   )
 }
 
-function HandsCell({ row }) {
-  if (!row.from_user && !row.to_user) return dash
-  return (
-    <span className="text-sm text-slate-700">
-      {row.from_user?.name || "—"} <span className="text-slate-400">→</span> {row.to_user?.name || "—"}
-    </span>
-  )
-}
+const cash = (value, sign, tone) => (value > 0 ? <span className={`whitespace-nowrap font-semibold tabular-nums ${tone}`}>{sign} {money(value)}</span> : dash)
+
+/** The rows of the export: the same words and figures as on screen. */
+const exportRows = (rows) =>
+  rows.map((row) => {
+    const [title, details] = wordsOf(row)
+    return {
+      date: dateTime(row.occurred_at),
+      type: KINDS[row.type]?.label || row.type,
+      what: title,
+      details: details || "",
+      amount: row.amount,
+      cash_in: row.cash_in,
+      cash_out: row.cash_out,
+      in_drawer: row.drawer ?? "",
+      staff: row.staff?.name || "",
+      location: row.location?.name || "",
+      batch: row.batch?.id ?? "",
+    }
+  })
 
 /** The form's values for a movement (edit) or a new one of a type. */
 function formValues(row, type) {
@@ -115,7 +160,10 @@ function bodyOf(values, { editing }) {
   return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined))
 }
 
-/** Cash Movements: every Pay In / Pay Out of the tills' drawers, with add, edit and delete. */
+/**
+ * Cash Movements: the history of the drawers. Sales, refunds, voids and udhaar payments are there by
+ * themselves (read from the orders, never entered twice); Pay In / Pay Out are added, edited and deleted here.
+ */
 export function CashMovementsPage() {
   const { user } = useAuth()
   const isAdmin = user?.role === "store_admin"
@@ -133,42 +181,22 @@ export function CashMovementsPage() {
   const editing = form?.row || null
 
   const columns = [
-    { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "occurred_at", header: "Date", render: (row) => <DateCell value={row.occurred_at} /> },
-    { key: "type", header: "Type", render: (row) => <TypePill type={row.type} /> },
-    {
-      key: "amount",
-      header: "Amount",
-      align: "right",
-      render: (row) => (
-        <span className={`font-semibold tabular-nums ${row.type === "pay_in" ? "text-emerald-700" : "text-rose-700"}`}>
-          {row.type === "pay_in" ? "+ " : "− "}
-          {money(row.amount)}
-        </span>
-      ),
-    },
-    { key: "reason", header: "Reason", render: (row) => <span className="line-clamp-2 max-w-64 text-slate-800" title={row.reason}>{row.reason}</span> },
-    { key: "party", header: "To / from", render: (row) => <PartyCell party={row.party} /> },
-    { key: "hands", header: "Given → taken by", render: (row) => <HandsCell row={row} /> },
-    { key: "staff", header: "Entered by", render: (row) => (row.staff ? <PersonCell person={row.staff} /> : dash) },
+    { key: "type", header: "Type", render: (row) => <Pill tone={KINDS[row.type]?.tone}>{KINDS[row.type]?.label || row.type}</Pill> },
+    { key: "details", header: "Details", render: (row) => <DetailsCell row={row} /> },
+    { key: "amount", header: "Amount", align: "right", render: (row) => <span className="whitespace-nowrap tabular-nums text-slate-700">{money(row.amount)}</span> },
+    { key: "cash_in", header: "Cash in", align: "right", render: (row) => cash(row.cash_in, "+", "text-emerald-700") },
+    { key: "cash_out", header: "Cash out", align: "right", render: (row) => cash(row.cash_out, "−", "text-rose-700") },
+    { key: "drawer", header: "In drawer", align: "right", render: (row) => (row.drawer == null ? dash : <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">{row.drawer < 0 ? "− " : ""}{money(Math.abs(row.drawer))}</span>) },
+    { key: "staff", header: "Staff", render: (row) => (row.staff ? <PersonCell person={row.staff} /> : dash) },
     { key: "location", header: "Location", render: (row) => row.location?.name || dash },
     { key: "batch", header: "Batch", render: (row) => (row.batch ? <IdChip value={row.batch.id} /> : dash) },
-    {
-      key: "attachment",
-      header: "Receipt",
-      render: (row) =>
-        row.attachment_url ? (
-          <a href={row.attachment_url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="text-sm font-medium text-brand-700 hover:underline">
-            View
-          </a>
-        ) : (
-          dash
-        ),
-    },
-    actionsColumn((row) => ({
-      onEdit: () => setForm({ row }),
-      onDelete: () => remove(`${PATH}/${row.id}`, `cash movement #${row.id}`),
-    })),
+    // Only what was entered by hand can be changed here; a sale, refund or udhaar payment is changed where it was made.
+    actionsColumn((row) =>
+      row.type === "pay_in" || row.type === "pay_out"
+        ? { onEdit: () => setForm({ row: row.movement }), onDelete: () => remove(`${PATH}/${row.movement.id}`, `cash movement #${row.movement.id}`) }
+        : {}
+    ),
   ]
 
   const fields = [
@@ -205,18 +233,20 @@ export function CashMovementsPage() {
       <ListPage
         section="Sales"
         title="Cash Movements"
-        description="Every Pay In and Pay Out of the tills' cash drawers: who put cash in or took it out, how much, and why."
-        path={PATH}
+        description="Everything that moved the cash drawers. Sales, refunds and udhaar payments come in by themselves; add a Pay In or Pay Out only for other cash."
+        path={HISTORY}
         columns={columns}
-        search={{ param: "q", placeholder: "Reason, name or #" }}
+        search={{ param: "q", placeholder: "Order #, reason or name" }}
         filters={[
-          { key: "type", label: "Type", type: "select", options: [{ value: "pay_in", label: "Pay In" }, { value: "pay_out", label: "Pay Out" }] },
-          { key: "partyType", label: "To / from", type: "select", options: PARTY_OPTIONS.map((option) => ({ value: option.value, label: PARTY_LABEL[option.value] })) },
+          { key: "types", label: "Type", type: "multi", options: KIND_OPTIONS },
+          { key: "drawer", label: "Show", type: "select", options: [{ value: "true", label: "Only cash" }] },
           LOCATIONS_FILTER,
-          { key: "staffId", label: "Entered by", type: "staff" },
+          { key: "batchId", label: "Batch #", type: "number" },
+          { key: "staffId", label: "Staff", type: "staff" },
         ]}
         dateRange
         exportName="cash-movements"
+        exportRows={exportRows}
         actions={
           <>
             <Button variant="soft" onClick={() => setForm({ type: "pay_in" })}>
@@ -227,11 +257,11 @@ export function CashMovementsPage() {
             </Button>
           </>
         }
-        kpis={({ rows, pagination, summary }) => [
-          { label: "Pay In", value: money(summary?.pay_in ?? 0), hint: "Cash put into the drawers", icon: ArrowDownLeft, tone: "teal" },
-          { label: "Pay Out", value: money(summary?.pay_out ?? 0), hint: "Cash taken out", icon: ArrowUpRight, tone: "rose" },
-          { label: "Net", value: money(summary?.net ?? 0), hint: "Pay In − Pay Out", icon: Scale, tone: "sky" },
-          { label: "Movements", value: summary?.count ?? pagination?.total ?? rows.length, hint: "Matching the filters", icon: Wallet },
+        kpis={({ summary }) => [
+          { label: "Cash from sales", value: money(summary?.sales ?? 0), hint: "Cash only, after change", icon: ShoppingBag, tone: "emerald" },
+          { label: "Udhaar + Pay In", value: money((summary?.udhaar ?? 0) + (summary?.pay_in ?? 0)), hint: `Udhaar ${money(summary?.udhaar ?? 0)} · Pay In ${money(summary?.pay_in ?? 0)}`, icon: HandCoins, tone: "teal" },
+          { label: "Cash refunds", value: money(summary?.refunds ?? 0), hint: "Refunds and voided sales", icon: RotateCcw, tone: "violet" },
+          { label: "Pay Out", value: money(summary?.pay_out ?? 0), hint: "Suppliers, expenses, owner", icon: ArrowUpRight, tone: "rose" },
         ]}
         emptyText="No cash movements yet."
       />
@@ -243,8 +273,8 @@ export function CashMovementsPage() {
           editing
             ? "Its batch's cash in / out and expected cash change with it."
             : form?.type === "pay_in"
-              ? "Cash put into a drawer: change, the owner's cash, money collected."
-              : "Cash taken out of a drawer: a supplier paid, an expense, the owner's withdrawal."
+              ? "Cash put into a drawer that is not from a sale: the owner's cash, extra change. Sales are counted by themselves."
+              : "Cash taken out of a drawer: a supplier paid, an expense, the owner's withdrawal. Change and refunds of a sale are counted by themselves."
         }
         submitLabel={editing ? "Save changes" : "Save"}
         initial={formValues(editing, form?.type)}
