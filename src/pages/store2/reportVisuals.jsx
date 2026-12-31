@@ -155,7 +155,7 @@ export function sectionVisuals(section, data, trend = []) {
       return {
         charts: [
           <DonutCard key="share" title="Collected by method" subtitle="What each payment method took, tax included" slices={topSlices(rows.map((row) => ({ label: label(row.method), value: num(row.amount) })))} />,
-          <BarsCard key="net" title="Net by method" subtitle="Collected less refunds, with the number of payments" rows={moneyBars(rows.map((row) => ({ label: label(row.method), value: num(row.net_amount), transactions: row.transactions })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.transactions)} payments` })} empty="No payments in these dates." />,
+          <BarsCard key="net" title="Net by method" subtitle="Collected less refunds, with the number of payments" rows={moneyBars(rows.map((row) => ({ label: label(row.method), value: num(row.net_amount), transactions: row.transactions, color: num(row.net_amount) < 0 ? CHART_COLORS[5] : undefined })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.transactions)} payments` })} empty="No payments in these dates." />,
         ],
       }
     }

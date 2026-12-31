@@ -373,6 +373,9 @@ export function emptyOpeningStock() {
   return { qty: "", packs: "", loose: "", expiry_date: "" }
 }
 
+/** Does a pack product have stock outside its sealed packs: single units, or a part of a weighed pack? */
+export const hasLooseStock = (row) => row?.sell_loose !== false || Boolean(row?.is_weight_based)
+
 /** Sealed packs and loose units as one number of units. */
 export const packTotal = (packs, loose, packSize) => Math.round((Number(packs || 0) * packSize + Number(loose || 0)) * 10000) / 10000
 

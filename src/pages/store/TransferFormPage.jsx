@@ -5,7 +5,7 @@ import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
 import { ProductSearch, Thumb } from "../../features/catalog/ProductSearch.jsx"
 import { packTotal } from "../../features/catalog/productForm.js"
 import { useCreateStockTransfer, useUpdateStockTransfer } from "../../features/inventory/inventoryQuery.js"
-import { stockNow } from "../../features/inventory/movementLines.js"
+import { stockNow, unitProblem } from "../../features/inventory/movementLines.js"
 import { stockRowsOf, useLoadedProducts } from "../../features/inventory/useLoadedProducts.js"
 import { useRefreshAll } from "../store2/common.jsx"
 import { Button } from "../../ui/Button.jsx"
@@ -50,6 +50,7 @@ function amountResult(amount, target) {
   if (!Number.isInteger(Number(packs)) || Number(packs) < 0) return { error: "Packs must be a whole number, 0 or more" }
   if (!Number.isFinite(Number(loose)) || Number(loose) < 0) return { error: `${target.packSize ? "Loose units" : "Quantity"} must be 0 or more` }
   const qty = target.packSize ? packTotal(packs, loose, target.packSize) : round4(Number(loose))
+  if (unitProblem(target, qty)) return { error: unitProblem(target, qty) }
   return qty ? { qty } : { empty: true }
 }
 

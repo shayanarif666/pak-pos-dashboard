@@ -154,7 +154,7 @@ export function MovementEditModal({ movement, onClose, productLabel }) {
 /** "loose" | "pack" (whole packs only) | "pack_loose" (packs, and single units sold loose too). */
 export function stockKind(row) {
   if (!row?.is_pack_product || !(Number(row.pack_size) >= 1)) return "loose"
-  return row.sell_loose ? "pack_loose" : "pack"
+  return row.sell_loose || row.is_weight_based ? "pack_loose" : "pack"
 }
 
 const qtyText = (value) => String(Math.round(Number(value || 0) * 10000) / 10000)

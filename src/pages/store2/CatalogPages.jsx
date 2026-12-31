@@ -8,6 +8,7 @@ import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
+import { hasLooseStock } from "../../features/catalog/productForm.js"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/cells.jsx"
 import { RichText } from "../../ui/RichText.jsx"
@@ -323,7 +324,7 @@ export function VariantDetailPage() {
             </DetailCard>
             <PricingCards row={variant} unit={product.unit} />
             <DetailCard title="Stock" icon={Warehouse} actions={<Pill tone="brand" dot={false}>{qty(variant.total_qty || 0)} in stock</Pill>}>
-              <StockByLocation stocks={variant.stock} product={{ id: product.id, variantId: variant.id, unit: product.unit, isPack: variant.is_pack_product, sellLoose: variant.sell_loose !== false }} />
+              <StockByLocation stocks={variant.stock} product={{ id: product.id, variantId: variant.id, unit: product.unit, isPack: variant.is_pack_product, sellLoose: hasLooseStock(variant) }} />
             </DetailCard>
           </section>
         )
@@ -715,7 +716,7 @@ export function StockDetailPage() {
               >
                 <StockByLocation
                   stocks={line.stock}
-                  product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: line.sell_loose !== false }}
+                  product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: hasLooseStock(line) }}
                 />
               </DetailCard>
             ))}

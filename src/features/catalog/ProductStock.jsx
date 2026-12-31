@@ -6,7 +6,7 @@ import { useBulkPatch, usePost } from "../../pages/store2/common.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
 import { Badge, IdChip, qty } from "../../ui/cells.jsx"
-import { packTotal } from "./productForm.js"
+import { hasLooseStock, packTotal } from "./productForm.js"
 import { stockLines } from "./stockLines.js"
 
 // Reasons a stock change can be saved with (PATCH /product-stocks/bulk); count = a shelf count.
@@ -252,7 +252,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
   const suppliers = useApiList("/api/v1/suppliers", { limit: 200 }, { enabled: open })
   const unit = product.unit || "units"
   const packSize = line.is_pack_product && Number(line.pack_size) >= 1 ? Number(line.pack_size) : null
-  const withLoose = Boolean(packSize) && line.sell_loose !== false
+  const withLoose = Boolean(packSize) && hasLooseStock(line)
   // One branch only: nothing to choose.
   const branchOf = (values) => values.location_id || (locations.length === 1 ? locations[0].value : "")
 
@@ -372,7 +372,7 @@ export function ProductStock({ product }) {
           </div>
           <StockByLocation
             stocks={stock?.stock}
-            product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: line.sell_loose !== false }}
+            product={{ id: product.id, variantId: line.id ?? null, unit: product.unit, isPack: line.is_pack_product, sellLoose: hasLooseStock(line) }}
           />
         </div>
       ))}

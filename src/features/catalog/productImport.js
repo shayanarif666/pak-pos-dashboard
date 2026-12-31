@@ -13,6 +13,7 @@
  * category = "General", no cost = 0, no unit = piece, no stock = 0 at the chosen location).
  */
 import { storeCurrency, withSymbol } from "../../lib/currency.js"
+import { isCounted } from "../../ui/units.js"
 import { generateBarcode } from "./barcode.js"
 
 export const MAX_IMPORT_ROWS = 5000
@@ -328,8 +329,6 @@ const UNIT_ALIASES = {
   can: ["can", "cans", "tin", "tins"],
 }
 const UNIT_INDEX = new Map(Object.entries(UNIT_ALIASES).flatMap(([unit, names]) => names.map((name) => [name, unit])))
-/** Units whose stock can be a fraction (2.5 kg). */
-const MEASURED_UNITS = new Set(["kg", "gram", "liter", "ml", "meter", "yard"])
 
 /** "PCS" / "Kgs" / "ltr" → piece / kg / liter; null when blank, undefined when not known. */
 export function parseUnit(value) {
@@ -639,7 +638,8 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
         warn(`${label} ${qty} is below 0 — set to 0`)
         qty = 0
       }
-      if (!Number.isInteger(qty) && !line.isWeight && !MEASURED_UNITS.has(line.unit)) warn(`${label} ${qty} is a fraction for a ${line.unit} product`)
+      const units = line.stockUnit === "pack" ? qty * Number(pack?.size || 1) : qty
+      if (!Number.isInteger(round(units, 3)) && isCounted(line.unit, line.isWeight)) return warn(`${label} ${qty} must be a whole number for a ${line.unit} product — no stock added`)
       if (location.is_active === false) warn(`${location.name} is switched off; stock added there anyway`)
       line.stock.set(String(location.id), { location, qty: round(qty, 3) })
     }

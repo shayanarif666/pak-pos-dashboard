@@ -363,8 +363,11 @@ export function ProductFormPage() {
     const size = Number(row?.pack_size)
     return row?.is_pack_product && size >= 1 ? size : null
   }
-  // Sold as single units too: its loose units are counted next to its packs.
-  const sellsLoose = (key) => Boolean((key === "product" ? form : form.variants.find((variant) => (variant.id || variant.key) === key))?.sell_loose)
+  // Sold as single units too, or by weight: what is outside its packs is counted next to them.
+  const sellsLoose = (key) => {
+    const row = key === "product" ? form : form.variants.find((variant) => (variant.id || variant.key) === key)
+    return Boolean(row?.sell_loose || row?.is_weight_based)
+  }
   const isNewTarget = (key) => !isEdit || (key !== "product" && !savedKeys.has(key))
   const patchStock = (key, locationId, field, value) =>
     setStock((current) => {
