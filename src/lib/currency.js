@@ -47,3 +47,9 @@ export function currencyByCode(code) {
 
 /** "Rs 1,250" / "1,250 kr": a written number with the currency's symbol on its side. */
 export const withSymbol = (text, currency = active) => (currency.symbol_position === "after" ? `${text} ${currency.symbol}` : `${currency.symbol} ${text}`)
+
+/** Is it a real currency (ISO 4217)? A browser without the list takes any 3 letters. */
+export function isCurrencyCode(code) {
+  const known = Intl.supportedValuesOf?.("currency")
+  return known ? known.includes(code) || CURRENCIES.some((row) => row.code === code) : /^[A-Z]{3}$/.test(code)
+}

@@ -5,6 +5,7 @@ import {
   useStoresQuery,
 } from "../../features/admin/adminQuery.js"
 import { AUDIT_ACTIONS, AuditLogsTable } from "../../features/audit/AuditLogsTable.jsx"
+import { rangeProblem } from "../../lib/dateRange.js"
 import { Input } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
@@ -15,17 +16,19 @@ export function AuditPage() {
   const [entityType, setEntityType] = useState("")
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
+  const dateProblem = rangeProblem(from, to)
 
   const filters = useMemo(
     () => ({
       store_id: storeId || undefined,
       action: action || undefined,
       entity_type: entityType.trim() || undefined,
-      from: from || undefined,
-      to: to || undefined,
+      // Dates that make no range are not sent (the page says so).
+      from: (!dateProblem && from) || undefined,
+      to: (!dateProblem && to) || undefined,
       limit: 200,
     }),
-    [storeId, action, entityType, from, to]
+    [storeId, action, entityType, from, to, dateProblem]
   )
 
   const storesQuery = useStoresQuery()
@@ -67,6 +70,7 @@ export function AuditPage() {
         <Input label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
+      {dateProblem ? <p role="alert" className="text-sm font-medium text-rose-700">{dateProblem}. The dates are not used.</p> : null}
 
       {auditQuery.isPending || storesQuery.isPending ? (
         <PageLoader label="Loading platform audit…" />

@@ -65,7 +65,7 @@ const formSections = (store, locations) => [
     description: "How customers and support reach the store.",
     fields: [
       { key: "contact_email", label: "Email", type: "email", required: true },
-      { key: "contact_phone", label: "Phone", required: true },
+      { key: "contact_phone", label: "Phone", type: "phone", required: true },
     ],
   },
   {

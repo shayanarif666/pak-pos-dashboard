@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react"
+import { Suspense, lazy, useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { usePlansQuery, useSaveStore, useStoreQuery } from "../../features/admin/adminQuery.js"
-import { StoreStepper } from "../../features/stores/StoreStepper.jsx"
 import { emptyStoreForm, storeFormFiles, storeFormPayload, storeToForm } from "../../features/stores/storeForm.js"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
+
+// Loaded with the page: it brings the phone field and its flags.
+const StoreStepper = lazy(() => import("../../features/stores/StoreStepper.jsx"))
 
 export function StoreFormPage() {
   const { id } = useParams()
@@ -63,16 +65,18 @@ export function StoreFormPage() {
           ? "Update the same fields collected at registration. Passwords stay unchanged if left blank."
           : "Create a merchant with its first location, Store Admin, billing, tax settings, logo and favicon. Managers are added later by the store admin."}
       </p>
-      <StoreStepper
-        mode={isEdit ? "edit" : "add"}
-        form={form}
-        saved={store ? storeToForm(store) : null}
-        onChange={setForm}
-        plans={plans}
-        submitting={saveStore.isPending}
-        error={error || plansQuery.error?.message || storeQuery.error?.message || ""}
-        onSubmit={submit}
-      />
+      <Suspense fallback={<PageLoader label="Loading form…" />}>
+        <StoreStepper
+          mode={isEdit ? "edit" : "add"}
+          form={form}
+          saved={store ? storeToForm(store) : null}
+          onChange={setForm}
+          plans={plans}
+          submitting={saveStore.isPending}
+          error={error || plansQuery.error?.message || storeQuery.error?.message || ""}
+          onSubmit={submit}
+        />
+      </Suspense>
     </section>
   )
 }

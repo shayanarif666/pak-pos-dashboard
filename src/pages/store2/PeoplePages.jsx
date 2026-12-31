@@ -69,7 +69,7 @@ const SUPPLIER_KEYS = ["name", "phone", "email", "payment_terms", "address"]
 /** The supplier form: its details and where it supplies (every location, or the ones picked). */
 const supplierFields = (locations) => [
   { key: "name", label: "Name", required: true, span: 2 },
-  { key: "phone", label: "Phone" },
+  { key: "phone", label: "Phone", type: "phone" },
   { key: "email", label: "Email", type: "email" },
   { key: "address", label: "Address", span: 2 },
   { key: "payment_terms", label: "Payment terms", type: "editor", placeholder: "e.g. Net 30" },
@@ -159,7 +159,7 @@ const customerSections = (editing) => [
     description: "Who the customer is and how to reach them.",
     fields: [
       { key: "name", label: "Name", required: true, span: 2 },
-      { key: "phone", label: "Phone" },
+      { key: "phone", label: "Phone", type: "phone" },
       { key: "email", label: "Email", type: "email" },
     ],
   },
@@ -313,7 +313,7 @@ const locationSections = ({ editing, admin, hasManager }) => [
       { key: "address_line", label: "Address", required: true, span: 2 },
       { key: "city", label: "City", required: true },
       { key: "postal_code", label: "Postal code" },
-      { key: "phone", label: "Location phone", span: editing ? undefined : 2 },
+      { key: "phone", label: "Location phone", type: "phone", span: editing ? undefined : 2 },
       ...(editing ? [{ key: "is_active", label: "Location active", type: "switch" }] : []),
     ],
   },
@@ -327,7 +327,7 @@ const locationSections = ({ editing, admin, hasManager }) => [
           ...(hasManager ? {} : { toggle: { key: "with_manager", label: "Add a manager" } }),
           fields: [
             { key: "manager_name", label: "Manager name", required: true },
-            { key: "manager_phone", label: "Manager phone" },
+            { key: "manager_phone", label: "Manager phone", type: "phone" },
             { key: "manager_email", label: "Manager email", type: "email", required: true, hint: "Used to sign in to the dashboard.", span: 2 },
             { key: "manager_password", label: hasManager ? "New password" : "Manager password", type: "password", required: !hasManager, placeholder: hasManager ? "Leave empty to keep the old one" : undefined, hint: "At least 6 characters." },
             { key: "manager_pin", label: "Manager PIN", type: "pin", required: !hasManager, hint: "Used to sign in to the till." },
@@ -531,7 +531,7 @@ export function StaffListPage() {
           { key: "password", label: "Password", type: "password", required: true, hint: form?.id ? "At least 6 characters. A manager signs in to the dashboard with it." : "At least 6 characters", showIf: (values) => needsPassword(values) },
           { key: "pin", label: "PIN", type: "pin", required: !form?.id },
           { key: "locationId", label: "Location", type: "select", required: true, options: locations },
-          { key: "phone", label: "Phone" },
+          { key: "phone", label: "Phone", type: "phone" },
           ...(form?.id ? [{ key: "is_active", label: "Active", type: "switch" }] : []),
         ]}
         onSubmit={(values) => {

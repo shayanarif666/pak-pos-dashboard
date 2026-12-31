@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ArrowUpDown, CalendarRange, Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react"
+import { rangeProblem } from "../lib/dateRange.js"
 
 /*
  * The filter bar above a list: a search box, the first filters as quick dropdowns ("Status: All ▾"),
@@ -214,6 +215,12 @@ export function QuickFilter({ filter, options, value, onChange }) {
 /** The date dropdown: presets and a custom from / to. */
 export function DateFilter({ from, to, onChange, label = "Date" }) {
   const [draft, setDraft] = useState({ from: from || "", to: to || "" })
+  const [problem, setProblem] = useState("")
+  const inputs = useRef(null)
+  const edit = (values) => {
+    setProblem("")
+    setDraft((current) => ({ ...current, ...values }))
+  }
   const preset = DATE_PRESETS.find(([id]) => {
     const range = presetRange(id)
     return range && range.from === from && range.to === to
@@ -224,7 +231,7 @@ export function DateFilter({ from, to, onChange, label = "Date" }) {
     <Popover
       width="w-72"
       button={({ open, toggle }) => (
-        <button type="button" onClick={() => { setDraft({ from: from || "", to: to || "" }); toggle() }} aria-expanded={open} className={triggerClass(Boolean(from || to))}>
+        <button type="button" onClick={() => { edit({ from: from || "", to: to || "" }); toggle() }} aria-expanded={open} className={triggerClass(Boolean(from || to))}>
           <CalendarRange className="h-4 w-4 text-slate-400" />
           <span className="text-slate-500">{label}:</span>
           <span className="font-medium">{summary}</span>
@@ -243,13 +250,20 @@ export function DateFilter({ from, to, onChange, label = "Date" }) {
           </div>
           <div className="mt-1.5 border-t border-slate-100 p-1 pt-2">
             <p className="mb-1.5 text-xs font-medium text-slate-500">Custom range</p>
-            <div className="grid grid-cols-2 gap-2">
-              <input type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => setDraft((current) => ({ ...current, from: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" aria-label="From" />
-              <input type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => setDraft((current) => ({ ...current, to: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" aria-label="To" />
+            <div ref={inputs} className="grid grid-cols-2 gap-2">
+              <input type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => edit({ from: event.target.value })} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" aria-label="From" />
+              <input type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => edit({ to: event.target.value })} className="h-9 rounded-md border border-slate-300 px-2 text-sm outline-none hover:border-brand-300 focus:border-brand-400" aria-label="To" />
             </div>
+            {problem ? <p role="alert" className="mt-1.5 text-xs font-medium text-rose-700">{problem}</p> : null}
             <div className="mt-2 flex justify-end gap-2">
               <button type="button" onClick={() => { onChange({ from: "", to: "" }); close() }} className="rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100">Clear</button>
-              <button type="button" onClick={() => { onChange(draft); close() }} className="rounded-md bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800">Apply</button>
+              <button type="button" onClick={() => {
+                const wrong = rangeProblem(draft.from, draft.to, inputs.current)
+                setProblem(wrong)
+                if (wrong) return
+                onChange(draft)
+                close()
+              }} className="rounded-md bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800">Apply</button>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { CalendarRange, Check, ListFilter, RotateCcw, X } from "lucide-react"
+import { rangeProblem } from "../lib/dateRange.js"
 import { useApiList } from "../lib/apiList.js"
 import { useAuth } from "../auth/AuthContext.jsx"
 
@@ -73,6 +74,8 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
   const shown = filters.filter((filter) => !(filter.type === "locations" || filter.adminOnly) || user?.role === "store_admin")
   const [draft, setDraft] = useState(values)
   const [visible, setVisible] = useState(false)
+  const [problem, setProblem] = useState("")
+  const dateInputs = useRef(null)
 
   useEffect(() => {
     if (!open) {
@@ -80,6 +83,7 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
       return undefined
     }
     setDraft(values)
+    setProblem("")
     const frame = window.requestAnimationFrame(() => setVisible(true))
     const onKey = (event) => event.key === "Escape" && onClose()
     window.addEventListener("keydown", onKey)
@@ -91,7 +95,10 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
   }, [open])
 
   if (!open) return null
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setProblem("")
+    setDraft((current) => ({ ...current, [key]: value }))
+  }
 
   return createPortal(
     <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={title}>
@@ -111,7 +118,7 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
           {dates ? (
             <section>
               <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-700"><CalendarRange className="h-4 w-4 text-slate-400" /> Date</h3>
-              <div className="grid grid-cols-2 gap-3">
+              <div ref={dateInputs} className="grid grid-cols-2 gap-3">
                 {[["from", "From"], ["to", "To"]].map(([key, label]) => (
                   <label key={key} className="block">
                     <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
@@ -119,6 +126,7 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
                   </label>
                 ))}
               </div>
+              {problem ? <p role="alert" className="mt-1.5 text-xs font-medium text-rose-700">{problem}</p> : null}
             </section>
           ) : null}
           {shown.map((filter) => (
@@ -132,7 +140,13 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
           <button type="button" onClick={() => setDraft({})} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
             <RotateCcw className="h-4 w-4" /> Reset
           </button>
-          <button type="button" onClick={() => { onApply(draft); onClose() }} className="h-10 flex-[1.4] rounded-lg bg-brand-700 text-sm font-semibold text-white transition hover:bg-brand-800">
+          <button type="button" onClick={() => {
+              const wrong = dates ? rangeProblem(draft.from, draft.to, dateInputs.current) : ""
+              setProblem(wrong)
+              if (wrong) return
+              onApply(draft)
+              onClose()
+            }} className="h-10 flex-[1.4] rounded-lg bg-brand-700 text-sm font-semibold text-white transition hover:bg-brand-800">
             Apply filters
           </button>
         </div>

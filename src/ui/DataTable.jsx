@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Inbox, ListFilter, RotateCcw, Search, X } from "lucide-react"
+import { rangeProblem } from "../lib/dateRange.js"
 import { Drawer } from "./Drawer.jsx"
 import { headerIconButton } from "./PageHeader.jsx"
 import { alignClass, table as ui } from "./tableStyles.js"
@@ -128,6 +129,8 @@ export function DataTable({
     if (searchOpen) searchRef.current?.focus()
   }, [searchOpen])
   const [draft, setDraft] = useState({ query: "", filters: initialFilters, from: "", to: "" })
+  const [dateProblem, setDateProblem] = useState("")
+  const dateInputs = useRef(null)
 
   // Back to page 1 whenever what is shown changes.
   useEffect(() => {
@@ -295,10 +298,14 @@ export function DataTable({
 
   function openDrawer() {
     setDraft({ query, filters: filterValues, from, to })
+    setDateProblem("")
     setDrawerOpen(true)
   }
 
   function applyDraft() {
+    const wrong = dateRange ? rangeProblem(draft.from, draft.to, dateInputs.current) : ""
+    setDateProblem(wrong)
+    if (wrong) return
     setQuery(draft.query)
     setFilterValues(draft.filters)
     setFrom(draft.from)
@@ -593,7 +600,7 @@ export function DataTable({
             </label>
           ))}
           {dateRange ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div ref={dateInputs} className="grid grid-cols-2 gap-3">
               <label className="block text-sm">
                 <span className="mb-1.5 block font-medium text-slate-600">{dateRange.label ? `${dateRange.label} from` : "From"}</span>
                 <input type="date" className={inputClass} value={draft.from} max={draft.to || undefined} onChange={(event) => setDraft((prev) => ({ ...prev, from: event.target.value }))} />
@@ -602,6 +609,7 @@ export function DataTable({
                 <span className="mb-1.5 block font-medium text-slate-600">{dateRange.label ? `${dateRange.label} to` : "To"}</span>
                 <input type="date" className={inputClass} value={draft.to} min={draft.from || undefined} onChange={(event) => setDraft((prev) => ({ ...prev, to: event.target.value }))} />
               </label>
+              {dateProblem ? <p role="alert" className="col-span-2 text-xs font-medium text-rose-700">{dateProblem}</p> : null}
             </div>
           ) : null}
         </Drawer>

@@ -3,6 +3,9 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
 import { ImageField } from "../../ui/ImageField.jsx"
+import { PhoneField } from "../../ui/PhoneField.jsx"
+import { EMAIL_PROBLEM, isEmail } from "../../lib/contact.js"
+import { isPhone } from "../../lib/phone.js"
 import { Input, Textarea } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { PIN_LENGTH, isPin, pinDigits } from "../../ui/pin.js"
@@ -49,10 +52,22 @@ export function StoreStepper({
   onSubmit,
 }) {
   const [step, setStep] = useState(0)
+  const [leftField, setLeftField] = useState("")
   const isEdit = mode === "edit"
   // A PIN saved before with another length may stay as it is.
   const initialPins = { admin: saved?.admin_pin, manager: saved?.manager_pin }
   const pinOk = (pin, before) => isPin(pin) || (isEdit && Boolean(pin) && pin === before)
+  // Checked when typed; what the store was saved with may stay. Empty is for the required checks to refuse.
+  const emailOk = (key) => !form[key].trim() || isEmail(form[key]) || (isEdit && form[key] === saved?.[key])
+  // Said under the field once it is left, so not while the email is still being typed.
+  const emailField = (key) => ({
+    value: form[key],
+    error: leftField === key && !emailOk(key) ? EMAIL_PROBLEM : "",
+    onFocus: () => setLeftField(""),
+    onBlur: () => setLeftField(key),
+    onChange: (event) => setField(key, event.target.value),
+  })
+  const phoneOk = (key) => !form[key].trim() || isPhone(form[key]) || (isEdit && form[key] === saved?.[key])
   const steps = isEdit ? STORE_EDIT_STEPS : STORE_STEPS
   const current = steps[step]
   const progress = ((step + 1) / steps.length) * 100
@@ -88,14 +103,18 @@ export function StoreStepper({
         form.name.trim() &&
         form.address.trim() &&
         form.contact_email.trim() &&
-        form.contact_phone.trim()
+        form.contact_phone.trim() &&
+        emailOk("contact_email") &&
+        phoneOk("contact_phone")
       )
     }
-    if (current === "Location") return form.location_name.trim()
+    if (current === "Location") return form.location_name.trim() && phoneOk("location_phone")
     if (current === "Store Admin") {
       return (
         form.admin_name.trim() &&
         form.admin_email.trim() &&
+        emailOk("admin_email") &&
+        phoneOk("admin_phone") &&
         pinOk(form.admin_pin, initialPins.admin) &&
         (isEdit ? !form.admin_password || form.admin_password.length >= 6 : form.admin_password.length >= 6)
       )
@@ -103,7 +122,7 @@ export function StoreStepper({
     if (current === "Store Manager") {
       // Optional on edit: leave it empty when the store has no manager yet.
       if (!form.manager_name.trim() && !form.manager_email.trim()) return true
-      return form.manager_name.trim() && form.manager_email.trim() && pinOk(form.manager_pin, initialPins.manager)
+      return form.manager_name.trim() && form.manager_email.trim() && emailOk("manager_email") && phoneOk("manager_phone") && pinOk(form.manager_pin, initialPins.manager)
     }
     if (current === "Tax") {
       const rate = form.sales_tax_rate
@@ -250,14 +269,13 @@ export function StoreStepper({
               label="Contact email"
               type="email"
               required
-              value={form.contact_email}
-              onChange={(event) => setField("contact_email", event.target.value)}
+              {...emailField("contact_email")}
             />
-            <Input
+            <PhoneField
               label="Contact phone"
               required
               value={form.contact_phone}
-              onChange={(event) => setField("contact_phone", event.target.value)}
+              onChange={(value) => setField("contact_phone", value)}
             />
             <Input
               className="sm:col-span-2"
@@ -298,11 +316,11 @@ export function StoreStepper({
               value={form.location_city}
               onChange={(event) => setField("location_city", event.target.value)}
             />
-            <Input
+            <PhoneField
               label="Location phone"
               placeholder={form.contact_phone || "Same as store"}
               value={form.location_phone}
-              onChange={(event) => setField("location_phone", event.target.value)}
+              onChange={(value) => setField("location_phone", value)}
             />
             <Input
               className="sm:col-span-2"
@@ -327,13 +345,12 @@ export function StoreStepper({
               label="Admin email"
               type="email"
               required
-              value={form.admin_email}
-              onChange={(event) => setField("admin_email", event.target.value)}
+              {...emailField("admin_email")}
             />
-            <Input
+            <PhoneField
               label="Admin phone"
               value={form.admin_phone}
-              onChange={(event) => setField("admin_phone", event.target.value)}
+              onChange={(value) => setField("admin_phone", value)}
             />
             <Input
               label={isEdit ? "Admin password (leave blank to keep)" : "Admin password (min 6)"}
@@ -365,13 +382,12 @@ export function StoreStepper({
             <Input
               label="Manager email"
               type="email"
-              value={form.manager_email}
-              onChange={(event) => setField("manager_email", event.target.value)}
+              {...emailField("manager_email")}
             />
-            <Input
+            <PhoneField
               label="Manager phone"
               value={form.manager_phone}
-              onChange={(event) => setField("manager_phone", event.target.value)}
+              onChange={(value) => setField("manager_phone", value)}
             />
             <Input
               label="Manager password (leave blank to keep)"
@@ -551,3 +567,5 @@ export function StoreStepper({
     </form>
   )
 }
+
+export default StoreStepper

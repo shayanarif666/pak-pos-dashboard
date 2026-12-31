@@ -27,8 +27,10 @@ import {
   productToForm,
   stockToForm,
 } from "../../features/catalog/productForm.js"
+import { IMAGE_ACCEPT, imageProblem } from "../../lib/imageFile.js"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
+import { BackLink } from "../../ui/Detail.jsx"
 import { ClearButton, FormSection, SectionSwitch } from "../../ui/FormSection.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
@@ -92,6 +94,7 @@ function OptionTile({ title, hint, checked, onChange }) {
 
 /** The product image / a variant's own image: a preview with Upload / Change and Remove (saved with the product). */
 function ImagePicker({ src, uploadLabel, hint = null, onPick, onRemove }) {
+  const [problem, setProblem] = useState("")
   return (
     <div className="flex flex-wrap items-center gap-4">
       <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-slate-50">
@@ -104,11 +107,13 @@ function ImagePicker({ src, uploadLabel, hint = null, onPick, onRemove }) {
             {src ? "Change image" : uploadLabel}
             <input
               type="file"
-              accept="image/*"
+              accept={IMAGE_ACCEPT}
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0]
-                if (file) onPick(file)
+                const refused = file ? imageProblem(file) : ""
+                setProblem(refused)
+                if (file && !refused) onPick(file)
                 e.target.value = ""
               }}
             />
@@ -119,6 +124,7 @@ function ImagePicker({ src, uploadLabel, hint = null, onPick, onRemove }) {
             </Button>
           ) : null}
         </div>
+        {problem ? <p role="alert" className="text-xs font-medium text-rose-700">{problem}</p> : null}
         {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
       </div>
     </div>
@@ -438,6 +444,20 @@ export function ProductFormPage() {
 
   if (categoriesQuery.isPending || (isAdmin && locationsQuery.isPending) || (isEdit && productQuery.isPending)) {
     return <PageLoader label={isEdit ? "Loading product…" : "Loading form…"} />
+  }
+  // Nothing to edit (a wrong link, a deleted product, no connection): no empty form.
+  if (isEdit && !product) {
+    const missing = [400, 404].includes(productQuery.error?.status)
+    return (
+      <section className="space-y-6">
+        <BackLink to="/products" label="Back to products" />
+        <div role="alert" className="card px-6 py-12 text-center">
+          <h1 className="text-lg font-semibold text-slate-900">{missing ? `Product #${id} was not found` : "The product could not be loaded"}</h1>
+          <p className="mt-1 text-sm text-slate-600">{missing ? "It may have been deleted, or the link is wrong." : productQuery.error?.message}</p>
+          {missing ? null : <Button type="button" className="mt-4" onClick={() => productQuery.refetch()}>Try again</Button>}
+        </div>
+      </section>
+    )
   }
   const loadError = categoriesQuery.error?.message || locationsQuery.error?.message || productQuery.error?.message
 

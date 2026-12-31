@@ -28,15 +28,21 @@ export function licenseBlockCode(error) {
   return LICENSE_BLOCK_CODES.includes(code) ? code : null
 }
 
+/** The API gave no answer about the request itself: no connection, a server error or too many requests. */
+export const isUnreachable = (error) => error instanceof ApiError && (!error.status || error.status >= 500 || error.status === 429)
+
 let refreshInFlight = null
 
 /** New access token from the refresh token (one request at a time); null when it cannot. */
-export async function refreshAccessToken() {
+export const refreshAccessToken = async () => (await refreshOnce()).token
+
+/** { token, unreachable }: no token because the API could not be reached is no reason to sign out. */
+async function refreshOnce() {
   if (refreshInFlight) return refreshInFlight
 
   refreshInFlight = (async () => {
     const refresh_token = getRefreshToken()
-    if (!refresh_token) return null
+    if (!refresh_token) return { token: null }
 
     const json = await apiRequest("/api/v1/auth/refresh", {
       method: "POST",
@@ -45,9 +51,9 @@ export async function refreshAccessToken() {
       _retry: true,
     })
     writeSession(json.data || {})
-    return json.data?.access_token || null
+    return { token: json.data?.access_token || null }
   })()
-    .catch(() => null)
+    .catch((error) => ({ token: null, unreachable: isUnreachable(error) }))
     .finally(() => {
       refreshInFlight = null
     })
@@ -97,10 +103,11 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (response.status === 401 && auth && !_retry) {
-    const nextToken = await refreshAccessToken()
-    if (nextToken) {
-      return apiRequest(path, { ...options, token: nextToken, _retry: true })
+    const next = await refreshOnce()
+    if (next.token) {
+      return apiRequest(path, { ...options, token: next.token, _retry: true })
     }
+    if (next.unreachable) throw new ApiError("Cannot reach the server. Check the internet and try again")
     clearSession()
     // Let AuthProvider drop its in-memory session too, so the app returns to /login.
     window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))

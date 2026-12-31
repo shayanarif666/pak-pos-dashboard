@@ -476,3 +476,13 @@ select option {
 .rich-text ol {
   list-style: decimal;
 }
+
+/* The country dropdown of the phone field (react-phone-number-input) in the dashboard's colours. */
+.PhoneInput {
+  --PhoneInputCountryFlag-borderColor: transparent;
+  --PhoneInputCountrySelectArrow-opacity: 0.7;
+}
+.PhoneInputCountrySelect {
+  background-color: Canvas;
+  color: CanvasText;
+}

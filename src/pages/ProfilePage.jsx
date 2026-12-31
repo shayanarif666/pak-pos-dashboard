@@ -38,7 +38,7 @@ const FORMS = {
     done: "Profile saved",
     fields: [
       { key: "name", label: "Name", required: true, span: 2, autoComplete: "name" },
-      { key: "phone", label: "Phone", span: 2, autoComplete: "tel" },
+      { key: "phone", label: "Phone", type: "phone", span: 2 },
     ],
     body: ({ name, phone }) => {
       if (!name.trim()) throw new Error("Name is required")

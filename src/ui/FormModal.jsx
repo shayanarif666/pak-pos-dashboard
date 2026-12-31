@@ -9,15 +9,18 @@ import { Select } from "./Select.jsx"
 import { Switch } from "./Switch.jsx"
 import { PagedSelect } from "./PagedSelect.jsx"
 import { PIN_LENGTH, pinDigits } from "./pin.js"
+import { EMAIL_PROBLEM, PHONE_PROBLEM, isEmail } from "../lib/contact.js"
 import { ClearButton, FormSection, SectionSwitch } from "./FormSection.jsx"
 
 // The editor is only loaded by a form that has one.
 const RichTextEditor = lazy(() => import("./RichTextEditor.jsx"))
+const PhoneField = lazy(() => import("./PhoneField.jsx"))
 
 /**
  * An add / edit form in a dialog, built from fields:
- *   [{ key, label, type?: text | email | password | number | textarea | select | switch | multi | pin | editor | paged | image, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
+ *   [{ key, label, type?: text | email | phone | password | number | textarea | select | switch | multi | pin | editor | paged | image, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
  * multi: several of options (a list of values), shown as tick chips. showIf: the field shows (and is checked) only when it returns true.
+ * email / phone: checked when it was changed (one saved before may stay). phone: with a country dropdown.
  * pin: digits only, PIN_LENGTH at most. editor: a small text editor (see richText.js). hint may be a function of the values.
  * paged: a dropdown over a long API list ({ path, params, labelOf, renderRow }, see PagedSelect); its value is the picked row or null.
  * image: a picture; its value is { file, url } (file = newly picked, url = the saved one).
@@ -58,6 +61,12 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
     setSaving(true)
     setError("")
     try {
+      for (const field of shownFields) {
+        const value = values[field.key]
+        if (empty(value) || value === initial[field.key]) continue
+        if (field.type === "email" && !isEmail(value)) throw new Error(`${field.label}: ${EMAIL_PROBLEM}`)
+        if (field.type === "phone" && !(await import("../lib/phone.js")).isPhone(value)) throw new Error(`${field.label}: ${PHONE_PROBLEM}`)
+      }
       await onSubmit(values)
       onClose()
     } catch (err) {
@@ -112,6 +121,13 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
       return (
         <Suspense key={field.key} fallback={<div className={`h-40 animate-pulse rounded-lg bg-slate-100 ${span}`} />}>
           <RichTextEditor {...common} placeholder={field.placeholder} value={values[field.key] ?? ""} onChange={(next) => set(field.key, next)} />
+        </Suspense>
+      )
+    }
+    if (field.type === "phone") {
+      return (
+        <Suspense key={field.key} fallback={<div className={`h-16 animate-pulse rounded-lg bg-slate-100 ${span}`} />}>
+          <PhoneField {...common} value={values[field.key] ?? ""} onChange={(next) => set(field.key, next)} />
         </Suspense>
       )
     }

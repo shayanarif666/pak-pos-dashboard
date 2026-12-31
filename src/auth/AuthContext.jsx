@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { getMe, loginRequest, logoutRequest } from "../api/auth.js"
 import { clearSession, readSession, writeSession } from "../lib/session.js"
-import { ApiError, AUTH_EXPIRED_EVENT, LICENSE_BLOCKED_EVENT } from "../lib/http.js"
+import { ApiError, AUTH_EXPIRED_EVENT, LICENSE_BLOCKED_EVENT, isUnreachable } from "../lib/http.js"
+import { queryClient } from "../lib/query.js"
 import { LicenseBlockedDialog } from "./LicenseBlockedDialog.jsx"
 import { isDashboardRole, rejectedRoleMessage } from "./roles.js"
 
 const AuthContext = createContext(null)
+const RETRY_MS = 8000
 
 function sessionFromPayload(data) {
   return {
@@ -31,6 +33,8 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(stored)
   // Expired / suspended store license: a blocking alert whose only button signs the user out.
   const [licenseBlock, setLicenseBlock] = useState(null)
+  // The page was opened while the server could not be reached: the saved session is used until it can.
+  const [offline, setOffline] = useState(false)
 
   const applySession = useCallback((data) => {
     const next = writeSession(sessionFromPayload(data))
@@ -66,6 +70,17 @@ export function AuthProvider({ children }) {
     if (user) setSession(writeSession({ user, store, location, locations }))
   }, [])
 
+  /** Checks the saved session with the API and saves what it says now. */
+  const restoreSession = useCallback(async () => {
+    const json = await getMe()
+    // Read again: the request may have renewed the tokens. Gone = signed out meanwhile.
+    const saved = readSession()
+    if (!saved) return
+    const { user, store = null, location = null, locations = null } = json.data || {}
+    assertDashboardUser(user)
+    applySession({ ...saved, user, store, location, locations })
+  }, [applySession])
+
   useEffect(() => {
     let cancelled = false
     const current = readSession()
@@ -80,21 +95,13 @@ export function AuthProvider({ children }) {
       return
     }
 
-    getMe()
-      .then((json) => {
+    restoreSession()
+      .catch((error) => {
         if (cancelled) return
-        const data = {
-          ...current,
-          user: json.data?.user,
-          store: json.data?.store ?? null,
-          location: json.data?.location ?? null,
-          locations: json.data?.locations ?? null,
+        if (current.user && isUnreachable(error)) {
+          setOffline(true)
+          return
         }
-        assertDashboardUser(data.user)
-        applySession(data)
-      })
-      .catch(() => {
-        if (cancelled) return
         clearSession()
         setSession(null)
       })
@@ -105,7 +112,36 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [applySession])
+  }, [restoreSession])
+
+  // Try again every few seconds, and at once when the internet is back.
+  useEffect(() => {
+    if (!offline) return undefined
+    let busy = false
+    const retry = async () => {
+      if (busy) return
+      busy = true
+      try {
+        await restoreSession()
+        setOffline(false)
+        queryClient.invalidateQueries()
+      } catch (error) {
+        if (!isUnreachable(error)) {
+          setOffline(false)
+          clearSession()
+          setSession(null)
+        }
+      } finally {
+        busy = false
+      }
+    }
+    const timer = window.setInterval(retry, RETRY_MS)
+    window.addEventListener("online", retry)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("online", retry)
+    }
+  }, [offline, restoreSession])
 
   useEffect(() => {
     function onExpired() {
@@ -147,6 +183,11 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={value}>
       {children}
+      {offline && session ? (
+        <p role="status" className="fixed inset-x-4 bottom-4 z-[70] mx-auto max-w-lg rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm font-medium text-amber-900 shadow-lg">
+          Cannot reach the server. You are still signed in; trying again…
+        </p>
+      ) : null}
       <LicenseBlockedDialog block={licenseBlock} onConfirm={acknowledgeLicenseBlock} />
     </AuthContext.Provider>
   )

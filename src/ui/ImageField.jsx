@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react"
 import { ImagePlus, X } from "lucide-react"
+import { IMAGE_ACCEPT, imageProblem } from "../lib/imageFile.js"
 import { Button } from "./Button.jsx"
 
 /** One picture in a form: a small preview, "Choose" and remove. file = newly picked, url = the saved one. */
 export function ImageField({ label, file, url, hint = null, className = "", onFile, onClear }) {
   const [preview, setPreview] = useState("")
+  const [problem, setProblem] = useState("")
   useEffect(() => {
     if (!file) {
       setPreview("")
@@ -28,11 +30,13 @@ export function ImageField({ label, file, url, hint = null, className = "", onFi
           Choose
           <input
             type="file"
-            accept="image/*"
+            accept={IMAGE_ACCEPT}
             className="hidden"
             onChange={(event) => {
               const picked = event.target.files?.[0]
-              if (picked) onFile(picked)
+              const refused = picked ? imageProblem(picked) : ""
+              setProblem(refused)
+              if (picked && !refused) onFile(picked)
               event.target.value = ""
             }}
           />
@@ -43,6 +47,7 @@ export function ImageField({ label, file, url, hint = null, className = "", onFi
           </Button>
         ) : null}
       </div>
+      {problem ? <span role="alert" className="mt-1 block text-xs font-medium text-rose-700">{problem}</span> : null}
       {hint ? <span className="mt-1 block text-xs text-slate-500">{hint}</span> : null}
     </div>
   )

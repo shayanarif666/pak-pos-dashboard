@@ -16,7 +16,7 @@ import { actionsColumn } from "../../ui/RowActions.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { formatNumber } from "../../ui/Currency.jsx"
-import { CURRENCIES, currencySymbol, withSymbol } from "../../lib/currency.js"
+import { CURRENCIES, currencySymbol, isCurrencyCode, withSymbol } from "../../lib/currency.js"
 import { apiPut } from "../../lib/http.js"
 import { useBulkPatch, usePost, useRefreshAll, useRemove } from "./common.jsx"
 
@@ -386,6 +386,7 @@ function CurrencyForm({ saved }) {
     event.preventDefault()
     const body = { code: form.code.trim().toUpperCase(), name: form.name.trim(), symbol: form.symbol.trim(), decimal_places: Number(form.decimal_places), symbol_position: form.symbol_position }
     if (!/^[A-Z]{3}$/.test(body.code)) return setError("The code is 3 letters, e.g. PKR")
+    if (body.code !== saved.code && !isCurrencyCode(body.code)) return setError(`${body.code} is not a currency code`)
     if (!body.name) return setError("Enter the currency's name")
     if (!body.symbol) return setError("Enter the symbol")
     if (body.code !== saved.code) {

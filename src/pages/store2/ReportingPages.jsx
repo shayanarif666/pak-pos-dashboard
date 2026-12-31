@@ -10,6 +10,7 @@ import { rowsToTables, sectionToTables } from "../../lib/exportFile.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { ExportButton } from "../../ui/ExportButton.jsx"
 import { FilterDrawer, filterChips } from "../../ui/FilterDrawer.jsx"
+import { rangeProblem } from "../../lib/dateRange.js"
 import { DateFilter, FilterBar, Popover, QuickFilter } from "../../ui/FilterBar.jsx"
 import { PageHeader, KpiCard } from "../../ui/PageHeader.jsx"
 import { BackLink, DetailCard } from "../../ui/Detail.jsx"
@@ -99,8 +100,10 @@ const longDate = (text) => dayOf(text).toLocaleDateString("en-GB", { day: "2-dig
 function useReportParams() {
   const [search, setSearch] = useSearchParams()
   const fallback = defaultRange()
-  const from = search.get("from") || fallback.from
-  const to = search.get("to") || fallback.to
+  // Dates of a link that make no range are not sent: the last 7 days are shown, and the page says so.
+  const sent = { from: search.get("from") || fallback.from, to: search.get("to") || fallback.to }
+  const dateProblem = rangeProblem(sent.from, sent.to)
+  const { from, to } = dateProblem ? fallback : sent
   const setDates = (next) => {
     const copy = new URLSearchParams(search)
     for (const [key, value] of Object.entries(next)) value ? copy.set(key, value) : copy.delete(key)
@@ -110,7 +113,7 @@ function useReportParams() {
   const channel = search.get("channel") || ""
   const query = { from, to, locations, ...(channel ? { channel } : {}) }
   const keep = `?from=${from}&to=${to}${locations !== "all" ? `&locations=${locations}` : ""}${channel ? `&channel=${channel}` : ""}`
-  return { from, to, locations, channel, setDates, query, urlParams: search, search: keep }
+  return { from, to, dateProblem, locations, channel, setDates, query, urlParams: search, search: keep }
 }
 
 /** Locations: all, or one or several (locations=1,2). A store admin picks them; a manager sees their own. */
@@ -169,7 +172,7 @@ function LocationPicker({ value, setDates }) {
 const CHANNEL_FILTER = { key: "channel", label: "Channel", type: "select", options: [{ value: "pos", label: "POS" }, { value: "web", label: "Web" }] }
 /** The report tools: locations, channel and the date range — one row. */
 function ReportToolbar({ params, withChannel = true }) {
-  const { from, to, locations, channel, setDates } = params
+  const { from, to, dateProblem, locations, channel, setDates } = params
   return (
     <div className="flex flex-wrap items-center gap-2">
       <LocationPicker value={locations} setDates={setDates} />
@@ -177,6 +180,7 @@ function ReportToolbar({ params, withChannel = true }) {
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
         <DateFilter label="Range" from={from} to={to} onChange={(next) => setDates({ from: next.from || null, to: next.to || null })} />
       </div>
+      {dateProblem ? <p role="alert" className="w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{dateProblem}. The last 7 days are shown instead.</p> : null}
     </div>
   )
 }
