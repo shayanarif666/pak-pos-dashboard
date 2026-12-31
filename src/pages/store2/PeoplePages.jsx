@@ -766,6 +766,8 @@ export function BatchesListPage() {
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "opening_at", header: "Opened", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
+    // Not always the staff member who opened it.
+    { key: "closed_by", header: "Closed by", render: (row) => row.closed_by?.name || <span className="text-slate-400">—</span> },
     { key: "hours", header: "Total hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
     // The tills it was opened and closed on.
     { key: "opening_device_id", header: "In device", render: (row) => deviceCell(row.opening_device_id) },

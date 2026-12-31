@@ -18,7 +18,7 @@ const QTY_RE = /^(units|units_sold|qty|stock|current_stock|stock_in|stock_out|fr
 // A metric row (Period Comparison) is money unless the metric is a count.
 const COUNT_METRICS = new Set(["Orders", "Units sold"])
 // Columns kept for actions / exports, never shown in a report table.
-export const HIDDEN_COLUMNS = new Set(["id", "unit", "cashier_id", "staff_number", "location_number", "location_id", "session_id"])
+export const HIDDEN_COLUMNS = new Set(["order_local_id", "id", "unit", "cashier_id", "staff_number", "location_number", "location_id", "session_id"])
 
 const LABELS = {
   units_sold: "Qty sold",

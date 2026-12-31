@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { BadgePercent, Ban, CheckCircle2, FolderTree, Layers, MapPin, Package, Percent, Plus, ReceiptText, Tag, Upload, Warehouse } from "lucide-react"
+import { BadgePercent, Ban, CheckCircle2, FolderTree, History, Layers, MapPin, Package, Percent, Plus, ReceiptText, Tag, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -18,6 +18,7 @@ import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRe
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
 import { AddStockButton, ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
 import { stockLines } from "../../features/catalog/stockLines.js"
+import { ProductHistory } from "../../features/catalog/ProductHistory.jsx"
 
 /** Location names as badges: at most 3, then "+N more". */
 export function LocationBadges({ names }) {
@@ -496,6 +497,9 @@ export function ProductDetailPage() {
                 <ProductStock key={product.id} product={product} />
               </DetailCard>
             ) : null}
+            <DetailCard title="History" icon={History} hint="Who changed it, on which till and what">
+              <ProductHistory key={product.id} id={product.id} />
+            </DetailCard>
           </section>
         )
       }}

@@ -40,6 +40,7 @@ import { getReportingOverview, getReportingSection } from "../../api/reports.js"
 import { toDateInput } from "../../features/reports/dateRange.js"
 import { ReportFilters, activeFilters } from "../../features/reporting/ReportFilters.jsx"
 import { BRAND, ChartCard, ColumnChart, ComparisonBars, HBarChart, Heatmap, ShareBar, methodColor } from "../../features/reports/ReportCharts.jsx"
+import { OrderNumber } from "../../ui/cells.jsx"
 import { columnLabel, columnsOf, flattenSummary, formatValue, numericColumns, summaryLabel, toneOf } from "../../features/reporting/reportFormat.js"
 import { useClockOut, useCloseBatch } from "../../features/lists/listQueries.js"
 import { inputToIso, nowInput } from "../../features/lists/StaffLocationFields.jsx"
@@ -124,6 +125,7 @@ const today = () => toDateInput(new Date())
 /** One cell: badges for statuses, a small bar for a share, numbers with their unit. */
 function Cell({ name, row, first }) {
   const value = row[name]
+  if (name === "order_number" && row.order_local_id) return <OrderNumber row={{ id: value, client_local_id: row.order_local_id }} />
   if (STATUS_KEYS.has(name) && value != null && value !== "") return <StatusBadge value={String(value).toLowerCase()} />
   if ((name === "percent" || name === "margin_percent") && value != null) {
     const pct = Math.max(0, Math.min(100, Number(value)))

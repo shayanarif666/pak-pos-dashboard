@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { PAYMENT_METHODS } from "../../ui/format.js"
 import { Badge, DateCell, IdChip, MethodBadge, Money, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
+import { orderNumber } from "../../ui/orderNumber.js"
 import { useApiList } from "../../lib/apiList.js"
 import { apiDelete, apiPost, sessionStoreId } from "../../lib/http.js"
 import { LOCATIONS_FILTER, compact, useRefreshAll } from "./common.jsx"
@@ -207,13 +208,15 @@ function CancelButton({ onClick }) {
 
 // ---------------------------------------------------------------- Khata
 
+const saleNumber = (row) => orderNumber({ id: row.order_number, client_local_id: row.order_local_id })
+
 /** What a ledger entry is, in words. */
 function entryTitle(row) {
   if (row.kind === "payment") return `Payment #${row.payment_number}`
   if (row.kind === "payment_cancel") return "Payment cancelled"
   if (row.kind === "debt_adjustment") return "Udhaar corrected"
   if (row.kind === "paid_adjustment") return "Paid amount corrected"
-  if (row.order_number != null) return row.entry_type === "debit" ? `Sale #${row.order_number}` : `Returned from sale #${row.order_number}`
+  if (row.order_number != null) return row.entry_type === "debit" ? `Sale ${saleNumber(row)}` : `Returned from sale ${saleNumber(row)}`
   return row.entry_type === "debit" ? "Udhaar added" : "Udhaar paid"
 }
 

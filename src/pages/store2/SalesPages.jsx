@@ -4,8 +4,9 @@ import { ListPage } from "../../ui/ListPage.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { useApiOne } from "../../lib/apiList.js"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable, TotalRow } from "../../ui/Detail.jsx"
-import { Badge, DateCell, IdChip, MethodBadge, Money, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
+import { Badge, DateCell, IdChip, MethodBadge, Money, OrderNumber, Pill, PersonCell, ProductCell, dateTime, money, qty, useRowFromList } from "../../ui/cells.jsx"
 import { PAYMENT_METHOD_OPTIONS } from "../../ui/format.js"
+import { orderNumber } from "../../ui/orderNumber.js"
 import { chargedRate } from "../../ui/taxText.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { LOCATIONS_FILTER } from "./common.jsx"
@@ -40,7 +41,7 @@ function OrderBadges({ order, withPaid = false }) {
 export function OrdersListPage() {
   const navigate = useNavigate()
   const columns = [
-    { key: "id", header: "Order #", render: (row) => <IdChip value={row.id} /> },
+    { key: "id", header: "Order #", render: (row) => <OrderNumber row={row} /> },
     { key: "placed_at", header: "Date", render: (row) => <DateCell value={row.placed_at} /> },
     { key: "staff", header: "Cashier", render: (row) => <PersonCell person={row.staff} /> },
     { key: "total_items", header: "Total Items", align: "center", render: (row) => <span className="font-semibold tabular-nums">{row.total_items}</span> },
@@ -63,6 +64,7 @@ export function OrdersListPage() {
       description="Every sale of the store, newest first. Open an order for its items, payments, transactions and refunds."
       path="/api/v1/orders/lists"
       columns={columns}
+      search={{ param: "q", placeholder: "Order #, e.g. 8BFAE7" }}
       filters={[
         { key: "status", label: "Status", type: "select", options: ORDER_STATUS },
         LOCATIONS_FILTER,
@@ -164,7 +166,7 @@ export function OrderDetailPage() {
             <PageHeader
               back={<BackLink to="/orders" label="Orders History" />}
               section="Order"
-              title={`Order #${order.id}`}
+              title={`Order ${orderNumber(order)}`}
               description={`${dateTime(order.placed_at)} · ${order.location?.name || ""}`}
               actions={
                 <span className="flex flex-wrap gap-2">
@@ -190,7 +192,9 @@ export function OrderDetailPage() {
                     ["Batch", order.batch ? `#${order.batch.id} · ${order.batch.status}` : null],
                     ["Location", order.location?.name],
                     ["Receipt #", order.receiptId],
-                    ["Till id", order.client_local_id],
+                    ["Order number", order.client_local_id ? <span key="n" className="break-all font-mono text-xs">{order.client_local_id}</span> : null],
+                    ["Server #", order.id],
+                    ["Till (device)", order.device_uid ? <span key="d" className="break-all font-mono text-xs">{order.device_uid}</span> : null],
                     ["Payment method", order.payment_method],
                     ["Paid", money(order.amount_paid)],
                     ["Change", money(order.change_due)],
@@ -240,7 +244,7 @@ export function OrderDetailPage() {
               <DetailCard title="Transactions" icon={Hash}>
                 <MiniTable
                   columns={[
-                    { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
+                    { key: "id", header: "#", render: (row) => <OrderNumber row={row} /> },
                     { key: "method", header: "Method", render: (row) => <MethodBadge method={row.method} /> },
                     { key: "amount", header: "Amount", align: "right", render: (row) => <Money value={row.amount} /> },
                     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
@@ -267,7 +271,7 @@ export function RefundsListPage() {
   const navigate = useNavigate()
   const columns = [
     { key: "id", header: "Refund #", render: (row) => <IdChip value={row.id} /> },
-    { key: "order", header: "Order #", render: (row) => (row.order ? <button type="button" onClick={(event) => { event.stopPropagation(); navigate(`/orders/${row.order.id}`) }} className="font-semibold text-brand-700 hover:underline">#{row.order.id}</button> : "—") },
+    { key: "order", header: "Order #", render: (row) => (row.order ? <button type="button" onClick={(event) => { event.stopPropagation(); navigate(`/orders/${row.order.id}`) }} className="font-semibold text-brand-700 hover:underline" title={row.order.client_local_id || undefined}>{orderNumber(row.order)}</button> : "—") },
     { key: "refunded_at", header: "Date", render: (row) => <DateCell value={row.refunded_at} /> },
     { key: "refund_type", header: "Type", render: (row) => <Badge value={row.refund_type} /> },
     { key: "items", header: "Items", align: "center", render: (row) => row.refund_items?.length ?? 0 },
@@ -287,7 +291,7 @@ export function RefundsListPage() {
         { key: "type", label: "Type", type: "select", options: [{ value: "partial", label: "Partial" }, { value: "complete", label: "Complete" }] },
         LOCATIONS_FILTER,
         { key: "staffId", label: "Given back by", type: "staff" },
-        { key: "orderId", label: "Order #", type: "number", placeholder: "e.g. 3" },
+        { key: "orderId", label: "Order #", type: "text", placeholder: "e.g. 8BFAE7" },
         { key: "batchId", label: "Batch #", type: "number", placeholder: "e.g. 1" },
       ]}
       dateRange
@@ -315,7 +319,7 @@ export function RefundDetailPage() {
             back={<BackLink to="/refunds" label="Refunds" />}
             section="Refund"
             title={`Refund #${data.id}`}
-            description={`${dateTime(data.refunded_at)} · Order #${data.order?.id} · ${data.reason || ""}`}
+            description={`${dateTime(data.refunded_at)} · Order ${orderNumber(data.order)} · ${data.reason || ""}`}
             actions={<span className="flex gap-2"><Badge value={data.refund_type} /><Badge value={data.order?.status} /></span>}
           />
           <StatCards
@@ -361,8 +365,8 @@ export function RefundDetailPage() {
 export function TransactionsListPage() {
   const navigate = useNavigate()
   const columns = [
-    { key: "id", header: "Transaction #", render: (row) => <IdChip value={row.id} /> },
-    { key: "order", header: "Order #", render: (row) => (row.order ? <span className="font-semibold text-brand-700">#{row.order.id}</span> : "—") },
+    { key: "id", header: "Transaction #", render: (row) => <OrderNumber row={row} /> },
+    { key: "order", header: "Order #", render: (row) => (row.order ? <span className="font-semibold text-brand-700" title={row.order.client_local_id || undefined}>{orderNumber(row.order)}</span> : "—") },
     { key: "paid_at", header: "Date", render: (row) => <DateCell value={row.paid_at} /> },
     { key: "method", header: "Method", render: (row) => <MethodBadge method={row.method} /> },
     { key: "amount", header: "Amount", align: "right", render: (row) => <Money value={row.amount} currency={row.currency} /> },
@@ -380,7 +384,7 @@ export function TransactionsListPage() {
         { key: "method", label: "Method", type: "select", options: PAYMENT_METHOD_OPTIONS.filter((option) => option.value !== "mixed") },
         { key: "status", label: "Status", type: "select", options: [{ value: "success", label: "Success" }, { value: "initiated", label: "Initiated" }, { value: "failed", label: "Failed" }] },
         LOCATIONS_FILTER,
-        { key: "orderId", label: "Order #", type: "number", placeholder: "e.g. 3" },
+        { key: "orderId", label: "Order #", type: "text", placeholder: "e.g. 8BFAE7" },
       ]}
       dateRange
       exportName="transactions"
@@ -403,7 +407,7 @@ export function TransactionDetailPage() {
     <DetailState query={query}>
       {(row) => (
         <section className="space-y-5">
-          <PageHeader back={<BackLink to="/transactions" label="Transactions" />} section="Transaction" title={`Transaction #${row.id}`} description={dateTime(row.paid_at)} actions={<Badge value={row.status} />} />
+          <PageHeader back={<BackLink to="/transactions" label="Transactions" />} section="Transaction" title={`Transaction ${orderNumber(row)}`} description={dateTime(row.paid_at)} actions={<Badge value={row.status} />} />
           <StatCards
             items={[
               { label: "Amount", value: money(row.amount), icon: Banknote },
@@ -411,11 +415,11 @@ export function TransactionDetailPage() {
                 ? { label: "Surcharge", value: money(row.surcharge_amount), icon: CreditCard, tone: "sky" }
                 : { label: "Tax in it", value: row.tax_amount == null ? "—" : money(row.tax_amount), icon: Receipt, tone: "sky" },
               { label: "Method", value: row.method, icon: Wallet, tone: "amber" },
-              { label: "Order", value: `#${row.order?.id ?? "—"}`, hint: row.order?.status, icon: ShoppingBag, tone: "violet" },
+              { label: "Order", value: orderNumber(row.order), hint: row.order?.status, icon: ShoppingBag, tone: "violet" },
             ]}
           />
           <DetailCard title="Details" icon={Hash}>
-            <KeyValues items={[["Transaction #", row.id], ["Order #", row.order?.id], ["Order status", row.order?.status], ["Location", row.location?.name], ["Method", <MethodBadge key="m" method={row.method} />], ["Amount", money(row.amount)], ["Tax in it", row.tax_amount == null ? null : money(row.tax_amount)], ...(Number(row.surcharge_amount) ? [["Surcharge", money(row.surcharge_amount)]] : []), ["Currency", row.currency], ["Status", <Badge key="s" value={row.status} />], ["Reference", row.reference], ["Paid at", dateTime(row.paid_at)]]} />
+            <KeyValues items={[["Transaction number", row.client_local_id], ["Server #", row.id], ["Order number", row.order?.client_local_id || row.order?.id], ["Order status", row.order?.status], ["Location", row.location?.name], ["Method", <MethodBadge key="m" method={row.method} />], ["Amount", money(row.amount)], ["Tax in it", row.tax_amount == null ? null : money(row.tax_amount)], ...(Number(row.surcharge_amount) ? [["Surcharge", money(row.surcharge_amount)]] : []), ["Currency", row.currency], ["Status", <Badge key="s" value={row.status} />], ["Reference", row.reference], ["Paid at", dateTime(row.paid_at)]]} />
           </DetailCard>
         </section>
       )}

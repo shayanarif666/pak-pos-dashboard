@@ -9,6 +9,7 @@ import { useApiList } from "../../lib/apiList.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { DateCell, IdChip, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
+import { orderNumber } from "../../ui/orderNumber.js"
 import { LOCATIONS_FILTER, useBulkPatch, usePost, useRemove } from "./common.jsx"
 
 const PATH = "/api/v1/cash-movements"
@@ -61,10 +62,10 @@ function wordsOf(row) {
       party,
       row.cash_given != null ? `${money(row.cash_given)} given, ${money(row.change_given)} change` : null,
     ]
-    return [`Order #${row.order?.id}`, details.filter(Boolean).join(" · ")]
+    return [`Order ${orderNumber(row.order)}`, details.filter(Boolean).join(" · ")]
   }
-  if (row.type === "refund") return [`Refund #${row.number} of order #${row.order?.id}`, row.reason]
-  if (row.type === "void") return [`Order #${row.order?.id} voided`, [row.reason, row.drawer == null ? "After its batch was closed" : null].filter(Boolean).join(" · ")]
+  if (row.type === "refund") return [`Refund #${row.number} of order ${orderNumber(row.order)}`, row.reason]
+  if (row.type === "void") return [`Order ${orderNumber(row.order)} voided`, [row.reason, row.drawer == null ? "After its batch was closed" : null].filter(Boolean).join(" · ")]
   if (row.type === "udhaar") return [party || "Customer", row.reason]
   const hands = row.movement?.from_user || row.movement?.to_user ? `${row.movement.from_user?.name || "—"} → ${row.movement.to_user?.name || "—"}` : null
   return [row.reason, [party ? `${PARTY_LABEL[row.party.type] || ""}: ${party}` : null, hands].filter(Boolean).join(" · ")]

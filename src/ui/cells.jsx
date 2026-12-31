@@ -1,3 +1,4 @@
+import { orderNumber } from "./orderNumber.js"
 import { useLocation } from "react-router-dom"
 import { useApiList } from "../lib/apiList.js"
 import { formatCurrency, formatNumber } from "./Currency.jsx"
@@ -30,6 +31,13 @@ export const IdChip = ({ value, prefix = "#" }) => (
   <span className="font-mono text-xs font-medium tabular-nums text-slate-500">
     {prefix}
     {value ?? "—"}
+  </span>
+)
+
+/** The number of a sale or a transaction, as on its receipt; the whole till number shows on hover. */
+export const OrderNumber = ({ row }) => (
+  <span title={row?.client_local_id || undefined} className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-slate-700">
+    {orderNumber(row)}
   </span>
 )
 
