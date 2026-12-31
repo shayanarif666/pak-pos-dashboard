@@ -45,7 +45,7 @@ export function DiscountDetailPage() {
           </DetailCard>
           {type === "bulk" ? (
             <DetailCard title="Tiers" icon={Layers}>
-              <MiniTable rowKey={(row, index) => index} columns={[{ key: "min_qty", header: "From qty", render: (row) => `${row.min_qty}+` }, { key: "discount_type", header: "Type" }, { key: "discount_value", header: "Off per unit", align: "right", render: (row) => valueText(row.discount_type, row.discount_value) }]} rows={discount.tiers} />
+              <MiniTable rowKey={(row, index) => index} columns={[{ key: "min_qty", header: "From qty", render: (row) => `${row.min_qty}+` }, { key: "discount_type", header: "Type" }, { key: "discount_value", header: "Off the total", align: "right", render: (row) => valueText(row.discount_type, row.discount_value) }]} rows={discount.tiers} />
             </DetailCard>
           ) : null}
           {type === "bundle" ? (
