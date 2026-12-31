@@ -190,10 +190,31 @@ function taxesError(taxes, label) {
   return ""
 }
 
-function discountError(row, noValue, tooHigh) {
-  if (!(Number(row.discount_value) > 0)) return noValue
-  return row.discount_type === "percentage" && Number(row.discount_value) > 100 ? tooHigh : ""
+/**
+ * What is wrong with a discount's value, or "": a percentage over 100, or a fixed amount above a price
+ * it is taken off. rows = what it is taken off: the product, one variant, or the variants that take the
+ * product's. A fixed amount is per unit, so a pack takes it off once for each unit in it.
+ */
+export function discountValueError(discount, rows = [discount]) {
+  const value = Number(discount.discount_value)
+  if (!discount.discount_type || !(value > 0)) return ""
+  if (discount.discount_type === "percentage") return value > 100 ? "A discount percentage cannot be over 100." : ""
+  for (const row of rows) {
+    const kind = appliesTo({ ...row, discount_applies_to: discount.discount_applies_to })
+    const pack = Number(row.pack_price) / Number(row.pack_size)
+    const prices = [
+      row.is_pack_product && ["all", "pack"].includes(kind) && pack > 0 && ["pack price per unit", pack],
+      (!row.is_pack_product || row.sell_loose) && kind !== "pack" && Number(row.price) > 0 && ["price", Number(row.price)],
+    ].filter(Boolean)
+    for (const [label, price] of prices) {
+      if (value > price) return `The discount cannot be more than the ${label}${row.name ? ` of ${row.name}` : ""} (${formatCurrency(price)}).`
+    }
+  }
+  return ""
 }
+
+/** What the product's own discount is taken off: with variants, the ones without a discount of their own. */
+export const productDiscountRows = (form) => (form.variants.length ? form.variants.filter((row) => !row.has_discount) : [form])
 
 /** Checks the form; returns an error message or "". */
 export function productFormError(form) {
@@ -221,8 +242,9 @@ export function productFormError(form) {
         if (problem) return problem
       }
       if (row.has_discount) {
-        const problem = discountError(row, `${label}: enter its discount value, or turn its discount off.`, `${label}: a discount percentage cannot be over 100.`)
-        if (problem) return problem
+        if (!(Number(row.discount_value) > 0)) return `${label}: enter its discount value, or turn its discount off.`
+        const problem = discountValueError(row)
+        if (problem) return `${label}: ${problem}`
       }
     }
   } else if (!form.barcode.trim()) {
@@ -241,7 +263,7 @@ export function productFormError(form) {
   }
   return (
     taxesError(form.taxes, "Tax") ||
-    (form.discount_type ? discountError(form, "Enter the discount value, or press Clear discount.", "A discount percentage cannot be over 100.") : "")
+    (form.discount_type && !(Number(form.discount_value) > 0) ? "Enter the discount value, or press Clear discount." : discountValueError(form, productDiscountRows(form)))
   )
 }
 

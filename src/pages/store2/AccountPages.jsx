@@ -288,6 +288,9 @@ function OldSurcharges() {
 }
 
 export function TaxesPage() {
+  // Only the store admin sets the taxes; a manager reads them.
+  const { user } = useAuth()
+  const canEdit = user?.role === "store_admin"
   const [form, setForm] = useState(null)
   const remove = useRemove()
   const post = usePost()
@@ -307,10 +310,10 @@ export function TaxesPage() {
     { key: "type", header: "Type", render: (row) => <Pill tone={row.type === "fixed" ? "amber" : "indigo"} dot={false}>{row.type}</Pill> },
     { key: "scope", header: "Applies to", render: (row) => (row.product_scope === "selected" ? (row.product_ids?.length ? `${row.product_ids.length} product${row.product_ids.length === 1 ? "" : "s"}` : <Pill tone="zinc" dot={false}>No products</Pill>) : <Pill tone="emerald" dot={false}>All products</Pill>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
-    actionsColumn((row) => ({
+    ...(canEdit ? [actionsColumn((row) => ({
       onEdit: () => setForm({ id: row.id, scope: row.product_scope, products: (row.product_ids || []).length, initial: taxForm(row) }),
       onDelete: () => remove(`/api/v1/taxes/${row.id}`, `tax ${row.name}`),
-    })),
+    }))] : []),
   ]
   return (
     <>
@@ -318,11 +321,11 @@ export function TaxesPage() {
       <ListPage
         section="Settings"
         title="Taxes"
-        description="The store taxes charged on sales. A tax can have another rate for each payment method; only one rate is charged, the one of the method that pays."
+        description={`The store taxes charged on sales. A tax can have another rate for each payment method; only one rate is charged, the one of the method that pays.${canEdit ? "" : " Only the store admin can change them."}`}
         path="/api/v1/taxes"
         columns={columns}
         exportName="taxes"
-        actions={<Button onClick={() => setForm({ id: null, initial: { type: "percentage", all_products: true, is_active: true } })}><Plus className="h-4 w-4" /> Add Tax</Button>}
+        actions={!canEdit ? null : <Button onClick={() => setForm({ id: null, initial: { type: "percentage", all_products: true, is_active: true } })}><Plus className="h-4 w-4" /> Add Tax</Button>}
         kpis={({ rows }) => [
           { label: "Taxes", value: rows.length, icon: Percent },
           { label: "Active", value: rows.filter((row) => row.is_active).length, icon: Percent, tone: "teal" },

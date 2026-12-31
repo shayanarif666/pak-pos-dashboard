@@ -538,7 +538,8 @@ export function StaffListPage() {
           checkPin(values.pin, form.initial.pin, "The PIN")
           if (needsPassword(values) && String(values.password).length < 6) throw new Error("The password needs at least 6 characters")
           if (form.id) {
-            const body = { ...(needsPassword(values) ? { password: values.password } : {}), ...compact({ name: values.name, email: values.email, phone: values.phone, role: values.role, pin: values.pin }), locationId: Number(values.locationId), isActive: Boolean(values.is_active) }
+            // Only what was changed: an emptied phone is sent as null (removed), and a manager, who may not change a role, sends none.
+            const body = { ...(needsPassword(values) ? { password: values.password } : {}), ...changed(values, form.initial, ["name", "email", "phone", "role"]), ...compact({ pin: values.pin }), locationId: Number(values.locationId), isActive: Boolean(values.is_active) }
             return patch("/api/v1/staff/bulk", { id: form.id, ...body }, "Staff member updated")
           }
           const { password, ...rest } = values

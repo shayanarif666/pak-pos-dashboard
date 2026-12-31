@@ -15,11 +15,13 @@ import { generateBarcode } from "../../features/catalog/barcode.js"
 import {
   PRODUCT_UNITS,
   discountAppliesToOptions,
+  discountValueError,
   emptyOpeningStock,
   packTotal,
   emptyProductForm,
   emptyTax,
   emptyVariant,
+  productDiscountRows,
   productFormError,
   productPayload,
   productToForm,
@@ -242,8 +244,8 @@ function TaxRows({ taxes, onChange }) {
 
 const NO_DISCOUNT = { discount_type: "", discount_value: "", discount_name: "", discount_applies_to: "all" }
 
-/** A product's or a variant's discount. row = its values; noneLabel: the type can be left at none. */
-function DiscountFields({ row, onChange, noneLabel = null }) {
+/** A product's or a variant's discount. row = its values; rows: what it is taken off, when not row itself; noneLabel: the type can be left at none. */
+function DiscountFields({ row, rows, onChange, noneLabel = null }) {
   const options = discountAppliesToOptions(row)
   return (
     <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
@@ -254,7 +256,7 @@ function DiscountFields({ row, onChange, noneLabel = null }) {
       </Select>
       {row.discount_type ? (
         <>
-          <Input label={row.discount_type === "percentage" ? "Discount (%)" : `Discount (${currencySymbol()})`} type="number" min="0" step="0.01" required value={row.discount_value} onChange={(e) => onChange("discount_value", e.target.value)} />
+          <Input label={row.discount_type === "percentage" ? "Discount (%)" : `Discount (${currencySymbol()})`} type="number" min="0" max={row.discount_type === "percentage" ? 100 : undefined} step="0.01" required error={discountValueError(row, rows)} value={row.discount_value} onChange={(e) => onChange("discount_value", e.target.value)} />
           <Input label="Discount name (optional)" value={row.discount_name} onChange={(e) => onChange("discount_name", e.target.value)} placeholder="Eid special" />
           {options.length > 1 ? (
             <Select label="Discount applies to" value={options.some((option) => option.value === row.discount_applies_to) ? row.discount_applies_to : "all"} onChange={(e) => onChange("discount_applies_to", e.target.value)}>
@@ -725,7 +727,7 @@ export function ProductFormPage() {
           description={hasVariants ? "Optional. Taken off every variant without a discount of its own. Category and order discounts are separate." : "Optional. Category and order discounts are separate."}
           actions={<ClearButton label="Clear discount" show={Boolean(form.discount_type)} onClick={() => setForm((current) => ({ ...current, ...NO_DISCOUNT }))} />}
         >
-          <DiscountFields row={form} onChange={patch} noneLabel="No discount" />
+          <DiscountFields row={form} rows={productDiscountRows(form)} onChange={patch} noneLabel="No discount" />
         </FormSection>
 
         <FormSection

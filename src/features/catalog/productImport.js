@@ -72,7 +72,20 @@ export const stockLocationOf = (fieldKey) => (String(fieldKey || "").startsWith(
 
 const STOCK_WORDS = ["stock", "qty", "quantity", "opening", "maal", "inventory", "balance"]
 
-/** The header row: of the first 30 rows, the one whose cells match the most field names. */
+/** The "header row" of a sheet that has none: its first row is already a product. */
+export const NO_HEADER = -1
+
+const isNumberCell = (cell) => Number.isFinite(parseAmount(cell))
+
+/** The column names of a sheet: the header row's cells, or "Column 1", "Column 2"… when it has none. */
+export function sheetHeaders(rows, headerRow) {
+  return headerRow === NO_HEADER ? (rows[0] || []).map((_, index) => `Column ${index + 1}`) : rows[headerRow] || []
+}
+
+/**
+ * The header row: of the first 30 rows, the one whose cells match the most field names. NO_HEADER when
+ * none does and the sheet starts with a row that holds a number (a price, a barcode), so with a product.
+ */
 export function detectHeaderRow(rows) {
   let best = 0
   let bestScore = 0
@@ -84,18 +97,44 @@ export function detectHeaderRow(rows) {
     }
     // The product name column counts double: a title row ("ABC Traders — Stock list") matches nothing.
     const score = keys.size + (keys.has("title") ? 1 : 0)
+    // One match beside a number is a product row ("Tea | 100 | active"), not column names.
+    if (keys.size < 2 && rows[r].some(isNumberCell)) continue
     if (score > bestScore) {
       best = r
       bestScore = score
     }
   }
+  if (!bestScore && (rows.find((row) => row.some((cell) => clean(cell))) || []).some(isNumberCell)) return NO_HEADER
   return best
+}
+
+/*
+ * Words that make a header about something else, though it holds a field's name: "Shelf Location" is no
+ * branch, "Tax Invoice No" no tax, "Sale Qty Last Month" no stock. OTHER_WORDS count for every field,
+ * OTHER_WORDS_OF for that field (or for a stock column of one location).
+ */
+const wordSet = (text) => new Set(text.split(" "))
+const OTHER_WORDS = wordSet("rack shelf bin aisle invoice bill voucher receipt order ordered po supplier vendor customer client company manufacturer brand employee staff user by last previous old past month week year day date time phone mobile address email remarks remark note notes value margin profit")
+const OTHER_WORDS_OF = {
+  stock: wordSet("sale sales sold purchase purchased return returned min minimum max maximum damage damaged"),
+  selling_price: wordSet("total amount"),
+  cost_price: wordSet("total amount"),
+  tax: wordSet("amount no number id total"),
+  discount: wordSet("name type total"),
+  sku: wordSet("hs hsn category tax branch location zip postal store"),
+  status: wordSet("stock payment tax"),
+}
+/** Is the header about the field? key = the normalized header, own = its words that name the field. */
+function fitsField(key, own, field) {
+  const ownWords = new Set(own.split(" "))
+  return !key.split(" ").some((word) => !ownWords.has(word) && (OTHER_WORDS.has(word) || OTHER_WORDS_OF[field]?.has(word)))
 }
 
 /**
  * Header → field for every column: an exact alias first, then a header that holds an alias as whole
- * words ("Retail Price Rs" → selling price); a header naming a location with a stock word (or the
- * location name alone) → that location's stock. A field is given to one column only.
+ * words ("Retail Price Rs" → selling price) and no word that makes it something else ("Price Last
+ * Year"); a header naming a location with a stock word (or the location name alone) → that location's
+ * stock. A field is given to one column only.
  */
 export function autoMap(headers, locations = []) {
   const mapping = headers.map(() => "")
@@ -114,22 +153,58 @@ export function autoMap(headers, locations = []) {
     const words = ` ${key} `
     const location = locationNames.find((entry) => words.includes(` ${entry.key} `))
     if (location && (key === location.key || STOCK_WORDS.some((word) => words.includes(` ${word} `)))) {
-      if (!used.has(stockAt(location.id))) {
+      if (!used.has(stockAt(location.id)) && fitsField(key, location.key, "stock")) {
         mapping[index] = stockAt(location.id)
         used.add(stockAt(location.id))
       }
-      return
     }
+  })
+  // One column per branch: another "… Qty" is then a branch this store does not have, not its stock.
+  const perBranch = mapping.some((field) => stockLocationOf(field))
+  keys.forEach((key, index) => {
+    if (mapping[index] || !key) return
+    const words = ` ${key} `
     let match = ""
     for (const [alias, field] of ALIAS_INDEX) {
-      if (used.has(field) || alias.length < 3) continue
-      if (words.includes(` ${alias} `) && alias.length > match.length) match = alias
+      if (used.has(field) || alias.length < 3 || (perBranch && field === "stock")) continue
+      if (words.includes(` ${alias} `) && alias.length > match.length && fitsField(key, alias, field)) match = alias
     }
     if (match) {
       mapping[index] = ALIAS_INDEX.get(match)
       used.add(mapping[index])
     }
   })
+  return mapping
+}
+
+/**
+ * The columns of a sheet without column names, by their values: the text column with the most different
+ * values is the name, 8 to 14 digits are a barcode, and a single number column is the price. With more
+ * number columns nothing tells cost, price and stock apart: the user picks them.
+ */
+export function guessMap(rows) {
+  const sample = rows.filter((row) => row.some((value) => clean(value))).slice(0, 200)
+  const mapping = (rows[0] || []).map(() => "")
+  const numbers = []
+  let name = -1
+  let most = 0
+  mapping.forEach((_, index) => {
+    const values = sample.map((row) => clean(row[index])).filter(Boolean)
+    if (!values.length) return
+    const mostly = (test) => values.filter(test).length > values.length / 2
+    if (mostly((value) => /^\d{8,14}$/.test(value))) {
+      if (!mapping.includes("barcode")) mapping[index] = "barcode"
+    } else if (mostly(isNumberCell)) numbers.push(index)
+    else if (mostly((value) => /\p{L}/u.test(value))) {
+      const different = new Set(values.map(normalize)).size
+      if (different > most) {
+        name = index
+        most = different
+      }
+    }
+  })
+  if (name >= 0) mapping[name] = "title"
+  if (numbers.length === 1) mapping[numbers[0]] = "selling_price"
   return mapping
 }
 
@@ -164,7 +239,48 @@ function moneySigns() {
 }
 
 /**
- * A money / qty cell → a number: "Rs. 1,200/-", "PKR 99.50", "1 200", "(50)" (= −50).
+ * "1,200.50" → "1200.50", with either sign as the decimal one ("1.200,50"), and the thousands also in
+ * lakhs ("1,20,000"). A lone comma before three digits is a thousands comma ("1,200"), before one or two
+ * a decimal one ("12,5"); a lone dot is always the decimal point. "" when the signs make no number.
+ */
+function plainNumber(text) {
+  const comma = text.lastIndexOf(",")
+  const dot = text.lastIndexOf(".")
+  if (comma < 0 && text.indexOf(".") === dot) return text
+  const sign = /^[+-]/.test(text) ? text[0] : ""
+  const digits = text.slice(sign.length)
+  const thousands = (part, mark) => {
+    const groups = part.split(mark)
+    const good = /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1, -1).every((group) => /^\d{2,3}$/.test(group)) && /^\d{3}$/.test(groups[groups.length - 1])
+    return groups.length === 1 ? part : good ? groups.join("") : null
+  }
+  if (comma >= 0 && dot >= 0) {
+    const [mark, point] = comma > dot ? [".", ","] : [",", "."]
+    const parts = digits.split(point)
+    const whole = parts.length === 2 ? thousands(parts[0], mark) : null
+    return whole === null || !/^\d*$/.test(parts[1]) ? "" : `${sign}${whole}.${parts[1]}`
+  }
+  const whole = thousands(digits, comma >= 0 ? "," : ".")
+  if (whole !== null) return `${sign}${whole}`
+  return /^\d+,\d{1,3}$/.test(digits) ? `${sign}${digits.replace(",", ".")}` : ""
+}
+
+/** The cell without its currency, spaces, "/-" and "%": what is left should be a number. */
+const amountText = (text) =>
+  text
+    .replace(/\/-$/, "")
+    .replace(moneySigns(), "")
+    .replace(/[\s']/g, "")
+    .replace(/%$/, "")
+
+/** Is the comma of this cell read as the decimal point ("12,5", "1.200,00")? Then the user is told. */
+const hasDecimalComma = (value) => {
+  const text = amountText(clean(value))
+  return text.includes(",") && plainNumber(text).includes(".") && text.lastIndexOf(",") > text.lastIndexOf(".")
+}
+
+/**
+ * A money / qty cell → a number: "Rs. 1,200/-", "PKR 99.50", "1 200", "12,5" (= 12.5), "(50)" (= −50).
  * Returns null for a blank cell and NaN when it holds no number.
  */
 export function parseAmount(value) {
@@ -175,11 +291,7 @@ export function parseAmount(value) {
     negative = true
     text = text.slice(1, -1)
   }
-  text = text
-    .replace(/\/-$/, "")
-    .replace(moneySigns(), "")
-    .replace(/[,\s']/g, "")
-  if (text.endsWith("%")) text = text.slice(0, -1)
+  text = plainNumber(amountText(text))
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(text)) return Number.NaN
   const number = Number(text)
   return negative ? -number : number
@@ -309,7 +421,7 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     defaultCategory: DEFAULT_CATEGORY,
     ...options,
   }
-  const headers = rows[headerRow] || []
+  const headers = headerRow === NO_HEADER ? [] : rows[headerRow] || []
   const columnOf = {}
   const stockColumns = []
   mapping.forEach((field, index) => {
@@ -341,10 +453,12 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
   const existingByBarcode = new Map()
   const existingBySku = new Map()
   const existingByTitle = new Map()
+  const sameTitle = new Map() // title key → how many products have it
   for (const product of products) {
     const own = { product, variant: null }
     if (product.barcode) existingByBarcode.set(String(product.barcode).toLowerCase(), own)
     if (product.sku) existingBySku.set(String(product.sku).toLowerCase(), own)
+    sameTitle.set(keyOf(product.title), (sameTitle.get(keyOf(product.title)) || 0) + 1)
     if (!existingByTitle.has(keyOf(product.title))) existingByTitle.set(keyOf(product.title), product)
     for (const variant of product.variants || []) {
       const entry = { product, variant }
@@ -386,6 +500,9 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     lines.push(line)
     const error = (text) => line.errors.push(text)
     const warn = (text) => line.warnings.push(text)
+    const warnComma = (label, text, value) => {
+      if (hasDecimalComma(text)) warn(`${label} "${text}" read as ${value}`)
+    }
 
     // Name
     if (!title) error("Product name is empty")
@@ -414,16 +531,18 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
         error(`${label} cannot be below 0 (${value})`)
         return null
       }
+      if (value != null) warnComma(label, cell(row, field), round(value, 2))
       return value == null ? null : round(value, 2)
     }
     const selling = amount("selling_price", "Selling price", { strict: true })
     let cost = amount("cost_price", "Cost price")
     // "12", "12 pcs", "12 x 250ml" → 12.
-    const packText = cell(row, "pack_size").replace(/,/g, "")
+    const packText = cell(row, "pack_size")
+    const packNumber = parseAmount(packText)
     const packSizeRaw = !packText
       ? null
-      : /^\d+(\.\d+)?$/.test(packText)
-        ? Number(packText)
+      : packNumber > 0
+        ? packNumber
         : Number(/^(\d+)\s*(x|pcs|pc|pieces|units|nos|\*|×)/i.exec(packText)?.[1] ?? Number.NaN)
     const packPrice = amount("pack_price", "Pack price")
     let packCost = amount("pack_cost", "Pack cost")
@@ -514,6 +633,7 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
       if (value == null) return
       if (Number.isNaN(value)) return warn(`${label} "${text}" is not a number — no stock added`)
       if (!location) return warn(`${label}: there is no location to put the stock at — no stock added`)
+      warnComma(label, text, round(value, 3))
       let qty = value
       if (qty < 0) {
         warn(`${label} ${qty} is below 0 — set to 0`)
@@ -527,7 +647,8 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     let rowLocation = defaultLocation
     if (locationText) {
       rowLocation = locationByName.get(keyOf(locationText)) || null
-      if (!rowLocation) warn(`Location "${locationText}" is not one of your locations — this row's stock was not added`)
+      // Only the Stock column goes to the row's own location; a "Stock at …" column has its own.
+      if (!rowLocation && parseAmount(cell(row, "stock"))) warn(`Location "${locationText}" is not one of your locations — the stock of ${cell(row, "stock")} in the "${clean(headers[columnOf.stock]) || "Stock"}" column was not added`)
     }
     line.locationKey = locationText ? keyOf(locationText) : ""
     if (columnOf.stock !== undefined && (rowLocation || !locationText)) addStock(rowLocation, cell(row, "stock"), "Stock")
@@ -543,6 +664,7 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     else if (taxValue != null && taxValue > 0) {
       // A cell formatted as % holds 0.18 for 18%.
       const percent = taxValue < 1 && !cell(row, "tax").includes("%") ? round(taxValue * 100, 2) : taxValue
+      warnComma("Tax", cell(row, "tax"), percent)
       if (percent > 100) warn(`Tax ${percent}% is above 100% — no tax added`)
       else line.tax = { name: taxName(headers[columnOf.tax]), type: "percentage", value: percent }
     }
@@ -552,8 +674,9 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
     else if (discountValue != null && discountValue > 0) {
       const type = discountText.includes("%") ? "percentage" : moneySigns().test(discountText) ? "fixed" : opts.discountType
       const value = type === "percentage" && discountValue < 1 && !discountText.includes("%") ? round(discountValue * 100, 2) : discountValue
+      warnComma("Discount", discountText, value)
       if (type === "percentage" && value > 100) warn(`Discount ${value}% is above 100% — no discount added`)
-      else if (type === "fixed" && selling != null && value >= selling) warn(`Discount ${withSymbol(String(value))} is not below the price — no discount added`)
+      else if (type === "fixed" && value >= (pack && !pack.sellLoose ? pack.price / pack.size : selling ?? Infinity)) warn(`Discount ${withSymbol(String(value))} is not below the price — no discount added`)
       else line.discount = { type, value }
     }
     line.description = cell(row, "description") || null
@@ -724,14 +847,35 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
 
   // Single products
   for (const line of singles) {
-    const hit = findExisting(line)
+    // Same name as a product already in the store, and nothing (barcode / SKU) to tell them apart:
+    // most likely the same product uploaded again.
+    const sameName = !line.barcode && !line.sku && existingByTitle.get(keyOf(line.title))
+    const hit = findExisting(line) || (sameName ? { product: sameName, variant: null, by: "name" } : null)
     if (hit) {
       if (opts.existing !== "update") {
         skip(line, hit)
         continue
       }
+      // The name alone does not say which one is meant: nothing is changed by a guess.
+      const unclear =
+        hit.by !== "name"
+          ? ""
+          : sameTitle.get(keyOf(line.title)) > 1
+            ? `${sameTitle.get(keyOf(line.title))} products in your store have this name — add the barcode or SKU of the one to update`
+            : hit.product.has_variants
+              ? `${existingLabel(hit)} has variants — add a Variant column, or their barcodes, to update them`
+              : ""
+      if (unclear) {
+        line.status = "error"
+        line.errors.push(unclear)
+        continue
+      }
       // A category is changed only when the sheet has a category column.
       const category = columnOf.category !== undefined && !hit.variant ? categoryFor(line) : {}
+      const target = hit.variant || hit.product
+      if (target.is_pack_product && !target.sell_loose && !line.pack && line.selling != null) {
+        line.warnings.push("Sold only in packs: its price is not changed by this row — it needs the Pack size and Pack price columns")
+      }
       const fields = updateFields(line, category.ref ?? null, { variant: Boolean(hit.variant) })
       if (hit.variant) {
         if (columnOf.title !== undefined && line.title && keyOf(line.title) !== keyOf(hit.product.title)) {
@@ -739,18 +883,11 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
         }
         patches.push({ kind: "update", lines: [line], categoryKeys: [], body: { id: hit.product.id, variants: [{ id: hit.variant.id, ...fields }] } })
       } else {
-        patches.push({ kind: "update", lines: [line], categoryKeys: category.newKey ? [category.newKey] : [], body: { id: hit.product.id, title: line.title, ...fields } })
+        patches.push({ kind: "update", lines: [line], categoryKeys: category.newKey ? [category.newKey] : [], body: { id: hit.product.id, ...(hit.by === "name" ? {} : { title: line.title }), ...fields } })
       }
       line.status = "update"
       line.existing = hit
       line.message = `Updates ${existingLabel(hit)} (same ${hit.by}); its stock is not changed — use the Stock page for that`
-      continue
-    }
-    // Same name as a product already in the store, and nothing (barcode / SKU) to tell them apart:
-    // most likely the same product uploaded again.
-    const sameName = !line.barcode && !line.sku && existingByTitle.get(keyOf(line.title))
-    if (sameName) {
-      skip(line, { product: sameName, variant: null, by: "name" })
       continue
     }
     const category = categoryFor(line)
@@ -901,7 +1038,7 @@ export function buildImportPlan({ rows, headerRow, mapping, context, options }) 
       line.status = "error"
       line.message = line.errors.join("; ")
     }
-    if (line.costMissing && (line.status === "ready" || line.status === "update")) line.warnings.push("No cost price — set to 0 (profit reports will count the whole price as profit)")
+    if (line.costMissing && line.status === "ready") line.warnings.push("No cost price — set to 0 (profit reports will count the whole price as profit)")
   }
 
   const count = (status) => lines.filter((line) => line.status === status).length

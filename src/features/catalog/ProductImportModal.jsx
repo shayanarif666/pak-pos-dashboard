@@ -14,14 +14,17 @@ import {
   DEFAULT_CATEGORY,
   IMPORT_FIELDS,
   MAX_IMPORT_ROWS,
+  NO_HEADER,
   autoMap,
   buildImportPlan,
   detectHeaderRow,
   fieldLabel,
+  guessMap,
   loadImportContext,
   mappingProblems,
   reportTables,
   runImport,
+  sheetHeaders,
   stockAt,
   stockLocationOf,
   templateTables,
@@ -44,7 +47,8 @@ const RESULT = {
 const DONE_RESULT = { ...RESULT, ready: { tone: "emerald", label: "Imported" }, update: { tone: "sky", label: "Updated" }, error: { tone: "rose", label: "Not imported" } }
 
 // The column → field matching is remembered per set of headers, so the same sheet next month needs none.
-const mappingKey = (headers) => `productImport.mapping:${headers.map((header) => String(header).trim().toLowerCase()).join("|")}`
+// (mapping2: the matches kept before "Shelf Location", "Tax Invoice No"… were left out are not used.)
+const mappingKey = (headers) => `productImport.mapping2:${headers.map((header) => String(header).trim().toLowerCase()).join("|")}`
 function savedMapping(headers) {
   try {
     const saved = JSON.parse(window.localStorage.getItem(mappingKey(headers)) || "null")
@@ -59,6 +63,13 @@ function saveMapping(headers, mapping) {
   } catch {
     // Private window / storage off: only the convenience is lost.
   }
+}
+
+/** Column → field for a sheet: as matched last time, else by the column names, else (no names) by the values. */
+function mappingFor(rows, headerRow, locations) {
+  if (headerRow === NO_HEADER) return guessMap(rows)
+  const head = sheetHeaders(rows, headerRow)
+  return savedMapping(head) || autoMap(head, locations)
 }
 
 /**
@@ -120,7 +131,7 @@ export function ProductImportModal({ open, onClose, onImported }) {
   }, [running])
 
   const rows = useMemo(() => book?.sheets[sheetIndex]?.rows || [], [book, sheetIndex])
-  const headers = rows[headerRow] || []
+  const headers = useMemo(() => sheetHeaders(rows, headerRow), [rows, headerRow])
   const locations = context?.locations || []
 
   function applySheet(nextBook, index) {
@@ -128,8 +139,7 @@ export function ProductImportModal({ open, onClose, onImported }) {
     const header = detectHeaderRow(sheetRows)
     setSheetIndex(index)
     setHeaderRow(header)
-    const head = sheetRows[header] || []
-    setMapping(savedMapping(head) || autoMap(head, context?.locations || []))
+    setMapping(mappingFor(sheetRows, header, context?.locations || []))
   }
 
   async function pickFile(picked) {
@@ -166,7 +176,7 @@ export function ProductImportModal({ open, onClose, onImported }) {
 
   async function start() {
     if (!plan) return
-    saveMapping(headers, mapping)
+    if (headerRow !== NO_HEADER) saveMapping(headers, mapping)
     stopRef.current = false
     setStopping(false)
     setFinalPlan(plan)
@@ -218,11 +228,11 @@ export function ProductImportModal({ open, onClose, onImported }) {
               sheetIndex={sheetIndex}
               onSheet={(index) => applySheet(book, index)}
               rows={rows}
+              headers={headers}
               headerRow={headerRow}
               onHeaderRow={(index) => {
                 setHeaderRow(index)
-                const head = rows[index] || []
-                setMapping(savedMapping(head) || autoMap(head, locations))
+                setMapping(mappingFor(rows, index, locations))
               }}
               mapping={mapping}
               setMapping={setMapping}
@@ -375,8 +385,7 @@ function UploadStep({ reading, error, onFile, locations }) {
 
 // ---------------------------------------------------------------- 2. match columns
 
-function MapStep({ book, file, sheetIndex, onSheet, rows, headerRow, onHeaderRow, mapping, setMapping, locations, options, setOptions, hasStock, mapped, problems }) {
-  const headers = rows[headerRow] || []
+function MapStep({ book, file, sheetIndex, onSheet, rows, headers, headerRow, onHeaderRow, mapping, setMapping, locations, options, setOptions, hasStock, mapped, problems }) {
   const samples = (index) => {
     const out = []
     for (let r = headerRow + 1; r < rows.length && out.length < 3; r += 1) {
@@ -410,7 +419,8 @@ function MapStep({ book, file, sheetIndex, onSheet, rows, headerRow, onHeaderRow
             ))}
           </Select>
         ) : null}
-        <Select label="Column names are in row" value={headerRow} onChange={(event) => onHeaderRow(Number(event.target.value))} hint="The rows above it are skipped">
+        <Select label="Column names are in row" value={headerRow} onChange={(event) => onHeaderRow(Number(event.target.value))} hint={headerRow === NO_HEADER ? "Match each column by its first values below" : "The rows above it are skipped"}>
+          <option value={NO_HEADER}>No column names: row 1 is a product</option>
           {rows.slice(0, 30).map((row, index) => (
             <option key={index} value={index}>
               Row {index + 1}: {row.filter((value) => String(value).trim()).slice(0, 4).join(" · ").slice(0, 60) || "(empty)"}
