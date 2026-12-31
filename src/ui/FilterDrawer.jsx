@@ -11,6 +11,7 @@ import { useAuth } from "../auth/AuthContext.jsx"
  * A filter: { key, label, type, options?, param?, placeholder?, adminOnly? }
  *   type: select (one value) | multi (several, sent as a list: a,b) | text | number
  *         | locations (several locations, store admin only) | categories (several categories) | staff (one staff member)
+ *   allLabel: the text of "nothing picked" (default All)
  * values = { [key]: string | string[] }, plus from / to when dates are on.
  */
 
@@ -53,7 +54,7 @@ function FilterField({ filter, value, onChange }) {
   if (filter.type === "select" || filter.type === "staff") {
     return (
       <div className="flex flex-wrap gap-2">
-        <Chip active={!value} onClick={() => onChange("")}>Any</Chip>
+        <Chip active={!value} onClick={() => onChange("")}>{filter.allLabel || "All"}</Chip>
         {options.map((option) => <Chip key={option.value} active={String(value) === String(option.value)} onClick={() => onChange(String(option.value))}>{option.label}</Chip>)}
       </div>
     )

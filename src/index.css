@@ -403,6 +403,21 @@ select option {
 .ui-table tbody tr:last-child td {
   border-bottom: 0;
 }
+/* A wide table (reports): its first column stays in view while the others scroll under it. */
+.ui-table-pin tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--ui-surface);
+  border-right: 1px solid var(--ui-line-soft);
+}
+.ui-table-pin thead tr > :first-child {
+  z-index: 2;
+  background: var(--ui-raised);
+}
+.ui-table-pin tbody tr:hover > :first-child {
+  background: var(--ui-raised);
+}
 .ui-table tfoot td,
 .ui-table tfoot th {
   padding: 0.7rem 1rem;

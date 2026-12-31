@@ -31,6 +31,7 @@ import { IMAGE_ACCEPT, imageProblem } from "../../lib/imageFile.js"
 import { Button } from "../../ui/Button.jsx"
 import { Checkbox } from "../../ui/Checkbox.jsx"
 import { BackLink } from "../../ui/Detail.jsx"
+import { SectionLinks } from "../../ui/SectionLinks.jsx"
 import { ClearButton, FormSection, SectionSwitch } from "../../ui/FormSection.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
@@ -484,7 +485,21 @@ export function ProductFormPage() {
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
 
       <form onSubmit={save} className="product-form space-y-6">
-        <FormSection icon={Package} title="Product details" description="The name, category and codes of the product.">
+        <SectionLinks
+          sections={[
+            { id: "part-details", title: "Details" },
+            { id: "part-image", title: "Image" },
+            { id: "part-variants", title: "Variants" },
+            ...(hasVariants ? [] : [{ id: "part-price", title: "Price" }]),
+            { id: "part-locations", title: "Locations" },
+            { id: "part-stock", title: "Stock" },
+            { id: "part-discount", title: "Discount" },
+            { id: "part-taxes", title: "Taxes" },
+            ...(hasVariants ? [] : [{ id: "part-colors", title: "Colors" }]),
+            { id: "part-availability", title: "Availability" },
+          ]}
+        />
+        <FormSection id="part-details" icon={Package} title="Product details" description="The name, category and codes of the product.">
           <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
             <Input label="Title" required className="md:col-span-2" value={form.title} onChange={(e) => patch("title", e.target.value)} placeholder="1 Litre Pepsi" />
             <Select label="Category" required value={form.category_id} onChange={(e) => patch("category_id", e.target.value)}>
@@ -520,7 +535,7 @@ export function ProductFormPage() {
           ) : null}
         </FormSection>
 
-        <FormSection icon={ImagePlus} title="Product image" description="One picture, shown on the POS and the website.">
+        <FormSection id="part-image" icon={ImagePlus} title="Product image" description="One picture, shown on the POS and the website.">
           <ImagePicker
             src={currentImage}
             uploadLabel="Upload image"
@@ -537,6 +552,7 @@ export function ProductFormPage() {
         </FormSection>
 
         <FormSection
+          id="part-variants"
           icon={Layers}
           title="Variants"
           description={
@@ -638,12 +654,12 @@ export function ProductFormPage() {
         </FormSection>
 
         {hasVariants ? null : (
-          <FormSection icon={Banknote} title="Price" description="What you pay for it and what the customer pays.">
+          <FormSection id="part-price" icon={Banknote} title="Price" description="What you pay for it and what the customer pays.">
             <PricingFields row={form} unit={form.unit} onChange={patch} />
           </FormSection>
         )}
 
-        <FormSection icon={MapPin} title="Locations" description="The branches that sell this product.">
+        <FormSection id="part-locations" icon={MapPin} title="Locations" description="The locations that sell this product.">
           {isAdmin ? (
             <LocationScopeField
               title="Sold at"
@@ -657,12 +673,13 @@ export function ProductFormPage() {
         </FormSection>
 
         <FormSection
+          id="part-stock"
           icon={Boxes}
           title={isEdit ? "Stock" : "Opening stock"}
           description={
             isEdit
-              ? "What you have at each branch. Added stock is saved right away, without Save product."
-              : "How much you have right now at each branch. Leave empty for 0."
+              ? "What you have at each location. Added stock is saved right away, without Save product."
+              : "How much you have right now at each location. Leave empty for 0."
           }
           actions={
             isEdit ? (
@@ -677,7 +694,7 @@ export function ProductFormPage() {
             {isAdmin ? (
               <LocationScopeField
                 title="Stock held at"
-                allHint="Every branch it is sold at"
+                allHint="Every location it is sold at"
                 value={{ location_scope: form.stock_scope, location_ids: form.stock_location_ids }}
                 locations={soldLocations}
                 onChange={(next) => setForm((current) => ({ ...current, stock_scope: next.location_scope, stock_location_ids: next.location_ids }))}
@@ -685,7 +702,7 @@ export function ProductFormPage() {
             ) : null}
             {hasVariants ? null : <LowStockFields row={form} unit={form.unit} onChange={patch} />}
             {!stockTargets.length ? null : stockLocations.length ? (
-              <Group title={isEdit ? "Opening stock of the new variants" : "Quantity at each branch"}>
+              <Group title={isEdit ? "Opening stock of the new variants" : "Quantity at each location"}>
                 <div className="space-y-5">
                   {stockTargets.map((target) => {
                     const packSize = packSizeOf(target.key)
@@ -739,12 +756,13 @@ export function ProductFormPage() {
                 </div>
               </Group>
             ) : (
-              <p className={emptyBox}>Pick the branches that sell it and hold its stock to fill in their quantities.</p>
+              <p className={emptyBox}>Pick the locations that sell it and hold its stock to fill in their quantities.</p>
             )}
           </div>
         </FormSection>
 
         <FormSection
+          id="part-discount"
           icon={BadgePercent}
           title="Discount"
           description={hasVariants ? "Optional. Taken off every variant without a discount of its own. Category and order discounts are separate." : "Optional. Category and order discounts are separate."}
@@ -754,6 +772,7 @@ export function ProductFormPage() {
         </FormSection>
 
         <FormSection
+          id="part-taxes"
           icon={ReceiptText}
           title="Taxes"
           description="Optional. The category tax and the store's sales tax are added at checkout."
@@ -771,6 +790,7 @@ export function ProductFormPage() {
 
         {hasVariants ? null : (
           <FormSection
+            id="part-colors"
             icon={Palette}
             title="Colors"
             description={form.has_colors ? "The colours this product comes in." : "Turn on if this product comes in colours."}
@@ -780,7 +800,7 @@ export function ProductFormPage() {
           </FormSection>
         )}
 
-        <FormSection icon={Eye} title="Availability" description="Where customers and cashiers can see it.">
+        <FormSection id="part-availability" icon={Eye} title="Availability" description="Where customers and cashiers can see it.">
           <div className="grid gap-3 sm:grid-cols-2">
             <OptionTile title="Active" hint="The product is on sale" checked={form.is_active} onChange={(on) => patch("is_active", on)} />
             <OptionTile title="Shown on the POS" hint="Cashiers can sell it" checked={form.is_pos_visible} onChange={(on) => patch("is_pos_visible", on)} />

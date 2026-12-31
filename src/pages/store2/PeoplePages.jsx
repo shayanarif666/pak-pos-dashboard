@@ -13,7 +13,9 @@ import { useAuth } from "../../auth/AuthContext.jsx"
 import { RowActions, actionsColumn } from "../../ui/RowActions.jsx"
 import { PIN_LENGTH, isPin } from "../../ui/pin.js"
 import { richTextToPlain } from "../../ui/richText.js"
-import { durationBetween } from "../../ui/format.js"
+import { countryName, durationBetween } from "../../ui/format.js"
+import { HiddenPin } from "../../ui/HiddenPin.jsx"
+import { prettyStatus } from "../../ui/Pill.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
@@ -62,6 +64,9 @@ function useLocationDeviceOptions(locationId, keep = []) {
     .map((row) => ({ value: String(row.id), label: deviceLabel(row) }))
 }
 
+/** On shift (green) or off it (grey: nothing is wrong and nothing is to be pressed). ended: the word for a session that is over. */
+const ShiftBadge = ({ status, ended = "Off shift" }) => <Badge value={status}>{status === "clock_in" ? "On shift" : ended}</Badge>
+
 // ---------------------------------------------------------------- Suppliers
 
 const SUPPLIER_KEYS = ["name", "phone", "email", "payment_terms", "address"]
@@ -84,7 +89,7 @@ const supplierFields = (locations) => [
     ],
   },
   { key: "is_active", label: "Active", type: "switch" },
-  { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this supplier delivers to." },
+  { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The locations this supplier delivers to." },
 ]
 
 export function SuppliersListPage() {
@@ -192,11 +197,30 @@ function customerBody(values, initial, editing) {
   }
 }
 
+/** Add or edit a customer: form = { id, initial } (id null = a new one), null = closed. */
+function CustomerForm({ form, onClose }) {
+  const post = usePost()
+  const patch = useBulkPatch()
+  return (
+    <FormModal
+      open={Boolean(form)}
+      onClose={onClose}
+      title={form?.id ? `Edit customer #${form.id}` : "Add Customer"}
+      description={form?.id ? "Change the customer's details or udhaar." : "A customer, with any udhaar they already owe."}
+      submitLabel={form?.id ? "Save changes" : "Create customer"}
+      initial={form?.initial || {}}
+      sections={customerSections(Boolean(form?.id))}
+      onSubmit={(values) => {
+        const body = customerBody(values, form.initial, Boolean(form.id))
+        return form.id ? patch("/api/v1/customers/bulk", { id: form.id, ...body }, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
+      }}
+    />
+  )
+}
+
 export function CustomersListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
-  const post = usePost()
-  const patch = useBulkPatch()
   const [form, setForm] = useState(null)
   const [paying, setPaying] = useState(null)
   const columns = [
@@ -226,28 +250,17 @@ export function CustomersListPage() {
         search={{ param: "q", placeholder: "Name, phone or email" }}
         dateRange
         exportName="customers"
+        totals
         to={(row) => `/customers/${row.id}`}
         actions={<Button onClick={() => setForm({ id: null, initial: {} })}><Plus className="h-4 w-4" /> Add Customer</Button>}
-        kpis={({ rows, pagination }) => [
-          { label: "Customers", value: pagination?.total ?? rows.length, icon: UserCircle },
-          { label: "Owing", value: rows.filter((row) => Number(row.remaining_debt) > 0).length, icon: Wallet, tone: "rose" },
-          { label: "Still owed", value: money(rows.reduce((sum, row) => sum + Number(row.remaining_debt || 0), 0)), hint: "On this page", icon: Banknote, tone: "amber" },
-          { label: "Udhaar given", value: money(rows.reduce((sum, row) => sum + Number(row.total_debt || 0), 0)), hint: "On this page", icon: Banknote, tone: "sky" },
+        kpis={({ summary }) => [
+          { label: "Customers", value: summary?.total ?? 0, icon: UserCircle },
+          { label: "Owing", value: summary?.owing ?? 0, hint: "Customers with udhaar left", icon: Wallet, tone: "rose" },
+          { label: "Still owed", value: money(summary?.remaining_debt ?? 0), hint: "Left to pay", icon: Banknote, tone: "amber" },
+          { label: "Udhaar given", value: money(summary?.total_debt ?? 0), hint: "Everything taken on credit", icon: Banknote, tone: "sky" },
         ]}
       />
-      <FormModal
-        open={Boolean(form)}
-        onClose={() => setForm(null)}
-        title={form?.id ? `Edit customer #${form.id}` : "Add Customer"}
-        description={form?.id ? "Change the customer's details or udhaar." : "A customer, with any udhaar they already owe."}
-        submitLabel={form?.id ? "Save changes" : "Create customer"}
-        initial={form?.initial || {}}
-        sections={customerSections(Boolean(form?.id))}
-        onSubmit={(values) => {
-          const body = customerBody(values, form.initial, Boolean(form.id))
-          return form.id ? patch("/api/v1/customers/bulk", { id: form.id, ...body }, "Customer updated") : post("/api/v1/customers/bulk", { items: [body] }, "Customer created")
-        }}
-      />
+      <CustomerForm form={form} onClose={() => setForm(null)} />
       <ReceivePaymentModal customer={paying} onClose={() => setPaying(null)} />
     </>
   )
@@ -258,6 +271,8 @@ export function CustomerDetailPage() {
   // Always read fresh: the balance changes with every payment.
   const query = useApiOne(`/api/v1/customers/${id}`)
   const [paying, setPaying] = useState(null)
+  const [form, setForm] = useState(null)
+  const locations = useLocationOptions()
   return (
     <DetailState query={query}>
       {(record) => {
@@ -271,10 +286,14 @@ export function CustomerDetailPage() {
               title={customer.name}
               description={customer.phone}
               badge={<Badge value={customer.is_active ? "active" : "inactive"} />}
-              actions={owes ? <ReceiveButton onClick={() => setPaying(customer)} /> : null}
+              actions={
+                <>
+                  <Button variant="ghost" onClick={() => setForm({ id: customer.id, initial: { ...customer } })}>Edit</Button>
+                  {owes ? <ReceiveButton onClick={() => setPaying(customer)} /> : null}
+                </>
+              }
             />
             <StatCards
-              columns={3}
               items={[
                 { label: "Still owed", value: money(customer.remaining_debt), hint: owes ? "Left to pay" : "Nothing to pay", icon: Wallet, tone: owes ? "rose" : "emerald" },
                 { label: "Udhaar given", value: money(customer.total_debt), hint: "Everything taken on credit", icon: Banknote, tone: "sky" },
@@ -282,9 +301,10 @@ export function CustomerDetailPage() {
               ]}
             />
             <DetailCard title="Customer" icon={UserCircle}>
-              <KeyValues items={[["Name", customer.name], ["Phone", customer.phone], ["Email", customer.email], ["Location", customer.location_id ? `#${customer.location_id}` : "Every location"], ["Notes", customer.debt_notes]]} />
+              <KeyValues items={[["Name", customer.name], ["Phone", customer.phone], ["Email", customer.email], ["Location", customer.location_id ? locations.find((row) => row.value === String(customer.location_id))?.label || `#${customer.location_id}` : "Every location"], ["Notes", customer.debt_notes]]} />
             </DetailCard>
             <CustomerLedger customer={customer} />
+            <CustomerForm form={form} onClose={() => setForm(null)} />
             <ReceivePaymentModal customer={paying} onClose={() => setPaying(null)} />
           </section>
         )
@@ -307,7 +327,7 @@ const locationSections = ({ editing, admin, hasManager }) => [
     key: "location",
     icon: MapPin,
     title: "Location information",
-    description: "The branch, its address and phone.",
+    description: "The location, its address and phone.",
     fields: [
       { key: "name", label: "Location name", required: true, span: 2 },
       { key: "address_line", label: "Address", required: true, span: 2 },
@@ -406,7 +426,7 @@ export function LocationsListPage() {
       <ListPage
         section="Locations"
         title="Locations"
-        description="The store's branches, each with its manager."
+        description="The store's locations, each with its manager."
         path="/api/v1/locations/lists"
         columns={columns}
         exportName="locations"
@@ -423,7 +443,7 @@ export function LocationsListPage() {
         open={Boolean(form)}
         onClose={() => setForm(null)}
         title={form?.id ? `Edit location #${form.id}` : "Add Location"}
-        description={form?.id ? (admin ? "Change the branch or its manager." : "Change the branch's details.") : "A new branch. Adding its manager is optional."}
+        description={form?.id ? (admin ? "Change the location or its manager." : "Change the location's details.") : "A new location. Adding its manager is optional."}
         submitLabel={form?.id ? "Save changes" : "Create location"}
         initial={form?.initial || {}}
         sections={locationSections({ editing: Boolean(form?.id), admin, hasManager: Boolean(form?.hasManager) })}
@@ -447,7 +467,7 @@ export function LocationDetailPage() {
           <PageHeader back={<BackLink to="/locations" label="Locations" />} section={`Location #${location.id}`} title={location.name} description={[location.address, location.city].filter(Boolean).join(", ")} actions={<span className="flex gap-2">{location.is_default ? <Pill tone="brand">Default</Pill> : null}<Badge value={location.status} /></span>} />
           <StatCards items={[{ label: "Staff", value: (location.users || []).length, icon: Users }, { label: "Manager", value: location.manager?.name || "None", icon: UserCog, tone: "teal" }, { label: "Phone", value: location.phone || "—", icon: Phone, tone: "sky" }, { label: "City", value: location.city || "—", icon: MapPin, tone: "amber" }]} />
           <DetailCard title="Location" icon={MapPin}>
-            <KeyValues items={[["Name", location.name], ["Address", location.address], ["City", location.city], ["Country", location.country], ["Postal code", location.postal_code], ["Phone", location.phone], ["Created", dateTime(location.created_at)]]} />
+            <KeyValues items={[["Name", location.name], ["Address", location.address], ["City", location.city], ["Country", countryName(location.country)], ["Postal code", location.postal_code], ["Phone", location.phone], ["Created", dateTime(location.created_at)]]} />
           </DetailCard>
           <DetailCard title="Staff at this location" icon={Users}>
             <MiniTable
@@ -457,7 +477,7 @@ export function LocationDetailPage() {
                 { key: "role", header: "Role", render: (row) => <Badge value={row.role} /> },
                 { key: "email", header: "Email" },
                 { key: "phone", header: "Phone", render: (row) => row.phone || "—" },
-                ...(location.users?.some((row) => row.pin) ? [{ key: "pin", header: "PIN", render: (row) => <span className="font-mono">{row.pin || "—"}</span> }] : []),
+                ...(location.users?.some((row) => row.pin) ? [{ key: "pin", header: "PIN", render: (row) => <HiddenPin value={row.pin} /> }] : []),
                 { key: "status", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
               ]}
               rows={location.users}
@@ -486,7 +506,7 @@ export function StaffListPage() {
     { key: "email", header: "Email" },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
     { key: "role", header: "Role", render: (row) => <Badge value={row.role} /> },
-    { key: "status", header: "Shift", render: (row) => <Badge value={row.status} /> },
+    { key: "status", header: "Shift", render: (row) => <ShiftBadge status={row.status} /> },
     { key: "active", header: "Status", render: (row) => <Badge value={row.is_active ? "active" : "inactive"} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/staff/${row.id}`, { state: { row } }),
@@ -506,13 +526,14 @@ export function StaffListPage() {
         filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: ROLE_OPTIONS }, { key: "isActive", label: "Status", type: "select", options: ACTIVE_OPTIONS }]}
         dateRange
         exportName="staff"
+        totals
         to={(row) => `/staff/${row.id}`}
         actions={<Button onClick={() => setForm({ id: null, initial: { role: "cashier" } })}><Plus className="h-4 w-4" /> Add Staff</Button>}
-        kpis={({ rows, pagination }) => [
-          { label: "Staff", value: pagination?.total ?? rows.length, icon: Users },
-          { label: "On shift", value: rows.filter((row) => row.status === "clock_in").length, icon: Clock, tone: "teal" },
-          { label: "Managers", value: rows.filter((row) => row.role === "manager").length, icon: UserCog, tone: "violet" },
-          { label: "Cashiers", value: rows.filter((row) => row.role === "cashier").length, icon: User, tone: "sky" },
+        kpis={({ summary }) => [
+          { label: "Staff", value: summary?.total ?? 0, icon: Users },
+          { label: "On shift", value: summary?.on_shift ?? 0, icon: Clock, tone: "teal" },
+          { label: "Managers", value: summary?.managers ?? 0, icon: UserCog, tone: "violet" },
+          { label: "Cashiers", value: summary?.cashiers ?? 0, icon: User, tone: "sky" },
         ]}
       />
       <FormModal
@@ -568,23 +589,23 @@ export function StaffDetailPage() {
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">On shift</span>) },
     { key: "hours_worked", header: "Hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
-    { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+    { key: "status", header: "Status", render: (row) => <ShiftBadge status={row.status} ended="Ended" /> },
   ]
   return (
     <DetailState query={{ isPending: !shown && query.isPending, error: !shown ? query.error : null, data: shown }}>
       {(staff) => (
         <section className="space-y-5">
-          <PageHeader back={<BackLink to="/staff" label="Staff" />} section={`Staff #${staff.id}`} title={staff.name} description={staff.email} actions={<span className="flex gap-2"><Badge value={staff.role} /><Badge value={staff.status} /></span>} />
+          <PageHeader back={<BackLink to="/staff" label="Staff" />} section={`Staff #${staff.id}`} title={staff.name} description={staff.email} actions={<span className="flex gap-2"><Badge value={staff.role} /><ShiftBadge status={staff.status} /></span>} />
           <StatCards
             items={[
               { label: "Sessions", value: staff.sessions_total ?? 0, hint: "Every clock in", icon: Clock },
-              { label: "Right now", value: staff.status === "clock_in" ? "On shift" : "Clocked out", icon: LogIn, tone: staff.status === "clock_in" ? "teal" : "amber" },
+              { label: "Right now", value: staff.status === "clock_in" ? "On shift" : "Off shift", icon: LogIn, tone: staff.status === "clock_in" ? "teal" : "amber" },
               { label: "Location", value: staff.location?.name || "—", icon: MapPin, tone: "sky" },
-              { label: "Role", value: String(staff.role || "—").replaceAll("_", " "), hint: staff.is_active ? "Active" : "Inactive", icon: UserCog, tone: "violet" },
+              { label: "Role", value: prettyStatus(staff.role) || "—", hint: staff.is_active ? "Active" : "Inactive", icon: UserCog, tone: "violet" },
             ]}
           />
           <DetailCard title="Staff member" icon={UserCog}>
-            <KeyValues items={[["Name", staff.name], ["Email", staff.email], ["Phone", staff.phone], ["Role", staff.role], ["Location", staff.location?.name], ["PIN", staff.pin], ["Shift", staff.status === "clock_in" ? "On shift" : "Clocked out"], ["Status", staff.is_active ? "Active" : "Inactive"]]} />
+            <KeyValues items={[["Name", staff.name], ["Email", staff.email], ["Phone", staff.phone], ["Role", prettyStatus(staff.role)], ["Location", staff.location?.name], ["PIN", <HiddenPin key="pin" value={staff.pin} />], ["Shift", staff.status === "clock_in" ? "On shift" : "Off shift"], ["Status", staff.is_active ? "Active" : "Inactive"]]} />
           </DetailCard>
           <div className="space-y-3">
             <div className="flex items-center gap-2">
@@ -635,7 +656,7 @@ export function SessionsListPage() {
     { key: "opening_at", header: "Clock in", render: (row) => <DateCell value={row.opening_at} /> },
     { key: "closing_at", header: "Clock out", render: (row) => <DateCell value={row.closing_at} /> },
     { key: "hours", header: "Hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
-    { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
+    { key: "status", header: "Status", render: (row) => <ShiftBadge status={row.status} ended="Ended" /> },
     actionsColumn((row) => ({
       onEdit: () => setEditing(row),
       onDelete: () => remove(`/api/v1/staff-sessions/${row.id}`, `session #${row.id}`),
@@ -659,24 +680,25 @@ export function SessionsListPage() {
     <>
       <ListPage
         section="Staff"
-        title="Staff Sessions"
+        title="Staff sessions"
         description="When each staff member clocked in and out."
         path="/api/v1/staff-sessions"
         columns={columns}
         search={{ param: "q", placeholder: "Staff name or #" }}
-        filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "clock_in", label: "Clocked in" }, { value: "clock_out", label: "Clocked out" }] }]}
+        filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "clock_in", label: "On shift" }, { value: "clock_out", label: "Ended" }] }]}
         dateRange
         exportName="staff-sessions"
+        totals
         actions={
           <>
             <Button variant="soft" onClick={() => setClock("in")}><LogIn className="h-4 w-4" /> Clock in</Button>
           </>
         }
-        kpis={({ rows, pagination }) => [
-          { label: "Sessions", value: pagination?.total ?? rows.length, icon: Clock },
-          { label: "On shift now", value: rows.filter((row) => row.status === "clock_in").length, icon: Clock, tone: "teal" },
-          { label: "Staff", value: new Set(rows.map((row) => row.staff?.id)).size, icon: Users, tone: "violet" },
-          { label: "Locations", value: new Set(rows.map((row) => row.location?.id)).size, icon: MapPin, tone: "sky" },
+        kpis={({ summary }) => [
+          { label: "Sessions", value: summary?.total ?? 0, icon: Clock },
+          { label: "On shift now", value: summary?.on_shift ?? 0, icon: Clock, tone: "teal" },
+          { label: "Staff", value: summary?.staff ?? 0, icon: Users, tone: "violet" },
+          { label: "Locations", value: summary?.locations ?? 0, icon: MapPin, tone: "sky" },
         ]}
       />
       <FormModal
@@ -749,34 +771,43 @@ export function SessionsListPage() {
 
 // ---------------------------------------------------------------- Batches (open / close)
 
+/** A value with small notes under it, a line each (empty ones are left out). */
+const Stacked = ({ main, notes }) => (
+  <span className="flex flex-col leading-tight">
+    <span className="font-medium text-slate-900">{main}</span>
+    {notes.filter(Boolean).map((note, index) => <span key={index} className="mt-0.5 max-w-40 truncate text-xs text-slate-500">{note}</span>)}
+  </span>
+)
+
 export function BatchesListPage() {
   const remove = useRemove()
   const post = usePost()
   const staffOptions = useStaffOptions()
   const deviceOptions = useDeviceOptions()
-  const deviceCell = useDeviceCell()
+  const tillNote = (number) => (number == null ? null : <span title={deviceOptions.find((option) => option.value === String(number))?.label}>Till #{number}</span>)
   const [opening, setOpening] = useState(false)
   const [closing, setClosing] = useState(null)
   const [editing, setEditing] = useState(null)
   const patchBatch = useBulkPatch()
   const columns = [
-    { key: "id", header: "Batch #", render: (row) => <IdChip value={row.id} /> },
-    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} showRole={false} /> },
-    { key: "role", header: "Role", render: (row) => <Badge value={row.staff?.role} /> },
-    { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
-    { key: "opening_at", header: "Opened", render: (row) => <DateCell value={row.opening_at} /> },
-    { key: "closing_at", header: "Closed", render: (row) => (row.closing_at ? <DateCell value={row.closing_at} /> : <span className="text-slate-400">Still open</span>) },
-    // Not always the staff member who opened it.
-    { key: "closed_by", header: "Closed by", render: (row) => row.closed_by?.name || <span className="text-slate-400">—</span> },
-    { key: "hours", header: "Total hours", align: "right", render: (row) => durationBetween(row.opening_at, row.closing_at) },
-    // The tills it was opened and closed on.
-    { key: "opening_device_id", header: "In device", render: (row) => deviceCell(row.opening_device_id) },
-    { key: "closing_device_id", header: "Out device", render: (row) => deviceCell(row.closing_device_id) },
+    { key: "id", header: "Batch #", render: (row) => <span className="flex flex-col items-start gap-1"><IdChip value={row.id} /><Badge value={row.status} /></span> },
+    // Who and where; opened and closed each with its time, its till and, when it was someone else, who closed it.
+    { key: "staff", header: "Staff", render: (row) => <Stacked main={row.staff?.name || "—"} notes={[prettyStatus(row.staff?.role), row.location?.name]} /> },
+    { key: "opening_at", header: "Opened", render: (row) => <Stacked main={<DateCell value={row.opening_at} />} notes={[tillNote(row.opening_device_id)]} /> },
+    {
+      key: "closing_at",
+      header: "Closed",
+      render: (row) =>
+        row.closing_at ? (
+          <Stacked main={<DateCell value={row.closing_at} />} notes={[durationBetween(row.opening_at, row.closing_at), tillNote(row.closing_device_id), row.closed_by && row.closed_by.id !== row.staff?.id ? `By ${row.closed_by.name}` : null]} />
+        ) : (
+          <span className="text-slate-500">Still open</span>
+        ),
+    },
     { key: "opening_amount", header: "Opening", align: "right", render: (row) => money(row.opening_amount) },
     { key: "cash_sales", header: "Cash sales", align: "right", render: (row) => <Money value={row.cash_sales} /> },
     { key: "total_cash", header: "Counted", align: "right", render: (row) => (row.total_cash == null ? "—" : money(row.total_cash)) },
     { key: "variance", header: "Variance", align: "right", render: (row) => (row.cash_variance == null ? "—" : <span className={Number(row.cash_variance) < 0 ? "font-bold text-rose-700" : "font-bold text-emerald-700"}>{signedMoney(row.cash_variance)}</span>) },
-    { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     {
       key: "__actions",
       header: "Actions",
@@ -796,7 +827,7 @@ export function BatchesListPage() {
     <>
       <ListPage
         section="Staff"
-        title="Batch History"
+        title="Batches"
         description="Every cash drawer batch: opening cash, cash sales, what was counted and the variance."
         path="/api/v1/batches"
         columns={columns}
@@ -804,16 +835,17 @@ export function BatchesListPage() {
         filters={[LOCATIONS_FILTER, { key: "roles", label: "Role", type: "multi", options: SESSION_ROLES }, { key: "status", label: "Status", type: "select", options: [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }] }]}
         dateRange
         exportName="batches"
+        totals
         actions={
           <>
             <Button onClick={() => setOpening(true)}><Plus className="h-4 w-4" /> Open Batch</Button>
           </>
         }
-        kpis={({ rows, pagination }) => [
-          { label: "Batches", value: pagination?.total ?? rows.length, icon: Layers },
-          { label: "Open", value: rows.filter((row) => row.status === "open").length, icon: KeyRound, tone: "teal" },
-          { label: "Cash sales", value: money(rows.reduce((sum, row) => sum + Number(row.cash_sales || 0), 0)), hint: "On this page", icon: Banknote, tone: "amber" },
-          { label: "Variance", value: signedMoney(rows.reduce((sum, row) => sum + Number(row.cash_variance || 0), 0)), hint: "On this page", icon: Wallet, tone: "rose" },
+        kpis={({ summary }) => [
+          { label: "Batches", value: summary?.total ?? 0, icon: Layers },
+          { label: "Open", value: summary?.open ?? 0, hint: "Still counting", icon: KeyRound, tone: "teal" },
+          { label: "Cash sales", value: money(summary?.cash_sales ?? 0), icon: Banknote, tone: "amber" },
+          { label: "Variance", value: signedMoney(summary?.cash_variance ?? 0), hint: Number(summary?.cash_variance) < 0 ? "Cash short" : Number(summary?.cash_variance) > 0 ? "Cash over" : "Balanced", icon: Wallet, tone: "rose" },
         ]}
       />
       <FormModal

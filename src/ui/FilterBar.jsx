@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ArrowUpDown, CalendarRange, Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react"
 import { rangeProblem } from "../lib/dateRange.js"
+import { usePhone } from "./usePhone.js"
 
 /*
  * The filter bar above a list: a search box, the first filters as quick dropdowns ("Status: All ▾"),
- * a date dropdown (presets + a custom range) and "More filters" (the full drawer). The applied filters
- * show as removable chips under it.
+ * a date dropdown (presets + a custom range) and "All filters" (the full drawer) when some filters are only
+ * there. The applied filters show as removable chips under it. On a phone the search box and one "Filters"
+ * button are left, and everything is in the drawer.
  *
  * A filter: { key, label, type, options? } — type: select (one) | multi | locations | categories (several)
- * | staff (one) | text | number. values = { [key]: string | string[] } plus from / to.
+ * | staff (one) | text | number; allLabel = the text of "nothing picked" (default All). values = { [key]: string | string[] } plus from / to.
  */
 
 // The local calendar day (not UTC: just after midnight in Pakistan UTC would still be yesterday).
@@ -113,11 +115,12 @@ const triggerClass = (active) =>
 /** One quick filter: "Label: value ▾" with its choices in a panel. */
 export function QuickFilter({ filter, options, value, onChange }) {
   const multi = MULTI.has(filter.type)
+  const allLabel = filter.allLabel || "All"
   const list = asList(value)
   const [find, setFind] = useState("")
   const [draft, setDraft] = useState(value || "")
   const labelOf = (item) => options.find((option) => String(option.value) === String(item))?.label || item
-  const summary = multi ? (list.length ? (list.length === 1 ? labelOf(list[0]) : `${list.length} selected`) : "All") : value ? labelOf(value) : "All"
+  const summary = multi ? (list.length ? (list.length === 1 ? labelOf(list[0]) : `${list.length} selected`) : allLabel) : value ? labelOf(value) : allLabel
   const active = multi ? list.length > 0 : Boolean(value)
   const shown = options.filter((option) => String(option.label).toLowerCase().includes(find.trim().toLowerCase()))
   return (
@@ -166,7 +169,7 @@ export function QuickFilter({ filter, options, value, onChange }) {
               {!multi ? (
                 <li>
                   <button type="button" onClick={() => { onChange(""); close() }} className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-50">
-                    All
+                    {allLabel}
                     {!value ? <Check className="h-4 w-4 text-brand-700" /> : null}
                   </button>
                 </li>
@@ -304,12 +307,16 @@ function SortMenu({ options, value, onChange }) {
 
 /**
  * The bar: search (the page applies it as the user types; Enter at once; searching = a spinner), up to `quick` filters as dropdowns, the date
- * dropdown, the sort menu (sort = { options, value, onChange }) and More filters (onMore opens the full drawer). onChange(key, value) sets one filter.
+ * dropdown (dateLabel; dateFirst = before the filters), the sort menu (sort = { options, value, onChange }) and All filters (onMore opens the
+ * full drawer). onChange(key, value) sets one filter. className: the bar's own look instead of the white card.
  */
-export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, lookups = {}, quick = 4, dateRange = false, sort = null, onChange, onDates, onMore, chips = [], onClearChip, onClearAll }) {
-  const quickFilters = filters.slice(0, quick)
+export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, lookups = {}, quick = 4, dateRange = false, sort = null, onChange, onDates, onMore, chips = [], onClearChip, onClearAll, dateLabel, dateFirst = false, className = "rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]" }) {
+  const phone = usePhone()
+  const quickFilters = phone ? [] : filters.slice(0, quick)
+  const dates = dateRange && (!phone || dateFirst) ? <DateFilter label={dateLabel} from={values.from} to={values.to} onChange={onDates} /> : null
+  const hasMore = phone ? filters.length > 0 || (dateRange && !dateFirst) : filters.length > quick
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+    <div className={className}>
       <div className="flex flex-wrap items-center gap-2">
         {search ? (
           <form
@@ -317,7 +324,7 @@ export function FilterBar({ search, text, setText, onSearch, searching = false, 
               event.preventDefault()
               onSearch(text)
             }}
-            className="relative min-w-[14rem] flex-1 sm:max-w-sm"
+            className="relative min-w-[14rem] flex-1 max-sm:basis-full sm:max-w-sm"
           >
             {searching ? (
               <Loader2 className="pointer-events-none absolute left-3 top-[calc(50%-0.5rem)] h-4 w-4 animate-spin text-brand-600" aria-hidden="true" />
@@ -338,15 +345,17 @@ export function FilterBar({ search, text, setText, onSearch, searching = false, 
             ) : null}
           </form>
         ) : null}
+        {dateFirst ? dates : null}
         {quickFilters.map((filter) => (
           <QuickFilter key={filter.key} filter={filter} options={filter.options || lookups[filter.type] || []} value={values[filter.key]} onChange={(next) => onChange(filter.key, next)} />
         ))}
-        {dateRange ? <DateFilter from={values.from} to={values.to} onChange={onDates} /> : null}
+        {dateFirst ? null : dates}
         {sort ? <SortMenu {...sort} /> : null}
-        {filters.length || dateRange ? (
-          <button type="button" onClick={onMore} className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
-            <SlidersHorizontal className="h-4 w-4" />
-            {filters.length > quick ? "More filters" : "All filters"}
+        {hasMore ? (
+          <button type="button" onClick={onMore} className={triggerClass(phone && chips.length > 0)}>
+            <SlidersHorizontal className="h-4 w-4 text-slate-500" aria-hidden="true" />
+            <span className="font-medium">{phone ? "Filters" : "All filters"}</span>
+            {phone && chips.length ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-700 px-1 text-[11px] font-bold text-white">{chips.length}</span> : null}
           </button>
         ) : null}
       </div>

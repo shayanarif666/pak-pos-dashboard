@@ -15,7 +15,7 @@ export const hasArrivals = (transfer) => linesOf(transfer).some((line) => line.s
 
 /** What choosing each status does to this transfer (status = the one it has now). */
 function choicesOf(transfer, status, branch) {
-  const from = transfer.from_location?.name || "the source branch"
+  const from = transfer.from_location?.name || "the source location"
   const to = branch || (transfer.destinations || []).map((dest) => dest.to_location?.name).join(", ")
   const rest = branch ? `What is coming to ${branch}` : hasArrivals(transfer) ? "What is still on the way" : "Everything"
   const n = `transfer #${transfer.id}`

@@ -8,7 +8,7 @@ import { FormModal } from "../../ui/FormModal.jsx"
 import { useApiList } from "../../lib/apiList.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { actionsColumn } from "../../ui/RowActions.jsx"
-import { DateCell, IdChip, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
+import { DateCell, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
 import { orderNumber } from "../../ui/orderNumber.js"
 import { LOCATIONS_FILTER, useBulkPatch, usePost, useRemove } from "./common.jsx"
 
@@ -74,7 +74,7 @@ function wordsOf(row) {
 function DetailsCell({ row }) {
   const [title, details] = wordsOf(row)
   return (
-    <span className="flex min-w-48 max-w-80 flex-col leading-tight">
+    <span className="flex min-w-0 max-w-64 flex-col whitespace-normal leading-tight md:min-w-44">
       {row.order ? (
         <Link to={`/orders/${row.order.id}`} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">{title}</Link>
       ) : (
@@ -179,13 +179,21 @@ export function CashMovementsPage() {
   const columns = [
     { key: "occurred_at", header: "Date", render: (row) => <DateCell value={row.occurred_at} /> },
     { key: "type", header: "Type", render: (row) => <Pill tone={KINDS[row.type]?.tone}>{KINDS[row.type]?.label || row.type}</Pill> },
-    { key: "details", header: "Details", render: (row) => <DetailsCell row={row} /> },
+    { key: "details", header: "Details", primary: true, render: (row) => <DetailsCell row={row} /> },
     { key: "cash_in", header: "Cash in", align: "right", render: (row) => cash(row.cash_in, "+", "text-emerald-700") },
     { key: "cash_out", header: "Cash out", align: "right", render: (row) => cash(row.cash_out, "−", "text-rose-700") },
     { key: "drawer", header: "In drawer", align: "right", render: (row) => (row.drawer == null ? dash : <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">{row.drawer < 0 ? "− " : ""}{money(Math.abs(row.drawer))}</span>) },
-    { key: "staff", header: "Staff", render: (row) => (row.staff ? <PersonCell person={row.staff} /> : dash) },
-    { key: "location", header: "Location", render: (row) => row.location?.name || dash },
-    { key: "batch", header: "Batch", render: (row) => (row.batch ? <IdChip value={row.batch.id} /> : dash) },
+    { key: "staff", header: "Staff", render: (row) => (row.staff ? <PersonCell person={row.staff} avatar={false} /> : dash) },
+    {
+      key: "location",
+      header: "Location",
+      render: (row) => (
+        <span className="flex flex-col leading-tight">
+          <span>{row.location?.name || dash}</span>
+          {row.batch ? <span className="text-xs text-slate-500">Batch #{row.batch.id}</span> : null}
+        </span>
+      ),
+    },
     // Only what was entered by hand can be changed here; a sale, refund or udhaar payment is changed where it was made.
     actionsColumn((row) =>
       row.type === "pay_in" || row.type === "pay_out"
@@ -227,7 +235,7 @@ export function CashMovementsPage() {
     <>
       <ListPage
         section="Sales"
-        title="Cash Movements"
+        title="Cash movements"
         description="Everything that moved the cash drawers. Cash sales, refunds and udhaar payments come in by themselves; add a Pay In or Pay Out only for other cash."
         path={HISTORY}
         columns={columns}

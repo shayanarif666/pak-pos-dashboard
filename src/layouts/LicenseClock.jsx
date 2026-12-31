@@ -5,11 +5,16 @@ import { useApiOne } from "../lib/apiList.js"
 
 /*
  * The license countdown across the very top of the dashboard (above the sidebar and the top bar): how long
- * the store's license has left (GET /licenses/current), ticking every second. Green while there is time,
- * amber in the last 7 days, red on the last day and once it has run out (with Renew for the store admin).
+ * the store's license has left (GET /licenses/current), ticking every second. It shows only when there is
+ * something to do: amber in the last 7 days, red on the last day and once it has run out (with Renew for the
+ * store admin). Before that the end date is on the Billing page.
  */
 
 export const LICENSE_BAR_HEIGHT = "h-10"
+
+const WARN_DAYS = 7
+/** Is the license in its last 7 days, or over? */
+export const isLicenseEnding = (license) => Boolean(license?.expires_at) && new Date(license.expires_at).getTime() - Date.now() < WARN_DAYS * 86400000
 
 /** The store's license for the bar; null while it loads, when there is none, or for a user without a store. */
 export function useStoreLicense(enabled) {
@@ -70,7 +75,7 @@ function Unit({ value, label, short, tone }) {
 export function LicenseBar({ license, isAdmin }) {
   const clock = useCountdown(license.expires_at)
   const expired = clock.left === 0
-  const state = expired || clock.left <= 86400 ? "danger" : clock.days < 7 ? "warn" : "ok"
+  const state = expired || clock.left <= 86400 ? "danger" : clock.days < WARN_DAYS ? "warn" : "ok"
   const tone = TONES[state]
   const Icon = state === "ok" ? ShieldCheck : state === "warn" ? AlarmClock : ShieldAlert
   const renew = isAdmin && state !== "ok"

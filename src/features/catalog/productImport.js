@@ -32,7 +32,7 @@ export const IMPORT_FIELDS = [
   { key: "category", label: "Category", aliases: ["category", "category name", "group", "item group", "product group", "department", "dept", "section", "product category", "family", "class"] },
   { key: "unit", label: "Unit", aliases: ["unit", "uom", "unit of measure", "unit of measurement", "measure", "measurement", "unit type"] },
   { key: "stock", label: "Opening stock", hint: "Goes to the location chosen below (or the Location column)", aliases: ["stock", "qty", "quantity", "opening stock", "opening qty", "opening quantity", "stock qty", "in stock", "on hand", "qty on hand", "available", "available qty", "balance", "closing stock", "current stock", "inventory", "maal", "stock quantity"] },
-  { key: "location", label: "Location (branch)", hint: "The branch this row's stock is at; one product may have a row per branch", aliases: ["location", "branch", "store", "warehouse", "outlet", "shop", "godown", "location name", "branch name"] },
+  { key: "location", label: "Location", hint: "The location this row's stock is at; one product may have a row per location", aliases: ["location", "branch", "store", "warehouse", "outlet", "shop", "godown", "location name", "branch name"] },
   { key: "stock_unit", label: "Stock counted in", hint: "pack or unit, per row", aliases: ["stock unit", "qty unit", "stock in", "stock uom", "qty uom"] },
   { key: "expiry", label: "Expiry date", aliases: ["expiry", "expiry date", "exp", "exp date", "expire", "expires", "expiration", "expiration date", "best before", "use by", "use before"] },
   { key: "low_stock", label: "Low stock alert", aliases: ["low stock", "low stock alert", "low stock level", "reorder level", "reorder", "reorder point", "min stock", "minimum stock", "min qty", "alert qty", "minimum qty"] },
@@ -160,7 +160,7 @@ export function autoMap(headers, locations = []) {
       }
     }
   })
-  // One column per branch: another "… Qty" is then a branch this store does not have, not its stock.
+  // One column per location: another "… Qty" is then a location this store does not have, not its stock.
   const perBranch = mapping.some((field) => stockLocationOf(field))
   keys.forEach((key, index) => {
     if (mapping[index] || !key) return
@@ -1112,7 +1112,7 @@ export function templateTables(locationName = "") {
         ["Category", "Empty = General. A category that is not in your store is made for you."],
         ["Unit", "pcs, kg, gram, liter, ml, dozen, box, carton, bottle… Empty = piece."],
         ["Cost Price", "Empty = 0 (then profit reports are not correct)."],
-        ["Opening Stock / Location", "The stock you have now. Location = your branch name; empty = the location chosen while importing. A product at two branches: one row per branch."],
+        ["Opening Stock / Location", "The stock you have now. Location = your location name; empty = the location chosen while importing. A product at two locations: one row per location."],
         ["Pack Size / Pack Cost / Pack Price", "For cartons / packs: units in one pack (2 or more) and the pack's cost and price."],
         ["Sold By Weight", "yes for items weighed on the scale."],
         ["Other columns", "Any column not listed here is ignored. The column names may be your own (Rate, MRP, Qty…): you match them while importing."],

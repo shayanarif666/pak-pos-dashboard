@@ -20,7 +20,7 @@ import { useToast } from "../../ui/Toast.jsx"
 import { unitShort, withUnit } from "../../ui/units.js"
 
 /*
- * New stock movement (/movements/new). One entry = one thing that happened at one branch:
+ * New stock movement (/movements/new). One entry = one thing that happened at one location:
  *   1. what happened (sets the type and the reason), 2. its details once, 3. the products, a line each.
  * Saved with POST /stock-movements/bulk, one item per line. Lines the API refuses stay in the form with
  * their message; the saved ones leave it, so nothing is saved twice.
@@ -70,7 +70,7 @@ function MovementLine({ line, kind, target, title, hasBranch, now, after, result
   const withLoose = !target.packSize || target.sellLoose
   const shown = kind.mode === "count" && line.base ? line.base : now
   const count = kind.mode === "count"
-  // The first number typed in a count keeps the stock it was counted against (no branch yet = none to keep).
+  // The first number typed in a count keeps the stock it was counted against (no location yet = none to keep).
   const type = (field) => (event) => {
     const next = { ...line, [field]: event.target.value }
     onChange({ [field]: event.target.value, base: !hasBranch || (next.packs === "" && next.loose === "") ? null : line.base || now })
@@ -108,7 +108,7 @@ function MovementLine({ line, kind, target, title, hasBranch, now, after, result
         ) : null}
         {kind.mode === "out" ? (
           <Cell label="Take from" className="col-span-2 min-[1360px]:col-span-1">
-            <LotSelect label={`Take from: ${name}`} lots={now.lots} value={line.lot_id} unit={target.unit} disabled={notSold} emptyText={hasBranch ? "No stock here" : "Choose the branch"} onChange={(lot_id) => onChange({ lot_id })} />
+            <LotSelect label={`Take from: ${name}`} lots={now.lots} value={line.lot_id} unit={target.unit} disabled={notSold} emptyText={hasBranch ? "No stock here" : "Choose the location"} onChange={(lot_id) => onChange({ lot_id })} />
           </Cell>
         ) : null}
         <Cell label={count ? "Difference" : "Stock after"}>
@@ -127,7 +127,7 @@ function MovementLine({ line, kind, target, title, hasBranch, now, after, result
           </Button>
         </div>
       </div>
-      {notSold ? <p className="mt-2 text-sm font-medium text-amber-700">Not sold at this branch: it will not be saved.</p> : error ? <p role="alert" className="mt-2 text-sm font-medium text-rose-700">{error}</p> : null}
+      {notSold ? <p className="mt-2 text-sm font-medium text-amber-700">Not sold at this location: it will not be saved.</p> : error ? <p role="alert" className="mt-2 text-sm font-medium text-rose-700">{error}</p> : null}
     </div>
   )
 }
@@ -144,7 +144,7 @@ export function StockMovementFormPage() {
   const staffQuery = useStaffQuery()
   const saveBulk = useCreateStockMovementsBulk()
 
-  // The admin picks the branch; a manager works at their own (the API uses it when none is named).
+  // The admin picks the location; a manager works at their own (the API uses it when none is named).
   const branches = useMemo(() => (locationsQuery.data || []).filter((row) => row.is_active !== false), [locationsQuery.data])
   const [branchId, setBranchId] = useState("")
   const branch = isAdmin ? (branches.length === 1 ? branches[0] : branches.find((row) => String(row.id) === branchId) || null) : ownLocation
@@ -160,7 +160,7 @@ export function StockMovementFormPage() {
   const [picking, setPicking] = useState([])
   const [errors, setErrors] = useState({})
   const [error, setError] = useState("")
-  // Saving was tried without a branch: the field says so until one is chosen.
+  // Saving was tried without a location: the field says so until one is chosen.
   const [branchMissing, setBranchMissing] = useState(false)
   const focusNext = useRef(null)
 
@@ -193,12 +193,12 @@ export function StockMovementFormPage() {
   })
 
   const branchNumber = branch ? Number(branch.id) : null
-  // The stock of a line at a branch. A manager's reply holds their own branch only.
+  // The stock of a line at a location. A manager's reply holds their own branch only.
   const stockAt = (line, id) => {
     const held = stockRowsOf(loaded.get(line.productId)?.stock, line.variantId)
     return stockNow(isAdmin ? held.find((entry) => Number(entry.location?.id) === id) : held[0])
   }
-  // One view per line: its product, its stock at the branch and what it does.
+  // One view per line: its product, its stock at the location and what it does.
   const views = lines
     .filter((line) => loaded.has(line.productId))
     .map((line) => {
@@ -236,13 +236,13 @@ export function StockMovementFormPage() {
     setBranchId(value)
     setBranchMissing(false)
     if (!branch && value && kind.mode === "count") {
-      // Counted before the branch was named: the numbers are for this one.
+      // Counted before the location was named: the numbers are for this one.
       setErrors({})
       setError("")
       setLines((current) => current.map((line) => ({ ...line, base: line.packs === "" && line.loose === "" ? null : stockAt(line, Number(value)) })))
       return
     }
-    // A count belongs to the branch it was made at.
+    // A count belongs to the location it was made at.
     resetLines({ lot_id: "", base: null, ...(kind.mode === "count" ? { packs: "", loose: "" } : {}) })
   }
   const repeat = (line) => {
@@ -258,7 +258,7 @@ export function StockMovementFormPage() {
     if (!branch) {
       setBranchMissing(true)
       document.getElementById("movement-branch")?.focus()
-      return setError(isAdmin ? "Choose the branch." : "Your account has no branch.")
+      return setError(isAdmin ? "Choose the location." : "Your account has no location.")
     }
     if (!lines.length) return setError("Add at least one product.")
     const problems = {}
@@ -310,7 +310,7 @@ export function StockMovementFormPage() {
         <ArrowLeft className="h-4 w-4" />
         Back to stock movements
       </Link>
-      <PageHeader section="Inventory" title="Record stock movement" description="One entry is one thing that happened at one branch, for as many products as you need." />
+      <PageHeader section="Inventory" title="Record stock movement" description="One entry is one thing that happened at one location, for as many products as you need." />
 
       <form
         onSubmit={save}
@@ -348,16 +348,16 @@ export function StockMovementFormPage() {
         <Step number={2} title="Details" hint="Once for the whole entry.">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {isAdmin && branches.length !== 1 ? (
-              <Select id="movement-branch" label="Branch *" error={branchMissing ? "Choose the branch" : ""} value={branchId} onChange={(event) => pickBranch(event.target.value)}>
-                <option value="">Choose the branch</option>
+              <Select id="movement-branch" label="Location *" error={branchMissing ? "Choose the location" : ""} value={branchId} onChange={(event) => pickBranch(event.target.value)}>
+                <option value="">Choose the location</option>
                 {branches.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
               </Select>
             ) : (
               <div>
-                <span className="mb-1.5 block text-sm font-semibold text-slate-700">Branch</span>
-                <p className="flex min-h-11 items-center text-sm text-slate-900">{branch?.name || "No branch on this account"}</p>
+                <span className="mb-1.5 block text-sm font-semibold text-slate-700">Location</span>
+                <p className="flex min-h-11 items-center text-sm text-slate-900">{branch?.name || "No location on this account"}</p>
               </div>
             )}
             {kind.reasons ? (
@@ -428,7 +428,7 @@ export function StockMovementFormPage() {
           ) : (
             <p className="mr-auto text-sm tabular-nums text-slate-700" aria-live="polite">
               {!branch && lines.length
-                ? "Choose the branch to save this entry"
+                ? "Choose the location to save this entry"
                 : filled.length
                 ? [count ? `${filled.length} counted, ${toSave.length} different` : `${plural(filled.length, "line")}, ${plural(units, "unit")}`, branch?.name].filter(Boolean).join(" · ")
                 : "Nothing entered yet"}

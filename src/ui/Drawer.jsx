@@ -11,7 +11,7 @@ export function Drawer({ open, onClose, title, children, footer = null }) {
   }, [open, onClose])
 
   return (
-    <div className={`fixed inset-0 z-50 ${open ? "" : "pointer-events-none"}`} aria-hidden={!open}>
+    <div className={`fixed inset-0 z-50 ${open ? "" : "pointer-events-none"}`} aria-hidden={!open} inert={!open}>
       <div
         className={`absolute inset-0 bg-slate-950/30 transition-opacity ${open ? "opacity-100" : "opacity-0"}`}
         onClick={onClose}
@@ -19,7 +19,7 @@ export function Drawer({ open, onClose, title, children, footer = null }) {
       <aside
         role="dialog"
         aria-label={title}
-        className={`absolute right-0 top-0 flex h-full w-full max-w-sm flex-col bg-white shadow-[0_0_60px_rgba(15,23,42,0.25)] transition-transform duration-200 ${open ? "translate-x-0" : "translate-x-full"}`}
+        className={`absolute right-0 top-0 flex h-full w-full max-w-sm flex-col bg-white transition-transform duration-200 ${open ? "translate-x-0 shadow-[0_0_60px_rgba(15,23,42,0.25)]" : "translate-x-full"}`}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 className="text-base font-semibold text-slate-950">{title}</h2>

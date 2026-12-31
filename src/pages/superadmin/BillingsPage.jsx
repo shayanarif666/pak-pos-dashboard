@@ -85,7 +85,7 @@ export function BillingsPage() {
     <section className="space-y-6">
       <PageHeader
         section="Super Admin"
-        title="Billings"
+        title="Billing"
         actions={<>
           {!showForm ? (
             <Button onClick={() => setShowForm(true)}>

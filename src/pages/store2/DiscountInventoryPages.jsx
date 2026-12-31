@@ -13,6 +13,8 @@ import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
 import { Badge, DateCell, IdChip, PersonCell, ProductCell, dateTime, qty, useRowFromList } from "../../ui/cells.jsx"
+import { prettyStatus } from "../../ui/Pill.jsx"
+import { unitText } from "../../ui/unitText.js"
 import { LOCATIONS_FILTER, useBulkPatch, useRemove } from "./common.jsx"
 import { rewardText, valueText } from "./discountText.js"
 
@@ -34,8 +36,8 @@ export function DiscountDetailPage() {
             <KeyValues
               items={[
                 ["Name", discount.name],
-                ...(type === "order" ? [["Type", discount.discount_type], ["Value", valueText(discount.discount_type, discount.discount_value)]] : []),
-                ...(type === "bulk" ? [["Product", discount.product ? `${discount.product.title}${discount.product.variant ? ` - ${discount.product.variant.name}` : ""}` : null], ["Sold as", discount.sale_unit]] : []),
+                ...(type === "order" ? [["Type", prettyStatus(discount.discount_type)], ["Value", valueText(discount.discount_type, discount.discount_value)]] : []),
+                ...(type === "bulk" ? [["Product", discount.product ? `${discount.product.title}${discount.product.variant ? ` - ${discount.product.variant.name}` : ""}` : null], ["Sold as", prettyStatus(discount.sale_unit)]] : []),
                 ...(type === "bundle" ? [["Reward", rewardText(discount.reward)]] : []),
                 ["Starts", discount.start_at ? dateTime(discount.start_at) : "Now"],
                 ["Ends", discount.end_at ? dateTime(discount.end_at) : "Never"],
@@ -45,12 +47,12 @@ export function DiscountDetailPage() {
           </DetailCard>
           {type === "bulk" ? (
             <DetailCard title="Tiers" icon={Layers}>
-              <MiniTable rowKey={(row, index) => index} columns={[{ key: "min_qty", header: "From qty", render: (row) => `${row.min_qty}+` }, { key: "discount_type", header: "Type" }, { key: "discount_value", header: "Off the total", align: "right", render: (row) => valueText(row.discount_type, row.discount_value) }]} rows={discount.tiers} />
+              <MiniTable rowKey={(row, index) => index} columns={[{ key: "min_qty", header: "From qty", render: (row) => `${row.min_qty}+` }, { key: "discount_type", header: "Type", render: (row) => prettyStatus(row.discount_type) }, { key: "discount_value", header: "Off the total", align: "right", render: (row) => valueText(row.discount_type, row.discount_value) }]} rows={discount.tiers} />
             </DetailCard>
           ) : null}
           {type === "bundle" ? (
             <DetailCard title="Products to buy" icon={Package}>
-              <MiniTable rowKey={(row, index) => index} columns={[{ key: "product", header: "Product", render: (row) => <ProductCell product={row} /> }, { key: "barcode", header: "Barcode", render: (row) => <span className="font-mono text-xs">{row.variant?.barcode || row.barcode || "—"}</span> }, { key: "qty", header: "Qty", align: "center" }, { key: "sale_unit", header: "Unit" }]} rows={discount.products} />
+              <MiniTable rowKey={(row, index) => index} columns={[{ key: "product", header: "Product", render: (row) => <ProductCell product={row} /> }, { key: "barcode", header: "Barcode", render: (row) => <span className="font-mono text-xs">{row.variant?.barcode || row.barcode || "—"}</span> }, { key: "qty", header: "Qty", align: "center" }, { key: "sale_unit", header: "Unit", render: (row) => prettyStatus(row.sale_unit) || "—" }]} rows={discount.products} />
             </DetailCard>
           ) : null}
         </section>
@@ -61,8 +63,8 @@ export function DiscountDetailPage() {
 
 // ---------------------------------------------------------------- Stock movements
 
-const MOVEMENT_TYPES = ["stock_in", "stock_out", "adjustment", "sale", "refund", "transfer_out", "transfer_in", "custom_sale"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
-const MOVEMENT_REASONS = ["purchase", "opening_balance", "return_to_supplier", "customer_return", "waste", "damage", "expiry", "theft", "count", "sale", "refund", "sync", "transfer", "custom_sale", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
+const MOVEMENT_TYPES = ["stock_in", "stock_out", "adjustment", "sale", "refund", "transfer_out", "transfer_in", "custom_sale"].map((value) => ({ value, label: prettyStatus(value) }))
+const MOVEMENT_REASONS = ["purchase", "opening_balance", "return_to_supplier", "customer_return", "waste", "damage", "expiry", "theft", "count", "sale", "refund", "sync", "transfer", "custom_sale", "other"].map((value) => ({ value, label: prettyStatus(value) }))
 
 // What a manual movement can be changed to (PATCH /stock-movements/bulk): its type and the reasons of each type.
 const EDIT_TYPES = [
@@ -96,7 +98,7 @@ export function MovementsListPage() {
     { key: "reason", header: "Reason", render: (row) => <span className="capitalize text-slate-700">{String(row.reason || "—").replaceAll("_", " ")}</span> },
     { key: "qty", header: "Qty", align: "right", render: (row) => <span className={["inline-flex items-center gap-1 font-bold", Number(row.qty) < 0 ? "text-rose-700" : "text-emerald-700"].join(" ")}>{Number(row.qty) < 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownLeft className="h-3.5 w-3.5" />}{qty(row.qty)}</span> },
     { key: "location", header: "Location", render: (row) => row.location?.name || "—" },
-    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} /> },
+    { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} avatar={false} /> },
     actionsColumn((row) => ({
       onView: () => navigate(`/movements/${row.id}`, { state: { row } }),
       // Sales, refunds and transfers come from their own records and are not edited here.
@@ -109,7 +111,7 @@ export function MovementsListPage() {
     <>
     <ListPage
       section="Inventories"
-      title="Stock Movements"
+      title="Stock movements"
       description="Every change to stock: stock in, losses, counts, sales, refunds and transfers."
       path="/api/v1/stock-movements"
       columns={columns}
@@ -119,11 +121,12 @@ export function MovementsListPage() {
       exportName="stock-movements"
       to={(row) => `/movements/${row.id}`}
       actions={<Link to="/movements/new"><Button><Plus className="h-4 w-4" /> Add Movement</Button></Link>}
-      kpis={({ rows, pagination }) => [
-        { label: "Movements", value: pagination?.total ?? rows.length, icon: ArrowLeftRight },
-        { label: "Stock in", value: qty(rows.filter((row) => Number(row.qty) > 0).reduce((sum, row) => sum + Number(row.qty), 0)), hint: "Units on this page", icon: ArrowDownLeft, tone: "teal" },
-        { label: "Stock out", value: qty(Math.abs(rows.filter((row) => Number(row.qty) < 0).reduce((sum, row) => sum + Number(row.qty), 0))), hint: "Units on this page", icon: ArrowUpRight, tone: "rose" },
-        { label: "Adjustments", value: rows.filter((row) => row.movement_type === "adjustment").length, icon: Boxes, tone: "amber" },
+      totals
+      kpis={({ summary }) => [
+        { label: "Movements", value: qty(summary?.total ?? 0), icon: ArrowLeftRight },
+        { label: "Stock in", value: qty(summary?.stock_in ?? 0), hint: "Units", icon: ArrowDownLeft, tone: "teal" },
+        { label: "Stock out", value: qty(summary?.stock_out ?? 0), hint: "Units", icon: ArrowUpRight, tone: "rose" },
+        { label: "Adjustments", value: qty(summary?.adjustments ?? 0), hint: "Counts and corrections", icon: Boxes, tone: "amber" },
       ]}
     />
     <FormModal
@@ -182,9 +185,9 @@ export function MovementDetailPage() {
     <DetailState query={{ isPending, error: error || (notFound ? new Error("Movement not found") : null), data: { data: row } }}>
       {(move) => (
         <section className="space-y-5">
-          <PageHeader back={<BackLink to="/movements" label="Stock Movements" />} section={`Movement #${move.id}`} title={`${move.product?.title || ""}${move.variant ? ` - ${move.variant.name}` : ""}`} description={dateTime(move.created_at)} actions={<Badge value={move.movement_type} />} />
+          <PageHeader back={<BackLink to="/movements" label="Stock movements" />} section={`Movement #${move.id}`} title={`${move.product?.title || ""}${move.variant ? ` - ${move.variant.name}` : ""}`} description={dateTime(move.created_at)} actions={<Badge value={move.movement_type} />} />
           <DetailCard title="Movement" icon={ArrowLeftRight}>
-            <KeyValues items={[["Type", move.movement_type], ["Reason", move.reason], ["Note", move.reason_note], ["Qty", qty(move.qty)], ["Location", move.location?.name], ["Staff", move.staff?.name], ["Supplier", move.supplier?.name], ["Stock #", move.lot ? `#${move.lot.id}${move.lot.expiry_date ? ` · expires ${move.lot.expiry_date}` : ""}` : null], ["Product SKU", move.variant?.sku || move.product?.sku], ["Barcode", move.variant?.barcode || move.product?.barcode]]} />
+            <KeyValues items={[["Type", prettyStatus(move.movement_type)], ["Reason", prettyStatus(move.reason)], ["Note", move.reason_note], ["Qty", unitText(move.qty, move.product?.unit)], ["Location", move.location?.name], ["Staff", move.staff?.name], ["Supplier", move.supplier?.name], ["Stock #", move.lot ? `#${move.lot.id}${move.lot.expiry_date ? ` · expires ${move.lot.expiry_date}` : ""}` : null], ["Product SKU", move.variant?.sku || move.product?.sku], ["Barcode", move.variant?.barcode || move.product?.barcode]]} />
           </DetailCard>
         </section>
       )}
@@ -194,7 +197,7 @@ export function MovementDetailPage() {
 
 // ---------------------------------------------------------------- Stock transfers
 
-const TRANSFER_STATUS = ["pending", "on_the_way", "completed", "cancelled"].map((value) => ({ value, label: value.replaceAll("_", " ") }))
+const TRANSFER_STATUS = ["pending", "on_the_way", "completed", "cancelled"].map((value) => ({ value, label: prettyStatus(value) }))
 
 /** Stock Transfers; /transfers/:id opens the list with that transfer's details over it. */
 export function TransfersListPage() {
@@ -207,12 +210,12 @@ export function TransfersListPage() {
   // Making, changing and deleting a transfer is the store admin's (the API refuses a manager).
   const { user, location } = useAuth()
   const isAdmin = user?.role === "store_admin"
-  // A manager changes only what comes to their own branch (sending a cancelled one again is the admin's).
+  // A manager changes only what comes to their own location (sending a cancelled one again is the admin's).
   const ownPart = (row) => (isAdmin ? null : (row.destinations || []).find((dest) => dest.status !== "cancelled" && Number(dest.to_location?.id) === Number(location?.location_number)))
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "created_at", header: "Date", render: (row) => <DateCell value={row.created_at} /> },
-    { key: "from", header: "From", render: (row) => <LocationText name={row.from_location?.name} /> },
+    { key: "from", header: "From", primary: true, render: (row) => <LocationText name={row.from_location?.name} /> },
     { key: "to", header: "To", render: (row) => <LocationText name={(row.destinations || []).map((dest) => dest.to_location?.name)} /> },
     { key: "items", header: "Items", align: "center", render: (row) => (row.destinations || []).reduce((sum, dest) => sum + (dest.products || []).length, 0) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
@@ -227,21 +230,22 @@ export function TransfersListPage() {
   return (
     <ListPage
       section="Inventories"
-      title="Stock Transfers"
+      title="Stock transfers"
       description="Stock sent from one location to others, and what arrived."
       path="/api/v1/stock-transfers"
       columns={columns}
-      search={{ param: "q", placeholder: "Product, branch, note or #" }}
+      search={{ param: "q", placeholder: "Product, location, note or #" }}
       filters={[LOCATIONS_FILTER, { key: "status", label: "Status", type: "multi", options: TRANSFER_STATUS }]}
       dateRange
       exportName="stock-transfers"
       onRowClick={setViewing}
       actions={isAdmin ? <Link to="/transfers/new"><Button><Plus className="h-4 w-4" /> New Transfer</Button></Link> : null}
-      kpis={({ rows, pagination }) => [
-        { label: "Transfers", value: pagination?.total ?? rows.length, icon: Truck },
-        { label: "On the way", value: rows.filter((row) => row.status === "on_the_way").length, icon: Truck, tone: "amber" },
-        { label: "Completed", value: rows.filter((row) => row.status === "completed").length, icon: Boxes, tone: "teal" },
-        { label: "Cancelled", value: rows.filter((row) => row.status === "cancelled").length, icon: Boxes, tone: "rose" },
+      totals
+      kpis={({ summary }) => [
+        { label: "Transfers", value: summary?.total ?? 0, icon: Truck },
+        { label: "On the way", value: summary?.on_the_way ?? 0, icon: Truck, tone: "amber" },
+        { label: "Completed", value: summary?.completed ?? 0, icon: Boxes, tone: "teal" },
+        { label: "Cancelled", value: summary?.cancelled ?? 0, icon: Boxes, tone: "rose" },
       ]}
     >
       <TransferDetailModal

@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
+import { Lock } from "lucide-react"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import { useBackupsQuery, useCreateBackup, useRestoreBackup } from "../../features/settings/settingsQuery.js"
 import { Button } from "../../ui/Button.jsx"
@@ -13,6 +15,8 @@ export function BackupPage() {
   const restoreBackup = useRestoreBackup()
   const [note, setNote] = useState("")
   const rows = backupsQuery.data || []
+  // The plan has no backup (or the list cannot be read): nothing to press, only why.
+  const blocked = backupsQuery.error
 
   async function create(event) {
     event.preventDefault()
@@ -44,16 +48,23 @@ export function BackupPage() {
     <section className="space-y-6">
       <PageHeader
         section="Admin"
-        title="Backup &amp; restore"
-        description="Available on packages with backup enabled."
+        title="Backup & restore"
+        description="Save a copy of the store's data, and go back to one."
       />
-      <form onSubmit={create} className="flex max-w-xl items-end gap-3">
-        <Input className="flex-1" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-        <Button type="submit" disabled={createBackup.isPending}>Back up now</Button>
-      </form>
+      {blocked ? (
+        <div role="status" className="card flex max-w-2xl flex-wrap items-center gap-4 px-5 py-4 text-sm">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><Lock className="h-5 w-5" aria-hidden="true" /></span>
+          <p className="min-w-0 flex-1 basis-60 text-slate-700">{backupsQuery.error.message}</p>
+          <Link to="/billing" className="font-semibold text-brand-700 hover:underline">See your plan</Link>
+        </div>
+      ) : (
+        <form onSubmit={create} className="flex max-w-xl items-end gap-3">
+          <Input className="flex-1" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <Button type="submit" disabled={createBackup.isPending || backupsQuery.isPending}>Back up now</Button>
+        </form>
+      )}
       {backupsQuery.isPending ? <PageLoader label="Loading backups…" /> : null}
-      {backupsQuery.error ? <p className="text-sm text-rose-700">{backupsQuery.error.message}</p> : null}
-      <ul className="max-w-2xl divide-y divide-slate-200 rounded-[24px] border border-slate-200">
+      {blocked ? null : <ul className="max-w-2xl divide-y divide-slate-200 rounded-[24px] border border-slate-200">
         {rows.map((row) => (
           <li key={row.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-slate-700">
             <span>
@@ -66,7 +77,7 @@ export function BackupPage() {
         {!backupsQuery.isPending && !backupsQuery.error && !rows.length ? (
           <li className="px-4 py-6 text-sm text-slate-500">No backups yet.</li>
         ) : null}
-      </ul>
+      </ul>}
     </section>
   )
 }

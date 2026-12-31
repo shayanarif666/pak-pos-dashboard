@@ -167,7 +167,7 @@ export function BillingsPage() {
   const rows = query.data?.data || []
   return (
     <section className="space-y-5">
-      <PageHeader section="Billings" title="Billings" description="Your plan, when it ends, and every payment made for it." />
+      <PageHeader section="Billing" title="Billing" description="Your plan, when it ends, and every payment made for it." />
       <PlanCard last={rows[0]} />
       <DetailState query={query}>
         {() => (

@@ -98,6 +98,13 @@ function niceCeil(value) {
 // Red is kept for status (short / loss), never a series.
 export const CHART_COLORS = ["#16a34a", "#2563eb", "#d97706", "#0d9488", "#7c3aed", "#db2777", "#0284c7"]
 
+/** The figure in the middle of a donut, small enough to stay inside the ring. */
+export function CenterText({ children, size = 168, thickness = 22, max = 18 }) {
+  const room = size - 2 * thickness - 16
+  const fontSize = Math.max(10, Math.min(max, room / (Math.max(1, String(children).length) * 0.6)))
+  return <span className="whitespace-nowrap font-semibold tabular-nums leading-6 text-slate-900" style={{ fontSize }}>{children}</span>
+}
+
 /** A donut: slices = [{ label, value, color? }]; the centre shows `center` (two lines). */
 export function Donut({ slices, size = 168, thickness = 22, center = null, format = (value) => String(value) }) {
   const [hover, setHover] = useState(null)
@@ -137,7 +144,7 @@ export function Donut({ slices, size = 168, thickness = 22, center = null, forma
       {hover != null && slices[hover] ? (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
           <span className="max-w-full truncate text-xs font-medium text-slate-600">{slices[hover].label}</span>
-          <span className="text-base font-semibold tabular-nums text-slate-900">{format(slices[hover].value)}</span>
+          <CenterText size={size} thickness={thickness}>{format(slices[hover].value)}</CenterText>
           <span className="text-[11px] tabular-nums text-slate-500">{total ? Math.round((Number(slices[hover].value || 0) / total) * 100) : 0}%</span>
         </div>
       ) : center ? (
@@ -155,7 +162,7 @@ export function DonutLegend({ slices, format = (value) => String(value) }) {
       {slices.map((slice, index) => (
         <li key={slice.label} className="flex items-center gap-2 text-sm">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: slice.color || CHART_COLORS[index % CHART_COLORS.length] }} aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-slate-700">{slice.label}</span>
+          <span className="min-w-0 flex-1 truncate text-slate-700" title={slice.label}>{slice.label}</span>
           <span className="font-medium tabular-nums text-slate-900">{format(slice.value)}</span>
           <span className="w-10 text-right text-xs tabular-nums text-slate-500">{total ? Math.round((Number(slice.value || 0) / total) * 100) : 0}%</span>
         </li>

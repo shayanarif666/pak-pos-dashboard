@@ -59,3 +59,13 @@ export function formatDuration(ms) {
 
 /** From start to end (still running = to now), in words. */
 export const durationBetween = (start, end) => (start ? formatDuration((end ? new Date(end) : new Date()) - new Date(start)) : "—")
+
+/** "Pakistan" of "PK"; a name that is already written out stays. */
+export function countryName(code) {
+  if (!/^[A-Z]{2}$/i.test(code || "")) return code || null
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase())
+  } catch {
+    return code
+  }
+}

@@ -21,7 +21,7 @@ import { unitShort, withUnit } from "../../ui/units.js"
 
 /*
  * New stock transfer (/transfers/new) or edit one (/transfers/:transferNumber/edit — the same form, filled in,
- * sent to PATCH /stock-transfers/bulk as { items: [{ id, ...the same body }] }): from one branch, several
+ * sent to PATCH /stock-transfers/bulk as { items: [{ id, ...the same body }] }): from one location, several
  * products, to one or several branches, each with its own qty:
  * { from_location_id, note, destinations: [{ to_location_id, products: [{ product_id, variant_id?, qty }] }] }.
  *
@@ -42,7 +42,7 @@ const openLines = (transfer) =>
       .map((line) => ({ productId: Number(line.product.id), variantId: line.product.variant ? Number(line.product.variant.id) : null, to: Number(dest.to_location?.id), qty: Number(line.qty || 0), title: line.product.title }))
   )
 
-/** What a line sends to a branch: { empty } | { error } | { qty } (in units). */
+/** What a line sends to a location: { empty } | { error } | { qty } (in units). */
 function amountResult(amount, target) {
   const packs = amount?.packs ?? ""
   const loose = amount?.loose ?? ""
@@ -89,7 +89,7 @@ function DestinationCell({ name, branch, target, amount, now, notSold, result, o
           `Has ${withUnit(now.qty, target.unit)} now`
         )}
       </p>
-      {notSold ? <p className="mt-1 text-sm font-medium text-amber-700">This product is not sold at this branch.</p> : null}
+      {notSold ? <p className="mt-1 text-sm font-medium text-amber-700">This product is not sold at this location.</p> : null}
       {result.error ? <p role="alert" className="mt-1 text-sm font-medium text-rose-700">{result.error}</p> : null}
     </div>
   )
@@ -128,7 +128,7 @@ export function TransferFormPage() {
   // Products picked whose lines are made once they are loaded: { id, variantId (a scanned variant) }.
   const [picking, setPicking] = useState([])
   const [error, setError] = useState("")
-  // The branch field saving was refused for: "from", "to" or "".
+  // The location field saving was refused for: "from", "to" or "".
   const [missing, setMissing] = useState("")
   // The transfer as it was when the form was filled with it (once: a reload does not undo what was typed).
   const [original, setOriginal] = useState(null)
@@ -191,7 +191,7 @@ export function TransferFormPage() {
     const card = document.querySelector(`[data-line="${focusNext.current}"]`)
     if (!card) return
     focusNext.current = null
-    // No branches chosen yet = no boxes to fill in: the search keeps the focus.
+    // No locations chosen yet = no boxes to fill in: the search keeps the focus.
     const field = card.querySelector("input")
     if (!field) return
     field.focus()
@@ -233,7 +233,7 @@ export function TransferFormPage() {
     setError("")
     setMissing("")
     setFromId(value)
-    // The source cannot also be a destination; with only one other branch there is nothing to choose.
+    // The source cannot also be a destination; with only one other location there is nothing to choose.
     const rest = branches.filter((row) => String(row.id) !== value)
     setToIds((current) => (value && rest.length === 1 ? [String(rest[0].id)] : current.filter((id) => id !== value)))
   }
@@ -253,7 +253,7 @@ export function TransferFormPage() {
     if (!from || !destinations.length) {
       setMissing(from ? "to" : "from")
       document.querySelector(from ? "#transfer-to button, #transfer-to input" : "#transfer-from")?.focus()
-      return setError(from ? "Choose at least one branch to send to." : "Choose the branch the stock leaves from.")
+      return setError(from ? "Choose at least one location to send to." : "Choose the location the stock leaves from.")
     }
     if (loadingLines) return setError("Wait until every product has loaded.")
     if (unknownBroken.length) return setError("A product of this transfer could not be loaded. Remove it, or reload the page.")
@@ -306,7 +306,7 @@ export function TransferFormPage() {
       <PageHeader
         section="Inventory"
         title={editing ? `Edit transfer #${transferNumber}` : "New stock transfer"}
-        description={editing ? "Saving replaces what is on the way with what you see here." : "The stock leaves the source as soon as you create the transfer, and arrives when the other branch receives it."}
+        description={editing ? "Saving replaces what is on the way with what you see here." : "The stock leaves the source as soon as you create the transfer, and arrives when the other location receives it."}
       />
 
       <form
@@ -319,11 +319,11 @@ export function TransferFormPage() {
       >
         <FormSection icon={Truck} title="From and to" description="Where the stock leaves from, and where it goes.">
           {branches.length < 2 ? (
-            <p className={emptyBox}>A transfer needs two branches. Add another one under Locations.</p>
+            <p className={emptyBox}>A transfer needs two locations. Add another one under Locations.</p>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
-              <Select id="transfer-from" label="From branch *" error={missing === "from" ? "Choose the branch the stock leaves from" : ""} value={fromId} onChange={(event) => pickFrom(event.target.value)}>
-                <option value="">Choose the branch</option>
+              <Select id="transfer-from" label="From location *" error={missing === "from" ? "Choose the location the stock leaves from" : ""} value={fromId} onChange={(event) => pickFrom(event.target.value)}>
+                <option value="">Choose the location</option>
                 {branches.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
@@ -334,15 +334,15 @@ export function TransferFormPage() {
                 {from ? (
                   <TickChips options={others.map((row) => ({ value: row.id, label: row.name }))} value={toIds} onChange={(next) => { setError(""); setMissing(""); setToIds(next) }} />
                 ) : (
-                  <p className="text-sm text-slate-600">Choose the source branch first.</p>
+                  <p className="text-sm text-slate-600">Choose the source location first.</p>
                 )}
-                {missing === "to" ? <p className="mt-1 text-xs font-medium text-rose-700">Choose at least one branch to send to</p> : null}
+                {missing === "to" ? <p className="mt-1 text-xs font-medium text-rose-700">Choose at least one location to send to</p> : null}
               </div>
             </div>
           )}
         </FormSection>
 
-        <FormSection icon={Package} title="Products" description="Search or scan each product, then enter how much goes to each branch. A product left empty is not sent.">
+        <FormSection icon={Package} title="Products" description="Search or scan each product, then enter how much goes to each location. A product left empty is not sent.">
           <div className="space-y-4">
             <ProductSearch
               label="Add a product"
@@ -390,7 +390,7 @@ export function TransferFormPage() {
                     <Trash2 className="h-4 w-4 text-rose-600" aria-hidden="true" />
                   </Button>
                 </div>
-                {!cells.length ? <p className="px-4 py-3 text-sm text-slate-600">{from ? "Choose where it goes above, then enter how much." : "Choose the branches above, then enter how much goes to each."}</p> : null}
+                {!cells.length ? <p className="px-4 py-3 text-sm text-slate-600">{from ? "Choose where it goes above, then enter how much." : "Choose the locations above, then enter how much goes to each."}</p> : null}
                 <div className={`grid gap-3 ${cells.length ? "p-4" : ""} ${cells.length > 2 ? "md:grid-cols-2 2xl:grid-cols-3" : cells.length > 1 ? "md:grid-cols-2" : ""}`}>
                   {cells.map((cell) => (
                     <DestinationCell key={cell.branch.id} {...cell} name={name} target={target} amount={line.amounts[cell.branch.id]} onChange={(field, value) => patchAmount(line.key, cell.branch.id, field, value)} />
@@ -414,7 +414,7 @@ export function TransferFormPage() {
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">{from?.name} <ArrowRight className="h-4 w-4" aria-label="to" /> {destinations.map((branch) => branch.name).join(", ")}</span>
                 </>
               ) : (
-                lines.length && !destinations.length ? "Choose the branches to send these products" : "Nothing entered yet"
+                lines.length && !destinations.length ? "Choose the locations to send these products" : "Nothing entered yet"
               )}
             </p>
           )}

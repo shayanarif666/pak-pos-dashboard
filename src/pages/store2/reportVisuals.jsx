@@ -1,5 +1,6 @@
-import { AreaChart, BarList, CHART_COLORS, Donut, DonutLegend, compactMoney } from "../../ui/charts.jsx"
+import { AreaChart, BarList, CHART_COLORS, CenterText, Donut, DonutLegend, compactMoney } from "../../ui/charts.jsx"
 import { money } from "../../ui/cells.jsx"
+import { PAYMENT_METHOD_LABEL } from "../../ui/format.js"
 import { taxRate } from "../../ui/taxText.js"
 import { formatNumber } from "../../ui/Currency.jsx"
 
@@ -14,6 +15,11 @@ const sum = (rows, key) => rows.reduce((total, row) => total + num(row[key]), 0)
 const round2 = (value) => Math.round(value * 100) / 100
 const label = (text) => String(text ?? "—").replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
 const STATUS = { ok: "#16a34a", good: "#16a34a", warning: "#d97706", low: "#d97706", critical: "#ea580c", out: "#dc2626", short: "#dc2626" }
+
+const dayOf = (text) => new Date(`${text}T00:00:00`)
+/** "2026-12-25" as "25 Dec" on an axis and "Fri, 25 Dec 2026" in its tooltip. */
+const shortDay = (text) => dayOf(text).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+const longDay = (text) => dayOf(text).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
 
 /** Rows of a table of the reply (empty when missing). */
 const rowsOf = (data, name) => data?.tables?.[name]?.rows || []
@@ -69,7 +75,7 @@ function DonutCard({ title, subtitle, slices, format = (value) => money(value), 
             format={format}
             center={
               <>
-                <span className="text-lg font-semibold tabular-nums text-slate-900">{format === money ? compactMoney(total) : format(total)}</span>
+                <CenterText>{format === money ? compactMoney(total) : format(total)}</CenterText>
                 <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{centerLabel}</span>
               </>
             }
@@ -98,7 +104,7 @@ export function sectionVisuals(section, data, trend = []) {
   const summary = data?.summary || {}
   switch (section) {
     case "sales": {
-      const points = trend.map((row) => ({ label: row.date.slice(5), hint: row.date, value: num(row.total_sales) }))
+      const points = trend.map((row) => ({ label: shortDay(row.date), hint: longDay(row.date), value: num(row.total_sales) }))
       const flow = [
         { label: "Gross sales", value: num(summary.gross_sales), color: CHART_COLORS[1] },
         { label: "Discounts", value: num(summary.discounts), color: CHART_COLORS[2] },
@@ -130,7 +136,7 @@ export function sectionVisuals(section, data, trend = []) {
     case "profit": {
       const net = num(summary.net_sales)
       const margin = net ? (num(summary.gross_profit) / net) * 100 : 0
-      const points = trend.map((row) => ({ label: row.date.slice(5), hint: row.date, value: num(row.total_sales) }))
+      const points = trend.map((row) => ({ label: shortDay(row.date), hint: longDay(row.date), value: num(row.total_sales) }))
       return {
         extraKpis: [{ label: "Gross margin", value: `${margin.toFixed(1)}%`, hint: "Gross profit ÷ net sales", tone: "teal" }],
         charts: [
@@ -154,8 +160,8 @@ export function sectionVisuals(section, data, trend = []) {
       const rows = rowsOf(data, "payments")
       return {
         charts: [
-          <DonutCard key="share" title="Collected by method" subtitle="What each payment method took, tax included" slices={topSlices(rows.map((row) => ({ label: label(row.method), value: num(row.amount) })))} />,
-          <BarsCard key="net" title="Net by method" subtitle="Collected less refunds, with the number of payments" rows={moneyBars(rows.map((row) => ({ label: label(row.method), value: num(row.net_amount), transactions: row.transactions, color: num(row.net_amount) < 0 ? CHART_COLORS[5] : undefined })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.transactions)} payments` })} empty="No payments in these dates." />,
+          <DonutCard key="share" title="Collected by method" subtitle="What each payment method took, tax included" slices={topSlices(rows.map((row) => ({ label: PAYMENT_METHOD_LABEL[row.method] || label(row.method), value: num(row.amount) })))} />,
+          <BarsCard key="net" title="Net by method" subtitle="Collected less refunds, with the number of payments" rows={moneyBars(rows.map((row) => ({ label: PAYMENT_METHOD_LABEL[row.method] || label(row.method), value: num(row.net_amount), transactions: row.transactions, color: num(row.net_amount) < 0 ? CHART_COLORS[5] : undefined })).sort((a, b) => b.value - a.value), { sub: (row) => `${formatNumber(row.transactions)} payments` })} empty="No payments in these dates." />,
         ],
       }
     }
@@ -334,7 +340,7 @@ export function sectionVisuals(section, data, trend = []) {
     case "comparison": {
       const rows = rowsOf(data, "rows")
       const of = (metric) => rows.find((row) => row.metric === metric) || {}
-      const before = `${summary.previous_from} to ${summary.previous_to}`
+      const before = `${shortDay(summary.previous_from)} to ${shortDay(summary.previous_to)}`
       const kpi = (metric, tone, format = money) => {
         const row = of(metric)
         const change = num(row.change_percent)

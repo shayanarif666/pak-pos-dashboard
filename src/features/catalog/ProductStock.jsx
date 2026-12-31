@@ -228,7 +228,7 @@ export function StockByLocation({ stocks, product }) {
   )
 }
 
-/** The branches that hold the product's stock (sold there and, when chosen, stocked there). */
+/** The locations that hold the product's stock (sold there and, when chosen, stocked there). */
 function useStockLocations(product, enabled) {
   const query = useApiList("/api/v1/locations/lists", { limit: 200 }, { enabled })
   const within = (scope, ids) => (row) => scope !== "selected" || (ids || []).map(String).includes(String(row.id))
@@ -241,7 +241,7 @@ function useStockLocations(product, enabled) {
 
 /**
  * New stock for a product or one of its variants, saved right away as a purchase (POST /stock-movements/bulk):
- * a lot of its own, or added to the lot with the same expiry and supplier. The admin picks the branch,
+ * a lot of its own, or added to the lot with the same expiry and supplier. The admin picks the location,
  * a manager adds at their own. line = the variant (or the product itself) as it is saved.
  */
 function AddStockModal({ open, onClose, product, line, variantId }) {
@@ -258,7 +258,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
 
   const submit = async (values) => {
     const location_id = branchOf(values)
-    if (isAdmin && !location_id) throw new Error("Choose the branch")
+    if (isAdmin && !location_id) throw new Error("Choose the location")
     const amount = (key, label, whole = false) => {
       const value = Number(values[key] || 0)
       if (Number.isNaN(value) || value < 0 || (whole && !Number.isInteger(value))) throw new Error(`${label} must be a ${whole ? "whole " : ""}number, 0 or more`)
@@ -302,7 +302,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
       description={[variantId != null ? `${product.title} - ${line.name}` : product.title, isAdmin ? null : auth.location?.name].filter(Boolean).join(" · ")}
       submitLabel="Add stock"
       fields={[
-        ...(isAdmin && locations.length !== 1 ? [{ key: "location_id", label: "Branch", type: "select", required: true, options: locations, placeholder: "Choose the branch", span: 2 }] : []),
+        ...(isAdmin && locations.length !== 1 ? [{ key: "location_id", label: "Location", type: "select", required: true, options: locations, placeholder: "Choose the location", span: 2 }] : []),
         ...(packSize
           ? [
               { key: "number_of_packs", label: `Packs (1 pack = ${packSize} ${unit})`, type: "number", placeholder: "0", span: withLoose ? undefined : 2 },
@@ -315,7 +315,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
       ]}
       summary={(values) =>
         [
-          isAdmin && locations.length === 1 ? `Branch: ${locations[0].label}` : null,
+          isAdmin && locations.length === 1 ? `Location: ${locations[0].label}` : null,
           packSize && (values.number_of_packs || values.loose_units) ? `Total: ${packTotal(values.number_of_packs, withLoose ? values.loose_units : 0, packSize)} ${unit}` : null,
         ]
           .filter(Boolean)

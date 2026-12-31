@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { BadgePercent, Ban, CheckCircle2, FolderTree, History, Layers, MapPin, Package, Percent, Plus, ReceiptText, Tag, Upload, Warehouse } from "lucide-react"
+import { BadgePercent, Ban, CalendarClock, CheckCircle2, FolderTree, History, Layers, MapPin, Package, Percent, Plus, ReceiptText, Tag, TriangleAlert, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
@@ -10,6 +10,7 @@ import { useApiList, useApiOne } from "../../lib/apiList.js"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { hasLooseStock } from "../../features/catalog/productForm.js"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
+import { formatNumber } from "../../ui/Currency.jsx"
 import { Badge, IdChip, Money, Pill, ProductCell, money, qty } from "../../ui/cells.jsx"
 import { RichText } from "../../ui/RichText.jsx"
 import { richTextToPlain } from "../../ui/richText.js"
@@ -18,6 +19,7 @@ import { ACTIVE_OPTIONS, LOCATIONS_FILTER, compact, useBulkPatch, usePost, useRe
 import { ProductImportModal } from "../../features/catalog/ProductImportModal.jsx"
 import { AddStockButton, ProductStock, StockByLocation } from "../../features/catalog/ProductStock.jsx"
 import { stockLines } from "../../features/catalog/stockLines.js"
+import { unitText } from "../../ui/unitText.js"
 import { ProductHistory } from "../../features/catalog/ProductHistory.jsx"
 
 /** Location names as badges: at most 3, then "+N more". */
@@ -51,8 +53,8 @@ const PRODUCT_SORT = [
   { value: "name", label: "Name A to Z" },
 ]
 
-/** A low stock level with what it counts: "3 packs", "10 piece". */
-const lowStockText = (row, unit) => (row.low_stock_threshold == null ? null : `${qty(row.low_stock_threshold)} ${row.low_stock_unit === "pack" ? "packs" : unit || "units"}`)
+/** A low stock level with what it counts: "3 packs", "10 pieces". */
+const lowStockText = (row, unit) => (row.low_stock_threshold == null ? null : unitText(row.low_stock_threshold, row.low_stock_unit === "pack" ? "pack" : unit || "unit"))
 
 /** The pack of a product or variant, each figure on its own (— when it is not sold in packs). */
 const packFacts = (row, unit) => [
@@ -81,6 +83,17 @@ export function BulkStatusActions({ path, keys, noun, onDone }) {
   )
 }
 
+/** The selling price of a product in the list; with variants the lowest and the highest of them. */
+function PriceRange({ price }) {
+  if (!price) return <span className="text-slate-400">—</span>
+  return (
+    <span className="font-semibold tabular-nums text-slate-900">
+      {price.from === price.to ? money(price.from) : `${money(price.from)} – ${formatNumber(price.to)}`}
+      {price.per_pack ? <span className="font-normal text-slate-500"> / pack</span> : null}
+    </span>
+  )
+}
+
 export function ProductsListPage() {
   const navigate = useNavigate()
   const remove = useRemove()
@@ -92,6 +105,7 @@ export function ProductsListPage() {
     { key: "title", header: "Product", render: (row) => <ProductCell product={row} /> },
     { key: "barcode", header: "Barcode", render: (row) => <span className="font-mono text-xs text-slate-600">{row.barcode || "—"}</span> },
     { key: "category", header: "Category", render: (row) => (row.category?.name || row.category || <span className="text-slate-400">—</span>) },
+    { key: "price", header: "Price", align: "right", render: (row) => <PriceRange price={row.price} /> },
     { key: "total_variants", header: "Variants", render: (row) => (row.total_variants ? <span className="text-slate-700">{row.total_variants} {row.total_variants === 1 ? "variant" : "variants"}</span> : <span className="text-slate-400">Single item</span>) },
     { key: "status", header: "Status", render: (row) => <Badge value={row.status} /> },
     actionsColumn((row) => ({
@@ -443,7 +457,7 @@ export function ProductDetailPage() {
                       ]),
                   // With variants each variant has its own level (the Variants table).
                   ...(product.has_variants ? [] : [["Low stock level", lowStockText(product, product.unit)]]),
-                  ["Sold at", product.location_scope === "selected" ? `${(product.location_ids || []).length} locations` : "All locations"],
+                  ["Sold at", product.location_scope === "selected" ? unitText((product.location_ids || []).length, "location") : "All locations"],
                   ["Shown on", [product.is_pos_visible ? "POS" : null, product.is_web_visible ? "Web" : null].filter(Boolean).join(" · ") || "Hidden"],
                 ]}
               />
@@ -527,9 +541,9 @@ const categorySections = (locations) => [
     { key: "discount_type", label: "Discount type", type: "select", options: [{ value: "percentage", label: "Percentage" }, { value: "fixed", label: "Fixed" }] },
     { key: "discount_value", label: "Discount value", type: "number", span: 2 },
   ] },
-  { key: "places", icon: MapPin, title: "Locations", description: "The branches that sell it.", fields: [
+  { key: "places", icon: MapPin, title: "Locations", description: "The locations that sell it.", fields: [
     { key: "location_scope", label: "Sold at", type: "select", required: true, span: 2, options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
-    { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The branches this category is sold at." },
+    { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The locations this category is sold at." },
   ] },
 ]
 const CATEGORY_LEVY_KEYS = ["tax_name", "tax_type", "tax_value", "discount_name", "discount_type", "discount_value"]
@@ -659,6 +673,14 @@ export function CategoryDetailPage() {
 
 const locationNames = (product) => stockLines(product).flatMap((line) => (line.stock || []).map((stock) => stock.location?.name))
 
+/** A product's stock in one line: how much there is, and the worst state of its variants and locations. */
+function stockState(product) {
+  const lines = stockLines(product)
+  const stocks = lines.flatMap((line) => line.stock || [])
+  const worst = ["out", "critical", "warning", "ok"].find((status) => stocks.some((stock) => stock.stock_status === status)) || "out"
+  return { total: lines.reduce((sum, line) => sum + Number(line.total_qty || 0), 0), status: worst, count: stocks.filter((stock) => stock.stock_status === worst).length, of: stocks.length }
+}
+const stateLabel = (status) => STOCK_STATUS.find((option) => option.value === status)?.label
 const STOCK_STATUS = [
   { value: "ok", label: "OK" },
   { value: "warning", label: "Low" },
@@ -671,6 +693,21 @@ export function StockListPage() {
   const columns = [
     { key: "product", header: "Product", render: (row) => <ProductCell product={{ title: row.product.title, sku: row.product.sku, image: row.product.image }} /> },
     { key: "variants", header: "Variants", align: "center", render: (row) => (row.product.variants?.length ? <Pill tone="indigo" dot={false}>{row.product.variants.length} {row.product.variants.length === 1 ? "variant" : "variants"}</Pill> : <span className="text-slate-400">—</span>) },
+    { key: "qty", header: "In stock", align: "right", render: (row) => <span className="font-semibold tabular-nums">{unitText(stockState(row.product).total, row.product.unit)}</span> },
+    {
+      key: "status",
+      header: "Status",
+      render: (row) => {
+        const state = stockState(row.product)
+        return (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Badge value={state.status}>{stateLabel(state.status)}</Badge>
+            {/* Not every variant / location of it is short. */}
+            {state.status !== "ok" && state.count < state.of ? <span className="text-xs text-slate-500">at {state.count} of {state.of}</span> : null}
+          </span>
+        )
+      },
+    },
     { key: "locations", header: "Locations", render: (row) => (row.product.all_locations ? <Pill tone="emerald" dot={false}>All locations</Pill> : <LocationBadges names={locationNames(row.product)} />) },
     actionsColumn((row) => ({ onView: () => navigate(`/stock/${row.product.id}`, { state: { row } }) })),
   ]
@@ -686,6 +723,13 @@ export function StockListPage() {
       filters={[{ key: "status", label: "Stock status", type: "select", options: STOCK_STATUS }, LOCATIONS_FILTER]}
       dateRange
       exportName="stock"
+      totals
+      kpis={({ summary }) => [
+        { label: "Products", value: qty(summary?.total ?? 0), icon: Package },
+        { label: "Low stock", value: qty(summary?.low ?? 0), hint: "At or under their level", icon: TriangleAlert, tone: "amber" },
+        { label: "Out of stock", value: qty(summary?.out ?? 0), hint: "A variant or location with none left", icon: Ban, tone: "rose" },
+        { label: "Expiring", value: qty(summary?.expiring ?? 0), hint: "Expired or within 30 days", icon: CalendarClock, tone: "violet" },
+      ]}
       to={(row) => `/stock/${row.product.id}`}
     />
   )
@@ -743,7 +787,7 @@ export function WeightedListPage() {
   return (
     <ListPage
       section="Catalog"
-      title="Weighted Products"
+      title="Weighted products"
       description="Products and variants sold by weight, with their price and cost per unit."
       path="/api/v1/products/weighted"
       columns={columns}

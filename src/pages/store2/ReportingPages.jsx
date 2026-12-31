@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import {
-  ArrowLeftRight, ArrowRight, BadgePercent, BarChart3, Boxes, Check, ChevronDown, Clock, CreditCard, Flame, FolderTree, Handshake, Hourglass, Layers, Lock, MapPin,
+  ArrowLeftRight, ArrowRight, BadgePercent, BarChart3, Boxes, Clock, CreditCard, Flame, FolderTree, Handshake, Hourglass, Layers, ListFilter, Lock, MapPin,
   Package, PackageX, Percent, RotateCcw, Search, TrendingUp, TriangleAlert, UserCircle, Users, Wallet,
 } from "lucide-react"
 import { useApiList, useApiOne } from "../../lib/apiList.js"
@@ -9,16 +9,21 @@ import { apiGet, withQuery } from "../../lib/http.js"
 import { rowsToTables, sectionToTables } from "../../lib/exportFile.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { ExportButton } from "../../ui/ExportButton.jsx"
-import { FilterDrawer, filterChips } from "../../ui/FilterDrawer.jsx"
+import { FilterDrawer, filterChips, useLookup } from "../../ui/FilterDrawer.jsx"
 import { rangeProblem } from "../../lib/dateRange.js"
-import { DateFilter, FilterBar, Popover, QuickFilter } from "../../ui/FilterBar.jsx"
-import { PageHeader, KpiCard } from "../../ui/PageHeader.jsx"
+import { FilterBar } from "../../ui/FilterBar.jsx"
+import { PageHeader } from "../../ui/PageHeader.jsx"
 import { BackLink, DetailCard } from "../../ui/Detail.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
 import { Badge, MethodBadge, money } from "../../ui/cells.jsx"
 import { formatNumber } from "../../ui/Currency.jsx"
 import { formatDateTime } from "../../ui/format.js"
 import { methodLabel, taxRate } from "../../ui/taxText.js"
+import { orderNumber } from "../../ui/orderNumber.js"
+import { unitText } from "../../ui/unitText.js"
+import { ReportFigures } from "./reportFigures.jsx"
+import { ReportTabs } from "./ReportTabs.jsx"
+import { ReportsToday } from "./ReportsToday.jsx"
 import { sectionVisuals } from "./reportVisuals.jsx"
 
 /** The reports the dashboard shows, by group (in this order), with their API id, icon and colour. */
@@ -116,74 +121,11 @@ function useReportParams() {
   return { from, to, dateProblem, locations, channel, setDates, query, urlParams: search, search: keep }
 }
 
-/** Locations: all, or one or several (locations=1,2). A store admin picks them; a manager sees their own. */
-function LocationPicker({ value, setDates }) {
-  const { user } = useAuth()
-  const admin = user?.role === "store_admin"
-  const list = useApiList("/api/v1/locations/lists", { limit: 200 }, { enabled: admin })
-  if (!admin) return null
-  const rows = list.data?.rows || []
-  const picked = value === "all" ? [] : String(value).split(",").filter(Boolean)
-  const save = (next) => setDates({ locations: next.length ? next.join(",") : null })
-  const label = !picked.length
-    ? `All locations${rows.length ? ` (${rows.length})` : ""}`
-    : picked.length === 1
-      ? rows.find((row) => String(row.id) === picked[0])?.name || `Location ${picked[0]}`
-      : `${picked.length} locations`
-  return (
-    <Popover
-      width="w-72"
-      button={({ open, toggle }) => (
-        <button type="button" onClick={toggle} aria-expanded={open} className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm transition ${picked.length ? "border-brand-300 bg-brand-50 text-brand-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
-          <MapPin className="h-4 w-4 text-slate-400" aria-hidden="true" />
-          <span className="max-w-[13rem] truncate font-medium">{label}</span>
-          <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-        </button>
-      )}
-    >
-      {() => (
-        <div>
-          <button type="button" onClick={() => save([])} className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50">
-            All locations
-            {!picked.length ? <Check className="h-4 w-4 text-brand-700" aria-hidden="true" /> : null}
-          </button>
-          <div className="my-1 h-px bg-slate-100" />
-          <div className="max-h-64 overflow-y-auto">
-            {rows.map((row) => {
-              const id = String(row.id)
-              const on = picked.includes(id)
-              return (
-                <button key={id} type="button" onClick={() => save(on ? picked.filter((item) => item !== id) : [...picked, id])} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-50">
-                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${on ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white"}`}>
-                    {on ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                  <span className="text-xs text-slate-400">#{row.id}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-    </Popover>
-  )
-}
-
-const CHANNEL_FILTER = { key: "channel", label: "Channel", type: "select", options: [{ value: "pos", label: "POS" }, { value: "web", label: "Web" }] }
-/** The report tools: locations, channel and the date range — one row. */
-function ReportToolbar({ params, withChannel = true }) {
-  const { from, to, dateProblem, locations, channel, setDates } = params
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <LocationPicker value={locations} setDates={setDates} />
-      {withChannel ? <QuickFilter filter={{ ...CHANNEL_FILTER, label: "Channel" }} options={CHANNEL_FILTER.options} value={channel} onChange={(next) => setDates({ channel: next || null })} /> : null}
-      <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-        <DateFilter label="Range" from={from} to={to} onChange={(next) => setDates({ from: next.from || null, to: next.to || null })} />
-      </div>
-      {dateProblem ? <p role="alert" className="w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{dateProblem}. The last 7 days are shown instead.</p> : null}
-    </div>
-  )
-}
+/** The filters every report has, before its own: locations (a store admin picks them; a manager sees their own) and channel. */
+const COMMON_FILTERS = [
+  { key: "locations", label: "Locations", type: "locations" },
+  { key: "channel", label: "Channel", type: "select", options: [{ value: "pos", label: "POS" }, { value: "web", label: "Web" }] },
+]
 
 const locationText = (location) => (location === "all" || !location ? "All locations" : Array.isArray(location) ? location.map((row) => row.name).join(", ") : location.name || "Location")
 
@@ -211,8 +153,10 @@ export function ReportsHomePage() {
       <PageHeader
         title="Reports"
         badge={plan?.name ? <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-bold text-brand-700">Plan: {plan.name}</span> : null}
-        description="Sales, tax, payments, till batches and stock."
+        description="How the store is doing today, and every report on its sales, money, stock and people."
       />
+
+      <ReportsToday today={ymd(new Date())} />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -249,19 +193,13 @@ export function ReportsHomePage() {
                         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                       </span>
                       {locked ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"><Lock className="h-3 w-3" /> {LEVEL_LABEL[card.level]}</span>
-                      ) : card?.level ? (
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${card.level === "basic" ? "bg-slate-100 text-slate-600" : "bg-brand-100 text-brand-700"}`}>{LEVEL_LABEL[card.level]}</span>
-                      ) : null}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"><Lock className="h-3 w-3" /> {LEVEL_LABEL[card.level]} plan</span>
+                      ) : (
+                        <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-700" aria-hidden="true" />
+                      )}
                     </div>
                     <h4 className="mt-3 text-sm font-semibold text-slate-900">{section.label}</h4>
-                    <p className="mt-1 line-clamp-2 min-h-10 text-sm text-slate-500">{card?.about || " "}</p>
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-                      <span className="text-slate-400">{locked ? "Upgrade to open" : `${LEVEL_LABEL[card?.level] || ""} report`}</span>
-                      <span className="inline-flex items-center gap-1 font-medium text-brand-700 transition group-hover:gap-1.5">
-                        Open report <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
-                    </div>
+                    <p className="mt-1 min-h-10 text-sm text-slate-500">{card?.about || " "}</p>
                   </Link>
                 )
               })}
@@ -276,7 +214,6 @@ export function ReportsHomePage() {
 
 // ---------------------------------------------------------------- one report, exactly as the API gives it
 
-/** Sent with every report (endpoint docs: common parameters); the channel sits in the toolbar. */
 const LOOKUP_PATH = {
   staff: "/api/v1/staff",
   category: "/api/v1/categories/lists",
@@ -305,10 +242,23 @@ function useLookups(kinds) {
   return out
 }
 
+/** The yes / no filters of the reports in words: what is shown when nothing is picked, and what each choice does. */
+const FLAG_FILTER = {
+  custom: { label: "Custom sales", allLabel: "Included", options: [{ value: "true", label: "Only custom sales" }, { value: "false", label: "Without custom sales" }] },
+  discounted: { label: "Discounts", allLabel: "All orders", options: [{ value: "true", label: "Only discounted orders" }, { value: "false", label: "Only orders without a discount" }] },
+  net_of_refunds: { label: "Refunds", allLabel: "Taken off the sales", options: [{ value: "false", label: "Not taken off" }] },
+  variance_only: { label: "Variance", allLabel: "All batches", options: [{ value: "true", label: "Only batches with a variance" }] },
+  zero_sales: { label: "Products", allLabel: "That sold", options: [{ value: "true", label: "That did not sell" }] },
+  has_udhaar: { label: "Udhaar", allLabel: "All customers", options: [{ value: "true", label: "Who owe udhaar" }, { value: "false", label: "Who owe nothing" }] },
+}
+
 /** An API filter ({ name, label, type, values?, kind? }) as a filter of the bar / drawer. */
 function drawerFilter(spec, lookups) {
   const base = { key: spec.name, label: spec.label }
   const options = (values) => values.map((value) => ({ value: String(value), label: optionLabel(value) }))
+  if (FLAG_FILTER[spec.name]) return { ...base, type: "select", ...FLAG_FILTER[spec.name] }
+  // The API's first order is the one used when none is picked.
+  if (spec.name === "sort" && spec.values?.length) return { ...base, type: "select", allLabel: optionLabel(spec.values[0]), options: options(spec.values.slice(1)) }
   if (spec.type === "enum") return { ...base, type: "select", options: options(spec.values || []) }
   if (spec.type === "enums") return { ...base, type: "multi", options: options(spec.values || []) }
   if (spec.type === "boolean") return { ...base, type: "select", options: options(["true", "false"]) }
@@ -370,6 +320,12 @@ function ReportBadge({ name, value }) {
   return <Badge value={word} tone={BADGE_TONE[word]}>{({ pos: "POS", ok: "OK" })[word]}</Badge>
 }
 
+/** A figure's label where the API's key does not say it well. */
+const FIGURE_LABEL = { amount: "Collected", net_amount: "Collected less refunds", refunded_amount: "Refunded", cancelled_amount: "Cancelled" }
+
+/** A figure as plain text, so its card can fit it (a variance has its colour only in the tables). */
+const plainValue = (key, value, counts) => (NEGATIVE_GOOD.test(key) && !counts.includes(key) ? money(value) : formatValue(key, value, null, counts))
+
 function formatValue(key, value, row = null, counts = []) {
   if (value === null || value === undefined || value === "") return <span className="text-slate-400">—</span>
   if (typeof value === "number" && counts.includes(key)) return formatNumber(value)
@@ -400,51 +356,82 @@ function formatValue(key, value, row = null, counts = []) {
   return String(value)
 }
 
-/** The single values of a report as KPI cards (5 per row on wide screens). */
-function Summary({ summary, counts = [], extra = [] }) {
-  const tones = ["emerald", "sky", "amber", "violet", "rose", "teal", "indigo"]
-  const flat = Object.entries(summary || {}).filter(([key, value]) => (typeof value !== "object" || value === null) && (!isOldSurcharge(key) || Number(value)))
-  if (!flat.length && !extra.length) return null
-  return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-5">
-      {flat.map(([key, value], index) => (
-        <KpiCard key={key} label={prettyKey(key)} value={typeof value === "number" ? formatValue(key, value, null, counts) : String(value ?? "—")} tone={tones[index % tones.length]} />
-      ))}
-      {extra.map((kpi) => (
-        <KpiCard key={kpi.label} {...kpi} />
-      ))}
-    </div>
-  )
+/** The single values of a report as figures: [{ key, label, value, tone? }]. */
+const figuresOf = (summary, counts = []) =>
+  Object.entries(summary || {})
+    .filter(([key, value]) => (typeof value !== "object" || value === null) && (!isOldSurcharge(key) || Number(value)))
+    .map(([key, value]) => ({ key, label: FIGURE_LABEL[key] || prettyKey(key), value: typeof value === "number" ? plainValue(key, value, counts) : String(value ?? "—") }))
+
+// ---- the columns of a report's table
+
+/** Numbers of our own that say nothing to a reader (they stay in the export). */
+const isIdColumn = (key) => /_id$/i.test(key) || key === "customer_number" || key === "supplier_number"
+/** Columns shown inside another one: the variant and the SKU under the product, the cashier under the batch… */
+const MERGED = {
+  products: ["id", "variant", "sku"],
+  categories: ["id"],
+  inventory: ["id", "variant", "sku", "unit"],
+  cashiers: ["id"],
+  discounts: ["id"],
+  taxes: ["id"],
+  payments: ["id", "is_active"],
+  batches: ["cashier"],
+  orders: ["order_local_id"],
+}
+/** The columns that come first; the others follow as the API gives them. */
+const FIRST = {
+  batches: ["id", "location", "status", "total_sales", "cash_sales", "expected_cash", "counted_cash", "variance"],
+  inventory: ["product", "location", "current_stock", "stock_status", "stock_in", "stock_out"],
+  products: ["product", "category", "units_sold", "total_sales", "gross_profit"],
+  categories: ["category", "units_sold", "total_sales", "gross_profit"],
+  cashiers: ["cashier", "role", "orders", "total_sales"],
+  orders: ["order_number", "type", "amount", "reason", "cashier"],
+}
+const COLUMN_LABEL = { id: "#", percent: "Share", order_number: "Order" }
+const PRODUCT_TABLES = new Set(["products", "inventory", "rows"])
+
+function columnsOf(name, rows) {
+  const all = [...new Set(rows.flatMap((row) => Object.keys(row)))]
+  const surcharged = rows.some((row) => Number(row.surcharge) || row.surcharge_type)
+  const hidden = new Set(all.filter((key) => (key !== "order_local_id" && isIdColumn(key)) || (!surcharged && isOldSurcharge(key))))
+  for (const key of MERGED[name] || []) hidden.add(key)
+  if (PRODUCT_TABLES.has(name) && all.includes("product")) for (const key of ["sku", "variant"]) hidden.add(key)
+  const first = (FIRST[name] || []).filter((key) => all.includes(key))
+  return [...first, ...all.filter((key) => !first.includes(key))].filter((key) => !hidden.has(key))
 }
 
-/** The KPIs a section works out from its rows (when its summary has none). */
-function KpiGrid({ items }) {
-  return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-5">
-      {items.map((kpi) => (
-        <KpiCard key={kpi.label} {...kpi} />
-      ))}
-    </div>
-  )
+const Two = ({ top, under }) => (
+  <span className="flex flex-col leading-tight">
+    <span className="font-medium text-slate-900">{top}</span>
+    {under ? <span className="mt-0.5 text-xs text-slate-500">{under}</span> : null}
+  </span>
+)
+
+/** A cell: the few that hold more than one of the API's values, and every other one by its key. */
+function cellOf(name, key, row) {
+  if (key === "product" && "sku" in row) return <Two top={[row.product, row.variant].filter(Boolean).join(" - ")} under={row.sku} />
+  if (name === "batches" && key === "id") return <Two top={`#${row.id}`} under={row.cashier} />
+  if (name === "orders" && key === "id") return `#${row.id}`
+  if (key === "order_number") return <span title={row.order_local_id || undefined} className="font-mono text-xs font-semibold">{orderNumber({ client_local_id: row.order_local_id, id: row.order_number })}</span>
+  if (key === "current_stock") return unitText(row.current_stock, row.unit)
+  return formatValue(key, row[key], row)
 }
 
-/** A report's list: a clean table (heading only when the report has several lists) and its pages. */
+/** A report's list: a clean table (heading only when the report has several lists) and its pages. The first column stays in view. */
 function ReportTable({ name, table, onPage, titled = false }) {
-  const rows = table?.rows || []
-  const keys = useMemo(() => {
-    const all = [...new Set(rows.flatMap((row) => Object.keys(row)))]
-    return rows.some((row) => Number(row.surcharge) || row.surcharge_type) || !all.includes("surcharge") ? all : all.filter((key) => !isOldSurcharge(key) && key !== "is_active")
-  }, [rows])
+  const rows = useMemo(() => table?.rows || [], [table])
+  const keys = useMemo(() => columnsOf(name, rows), [name, rows])
   const pagination = table?.pagination
+  const isNumber = (key) => rows.some((row) => typeof row[key] === "number") && !["id", "order_number", "batch"].includes(key)
   return (
     <DetailCard title={titled ? prettyKey(name) : null} bodyClassName="p-0">
       {rows.length ? (
         <div className="max-h-[68vh] overflow-auto">
-          <table className="ui-table w-full text-left text-sm">
+          <table className="ui-table ui-table-pin w-full text-left text-sm">
             <thead>
               <tr>
                 {keys.map((key) => (
-                  <th key={key} className={rows.some((row) => typeof row[key] === "number") ? "text-right" : ""}>{prettyKey(key)}</th>
+                  <th key={key} className={isNumber(key) ? "text-right" : ""}>{name === "batches" && key === "id" ? "Batch" : COLUMN_LABEL[key] || prettyKey(key)}</th>
                 ))}
               </tr>
             </thead>
@@ -452,7 +439,7 @@ function ReportTable({ name, table, onPage, titled = false }) {
               {rows.map((row, index) => (
                 <tr key={index}>
                   {keys.map((key) => (
-                    <td key={key} className={typeof row[key] === "number" ? "text-right tabular-nums" : ""}>{formatValue(key, row[key], row)}</td>
+                    <td key={key} className={isNumber(key) ? "text-right tabular-nums" : ""}>{cellOf(name, key, row)}</td>
                   ))}
                 </tr>
               ))}
@@ -481,67 +468,6 @@ function ReportTable({ name, table, onPage, titled = false }) {
   )
 }
 
-/** From one report to another, the dates and locations kept: the groups, and below them the reports of the chosen one. */
-function ReportTabs({ current, search, cards, onPick }) {
-  const groups = groupsFor(cards)
-  const own = groups.find((group) => group.reports.some((row) => row.id === current))?.title
-  const [picked, setPicked] = useState(null)
-  const open = groups.find((group) => group.title === (picked || own)) || groups[0]
-  const strip = useRef(null)
-  // Another report is open: back to its group.
-  useEffect(() => setPicked(null), [current])
-  // On a small screen the open report is brought to the middle of the strip (the page itself does not move).
-  useEffect(() => {
-    const box = strip.current
-    if (!box) return
-    const tab = box.querySelector('[aria-current="page"]')
-    box.scrollLeft = tab ? tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2 : 0
-  }, [current, open.title])
-  return (
-    <nav aria-label="Reports" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <div role="group" aria-label="Report groups" className="grid grid-cols-4 border-b border-slate-200 bg-slate-50 sm:flex">
-        {groups.map((group) => {
-          const active = group.title === open.title
-          return (
-            <button
-              key={group.title}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setPicked(group.title)}
-              className={`-mb-px inline-flex min-h-11 items-center justify-center gap-2 border-b-2 px-2 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 sm:px-5 ${active ? "border-brand-700 font-semibold text-brand-700" : "border-transparent font-medium text-slate-600 hover:text-slate-900"}`}
-            >
-              <group.icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />
-              {group.title}
-              <span className={`hidden rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums sm:inline ${active ? "bg-brand-100 text-brand-700" : "bg-slate-200 text-slate-600"}`}>{group.reports.length}</span>
-            </button>
-          )
-        })}
-      </div>
-      <div ref={strip} className="relative flex gap-1.5 overflow-x-auto p-1.5 [scrollbar-width:thin] lg:flex-wrap lg:overflow-visible">
-        {open.reports.map((row) => {
-          const active = row.id === current
-          const locked = cards?.find((card) => card.id === row.id)?.locked === true
-          return (
-            <Link
-              key={row.id}
-              to={`/reports/${row.id}${search}`}
-              aria-current={active ? "page" : undefined}
-              onClick={onPick}
-              className={`flex min-h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg py-1.5 pl-2 pr-3.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            >
-              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${active ? "bg-snow/20 text-white" : ICON_TINT[row.tone]}`}>
-                <row.icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-              {row.label}
-              {locked ? <Lock className={`h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-slate-400"}`} aria-label="Not in your plan" /> : null}
-            </Link>
-          )
-        })}
-      </div>
-    </nav>
-  )
-}
-
 export function ReportSectionPage() {
   const { section } = useParams()
   const params = useReportParams()
@@ -549,82 +475,122 @@ export function ReportSectionPage() {
   const [paging, setPaging] = useState({ table: null, page: 1 })
   const [drawer, setDrawer] = useState(false)
   const meta = REPORT_SECTIONS.find((row) => row.id === section)
-  // The report's own filters, as the API lists them (GET /reporting → cards[].filters).
+  // Locations and channel, then the report's own filters as the API lists them (GET /reporting → cards[].filters).
   // Sales and Profit also chart the day-by-day trend (GET /reporting?with=trend).
   const withTrend = section === "sales" || section === "profit"
   const overview = useApiOne("/api/v1/reporting", withTrend ? { ...baseQuery, with: "trend" } : baseQuery)
   const card = (overview.data?.data?.cards || []).find((row) => row.id === section)
   const specs = card?.filters || []
   const lookups = useLookups(specs.filter((spec) => spec.kind).map((spec) => spec.kind))
-  const filters = specs.map((spec) => drawerFilter(spec, lookups))
-  const multi = new Set(filters.filter((filter) => filter.type === "multi").map((filter) => filter.key))
+  const { user } = useAuth()
+  const common = COMMON_FILTERS.filter((filter) => filter.type !== "locations" || user?.role === "store_admin")
+  const filters = [...common, ...specs.map((spec) => drawerFilter(spec, lookups))]
+  const locationOptions = useLookup("locations", user?.role === "store_admin")
+  const multi = new Set(filters.filter((filter) => ["multi", "locations"].includes(filter.type)).map((filter) => filter.key))
   const values = Object.fromEntries(
-    filters.map((filter) => [filter.key, urlParams.get(filter.key)]).filter(([, value]) => value).map(([key, value]) => [key, multi.has(key) ? value.split(",") : value])
+    filters.map((filter) => [filter.key, urlParams.get(filter.key)]).filter(([, value]) => value).map(([key, value]) => [key, multi.has(key) ? value.split(",").filter((item) => item !== "all") : value]).filter(([, value]) => value.length)
   )
   const applied = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Array.isArray(value) ? value.join(",") : value]))
   const query = { ...baseQuery, ...applied }
-  const chips = filterChips(filters, values)
+  // The dates are always shown in the bar; a chip only when they are not the usual last 7 days.
+  const picked = urlParams.get("from") || urlParams.get("to") ? { from: params.from, to: params.to } : {}
+  const chips = filterChips(filters, { ...values, ...picked }, { locations: locationOptions })
   const applyFilters = (next) => {
     setPaging({ table: null, page: 1 })
-    setDates(Object.fromEntries(filters.map((filter) => {
-      const value = next[filter.key]
-      return [filter.key, Array.isArray(value) ? value.join(",") || null : value || null]
-    })))
+    setDates({
+      ...Object.fromEntries(filters.map((filter) => {
+        const value = next[filter.key]
+        return [filter.key, Array.isArray(value) ? value.join(",") || null : value || null]
+      })),
+      ...("from" in next || "to" in next ? { from: next.from || null, to: next.to || null } : {}),
+    })
   }
   const reply = useApiOne(`/api/v1/reporting/${section}`, { ...query, ...(section === "peak_hours" ? { limit: 24 } : {}), ...(paging.table ? { table: paging.table, page: paging.page } : {}) })
   const data = reply.data?.data
-  const visuals = data ? sectionVisuals(section, data, overview.data?.data?.trend || []) : { charts: [] }
+  // The figures and charts count every row of the report, not just the page of the table that is open.
+  const cut = Object.values(data?.tables || {}).some((table) => (table.pagination?.total || 0) > (table.rows || []).length)
+  const whole = useApiOne(`/api/v1/reporting/${section}`, { ...query, limit: "all" }, { enabled: cut })
+  const visuals = data ? sectionVisuals(section, (cut && whole.data?.data) || data, overview.data?.data?.trend || []) : { charts: [] }
+  const cards = overview.data?.data?.cards
   const Icon = meta?.icon || BarChart3
   return (
     <section className="space-y-5">
-      <PageHeader
-        back={<BackLink to={`/reports${search}`} label="All reports" />}
-        title={
-          <span className="inline-flex items-center gap-2.5">
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${ICON_TINT[meta?.tone || "emerald"]}`}>
-              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-            </span>
-            {meta?.label || data?.label || section}
-          </span>
-        }
-        badge={card?.level ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{LEVEL_LABEL[card.level]}</span> : null}
-        description={data ? `${longDate(data.from)} – ${longDate(data.to)} · ${locationText(data.location)}${card?.about ? ` · ${card.about}` : ""}` : card?.about}
-        actions={<ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />}
-      />
+      <PageHeader back={<BackLink to={`/reports${search}`} label="All reports" />} title="Reports" name={meta?.label || data?.label || section} />
 
-      <ReportTabs current={section} search={search} cards={overview.data?.data?.cards} onPick={() => setPaging({ table: null, page: 1 })} />
-
-      <ReportToolbar params={params} />
-      {filters.length ? (
-        <FilterBar
-          filters={filters}
-          quick={4}
-          values={values}
-          onChange={(key, value) => applyFilters({ ...values, [key]: value })}
-          onMore={() => setDrawer(true)}
-          chips={chips}
-          onClearChip={(chip) => applyFilters({ ...values, ...Object.fromEntries(chip.clear.map((key) => [key, null])) })}
-          onClearAll={() => applyFilters({})}
+      {/* The tabs, and joined to the open one the sheet with everything that belongs to it. */}
+      <div>
+        <ReportTabs
+          groups={groupsFor(cards)}
+          current={section}
+          search={search}
+          isLocked={(id) => cards?.find((row) => row.id === id)?.locked === true}
+          onPick={() => setPaging({ table: null, page: 1 })}
         />
-      ) : null}
-      <FilterDrawer open={drawer} onClose={() => setDrawer(false)} title={`${meta?.label || "Report"} filters`} filters={filters} values={values} onApply={applyFilters} />
+        <div className="rounded-b-2xl border border-t-0 border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.06)]">
+          <div className="flex flex-wrap items-start justify-between gap-3 px-4 pb-4 pt-5 sm:px-5">
+            <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${ICON_TINT[meta?.tone || "emerald"]}`}>
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold leading-6 text-slate-900">{meta?.label || data?.label || section}</h2>
+                {card?.about ? <p className="mt-0.5 text-sm text-slate-500">{card.about}</p> : null}
+              </div>
+            </div>
+            <ExportButton name={`report-${section}`} disabled={!data} getTables={() => sectionExport(section, meta?.label || section, query)} />
+          </div>
 
-      {reply.isPending ? (
-        <div className="flex justify-center py-20"><Spinner size={30} /></div>
-      ) : reply.error ? (
-        <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><Lock className="h-5 w-5" /></span>
-          <p className="max-w-lg text-sm text-slate-700">{reply.error.message}</p>
+          {/* What the report counts: every filter in one place, tinted so it is not read as part of the figures. */}
+          <div role="group" aria-label="Report filters" className="mx-4 mb-5 rounded-xl border border-brand-200 bg-brand-50/70 p-3 sm:mx-5">
+            <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-brand-800">
+              <ListFilter className="h-3.5 w-3.5" aria-hidden="true" /> Filters
+              <span className="font-normal text-slate-600">choose what this report counts</span>
+            </p>
+            <FilterBar
+              className=""
+              filters={filters}
+              quick={4}
+              values={{ ...values, from: params.from, to: params.to }}
+              lookups={{ locations: locationOptions }}
+              dateRange
+              dateFirst
+              dateLabel="Dates"
+              onChange={(key, value) => applyFilters({ ...values, [key]: value })}
+              onDates={({ from, to }) => applyFilters({ ...values, from, to })}
+              onMore={() => setDrawer(true)}
+              chips={chips}
+              onClearChip={(chip) => applyFilters({ ...values, ...Object.fromEntries(chip.clear.map((key) => [key, null])) })}
+              onClearAll={() => applyFilters({ from: null, to: null })}
+            />
+            {params.dateProblem ? <p role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{params.dateProblem}. The last 7 days are shown instead.</p> : null}
+          </div>
+          <FilterDrawer open={drawer} onClose={() => setDrawer(false)} title={`${meta?.label || "Report"} filters`} filters={filters} dates values={{ ...values, from: params.from, to: params.to }} onApply={(next) => applyFilters({ from: null, to: null, ...next })} />
+
+          {/* The report itself, on the page's grey, its cards white. */}
+          <div className="space-y-4 rounded-b-2xl border-t border-slate-200 bg-canvas p-4 sm:p-5">
+            {reply.isPending ? (
+              <div className="flex justify-center py-20"><Spinner size={30} /></div>
+            ) : reply.error ? (
+              <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+                <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><Lock className="h-5 w-5" /></span>
+                <p className="max-w-lg text-sm text-slate-700">{reply.error.message}</p>
+              </div>
+            ) : (
+              <>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {longDate(data.from)} – {longDate(data.to)}
+                  <span className="font-normal text-slate-500"> · {locationText(data.location)}</span>
+                </h3>
+                <ReportFigures section={section} items={visuals.kpis || [...figuresOf(data?.summary, COUNT_KEYS[section]), ...(visuals.extraKpis || [])]} />
+                {visuals.charts.length ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{visuals.charts}</div> : null}
+                {Object.entries(data?.tables || {}).map(([name, table], _index, all) => (
+                  <ReportTable key={name} name={name} table={table} titled={all.length > 1} onPage={(tableName, page) => setPaging({ table: tableName, page })} />
+                ))}
+              </>
+            )}
+          </div>
         </div>
-      ) : (
-        <>
-          {visuals.kpis ? <KpiGrid items={visuals.kpis} /> : <Summary summary={data?.summary} counts={COUNT_KEYS[section] || []} extra={visuals.extraKpis || []} />}
-          {visuals.charts.length ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{visuals.charts}</div> : null}
-          {Object.entries(data?.tables || {}).map(([name, table], _index, all) => (
-            <ReportTable key={name} name={name} table={table} titled={all.length > 1} onPage={(tableName, page) => setPaging({ table: tableName, page })} />
-          ))}
-        </>
-      )}
+      </div>
     </section>
   )
 }

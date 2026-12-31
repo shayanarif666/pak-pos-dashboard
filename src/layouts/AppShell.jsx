@@ -6,8 +6,9 @@ import { ROLE_LABEL, isStoreStaff } from "../auth/roles.js"
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx"
 import { useApiOne } from "../lib/apiList.js"
 import { flattenNavItems, isNavItemActive, navForRole, placeOfPath } from "../nav/nav.js"
+import { usePageName } from "../ui/pageName.js"
 import { DashboardLocationProvider } from "../features/scope/DashboardLocation.jsx"
-import { LicenseBar, useStoreLicense } from "./LicenseClock.jsx"
+import { LicenseBar, isLicenseEnding, useStoreLicense } from "./LicenseClock.jsx"
 import { useRealtimeSync } from "../lib/realtime.js"
 import { setStoreCurrency } from "../lib/currency.js"
 import { PageLoader } from "../ui/Spinner.jsx"
@@ -105,8 +106,14 @@ function NavItem({ item, items, collapsed, onNavigate }) {
   const { pathname } = useLocation()
   const active = isNavItemActive(pathname, item, items)
   const Icon = item.icon
+  const ref = useRef(null)
+  // The open page is always in sight in the menu, however far down it is.
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest" })
+  }, [active, collapsed])
   return (
     <NavLink
+      ref={ref}
       to={item.to}
       end={item.end}
       onClick={onNavigate}
@@ -114,8 +121,8 @@ function NavItem({ item, items, collapsed, onNavigate }) {
       aria-label={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
       className={[
-        "group flex items-center rounded-md text-sm transition-colors duration-150",
-        collapsed ? "mx-auto h-9 w-9 justify-center" : "gap-2.5 px-2.5 py-[7px]",
+        "group flex scroll-my-16 items-center rounded-md text-sm transition-colors duration-150",
+        collapsed ? "mx-auto h-9 w-9 justify-center" : "gap-2.5 px-2.5 py-1.5",
         active ? "bg-brand-50 font-medium text-brand-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
       ].join(" ")}
     >
@@ -134,9 +141,9 @@ function Sidebar({ collapsed = false, onNavigate, onSignOut }) {
       <BrandLogo collapsed={collapsed} />
       <nav className={["flex-1 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3"].join(" ")} aria-label="Main">
         {groups.map((group, index) => (
-          <div key={group.title} className={index ? (collapsed ? "mt-2 border-t border-slate-100 pt-2" : "mt-4") : "mt-2"}>
+          <div key={group.title} className={index ? (collapsed ? "mt-2 border-t border-slate-100 pt-2" : "mt-3") : "mt-2"}>
             {collapsed ? null : <p className="mb-1 px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">{group.title}</p>}
-            <div className="space-y-0.5">
+            <div className="space-y-px">
               {group.items.map((item) => (
                 <NavItem key={item.to} item={item} items={items} collapsed={collapsed} onNavigate={onNavigate} />
               ))}
@@ -255,6 +262,7 @@ function TopBar({ onSearch, barOffset = false }) {
   const { user } = useAuth()
   const { pathname } = useLocation()
   const place = placeOfPath(user.role, pathname)
+  const name = usePageName(pathname)
   const crumbs = [PRODUCT, place.group, place.exact ? place.label : null].filter(Boolean)
   return (
     <div className={`sticky ${barOffset ? "top-10" : "top-0"} z-20 hidden h-14 items-center gap-4 border-b border-slate-200 bg-white/95 px-6 backdrop-blur lg:flex`}>
@@ -262,7 +270,7 @@ function TopBar({ onSearch, barOffset = false }) {
         {crumbs.map((crumb, index) => (
           <span key={`${crumb}-${index}`} className="flex min-w-0 items-center gap-1.5">
             {index ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" /> : null}
-            {index === crumbs.length - 1 ? (
+            {index === crumbs.length - 1 && place.exact ? (
               <span className="truncate font-medium text-slate-900">{crumb}</span>
             ) : index === 1 && place.to ? (
               <Link to={place.to} className="truncate text-slate-500 hover:text-slate-900">{crumb}</Link>
@@ -272,11 +280,11 @@ function TopBar({ onSearch, barOffset = false }) {
           </span>
         ))}
         {!place.exact ? (
-          <span className="flex items-center gap-1.5">
-            <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-            <Link to={place.to} className="text-slate-500 hover:text-slate-900">{place.label}</Link>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-            <span className="font-medium text-slate-900">Details</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+            <Link to={place.to} className="shrink-0 text-slate-500 hover:text-slate-900">{place.label}</Link>
+            {name ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" /> : null}
+            <span className="truncate font-medium text-slate-900">{name}</span>
           </span>
         ) : null}
       </nav>
@@ -326,9 +334,12 @@ export function AppShell() {
   const [palette, setPalette] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
-  // The license countdown bar on top (store staff with a license): everything below moves down by its height.
+  const place = placeOfPath(user?.role, pathname)
+  const pageName = usePageName(pathname)
+  // The license countdown bar on top, in the last days of the license and once it has ended: everything below
+  // moves down by its height.
   const license = useStoreLicense(isStoreStaff(user?.role))
-  const bar = Boolean(license?.expires_at)
+  const bar = isLicenseEnding(license)
   // Real-time sync: changes made on the tills or in another tab show up on the open page by themselves.
   useRealtimeSync(isStoreStaff(user?.role), user?.id)
   const setFolded = (value) => {
@@ -362,7 +373,7 @@ export function AppShell() {
 
   return (
     <DashboardLocationProvider>
-      <div className={["min-h-screen bg-canvas text-slate-900", bar ? "pt-10" : ""].join(" ")}>
+      <div className={["min-h-screen bg-canvas text-slate-900", bar ? "pt-10 [--page-top:6rem]" : "[--page-top:3.5rem]"].join(" ")}>
         {bar ? <LicenseBar license={license} isAdmin={user?.role === "store_admin"} /> : null}
         <aside className={["fixed bottom-0 left-0 z-30 hidden transition-[width] duration-200 lg:block", bar ? "top-10" : "top-0", collapsed ? "w-[68px]" : "w-60"].join(" ")}>
           <Sidebar collapsed={collapsed} onSignOut={handleSignOut} />
@@ -386,7 +397,7 @@ export function AppShell() {
             <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setOpen(true)} aria-label="Open menu">
               <Menu className="h-5 w-5" />
             </button>
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{placeOfPath(user?.role, pathname).label}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{place.exact ? place.label : pageName || place.label}</span>
             <button type="button" className="rounded-md p-2 text-slate-600 hover:bg-slate-100" onClick={() => setPalette(true)} aria-label="Search pages">
               <Search className="h-5 w-5" />
             </button>

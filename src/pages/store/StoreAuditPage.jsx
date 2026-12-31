@@ -72,16 +72,17 @@ export function StoreAuditPage() {
     {
       key: "user",
       header: "By",
+      primary: true,
       sortValue: (row) => row.user_name,
       render: (row) => (
-        <div className="min-w-36 text-xs">
+        <div className="text-xs md:min-w-36">
           <p className="font-medium text-slate-900">{row.user_name || label(row.actor_type) || "System"}</p>
-          <p className="text-slate-500">{row.user_email || ""}</p>
+          <p className="max-w-44 truncate text-slate-500" title={row.user_email || undefined}>{row.user_email || ""}</p>
         </div>
       ),
     },
     { key: "action", header: "Action", render: (row) => <StatusBadge value={row.action} /> },
-    { key: "note", header: "Note", sortable: false, className: "min-w-64 max-w-md whitespace-normal break-words", render: (row) => row.note || "—" },
+    { key: "note", header: "Note", sortable: false, render: (row) => (row.note ? <p className="line-clamp-3 whitespace-normal break-words md:w-60" title={row.note}>{row.note}</p> : "—") },
     {
       key: "entity",
       header: "Record",
@@ -89,21 +90,18 @@ export function StoreAuditPage() {
       render: (row) => (
         <div className="text-xs">
           <p className="capitalize text-slate-900">{label(row.entity_type) || "—"}</p>
-          <p className="max-w-40 truncate font-mono text-slate-400">{row.entity_id || ""}</p>
         </div>
       ),
     },
     ...(isAll ? [{ key: "location", header: "Location", sortValue: (row) => row.location_name, render: (row) => row.location_name || (row.location_id ? locationName(row.location_id) : "—") }] : []),
     { key: "channel", header: "Channel", render: (row) => (row.channel ? <StatusBadge value={row.channel} /> : "—") },
-    { key: "ip_address", header: "IP", render: (row) => <span className="font-mono text-xs">{row.ip_address || "—"}</span> },
-    { key: "changes", header: "Changes", sortable: false, render: (row) => (row.before_data || row.after_data ? <span className="text-xs font-semibold text-brand-700">View</span> : "—") },
   ]
 
   return (
     <section className="space-y-6">
       <PageHeader
-        section="Audit Logs"
-        title="Audit Logs"
+        section="Audit log"
+        title="Audit log"
         description="Every action in the store — sign-ins, sales, refunds, stock, staff and settings changes — with who did it, where and from which device. Click a row for all its details and the data before and after."
       />
       <StatCards
@@ -115,7 +113,7 @@ export function StoreAuditPage() {
         ]}
       />
       <DataTable
-        title="Audit Logs"
+        title="Audit log"
         columns={columns}
         rows={rows}
         loading={auditQuery.isPending}

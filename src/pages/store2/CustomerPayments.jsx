@@ -245,6 +245,7 @@ export function CustomerLedger({ customer }) {
     {
       key: "what",
       header: "Entry",
+      primary: true,
       sortable: false,
       render: (row) => (
         <span className="flex flex-col items-start gap-1 leading-tight">
@@ -286,6 +287,7 @@ export function CustomerPaymentsPage() {
     {
       key: "customer",
       header: "Customer",
+      primary: true,
       render: (row) => (
         <span className="flex flex-col items-start leading-tight">
           {row.customer ? <Link to={`/customers/${row.customer.id}`} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">{row.customer.name}</Link> : dash}
@@ -313,7 +315,7 @@ export function CustomerPaymentsPage() {
   return (
     <ListPage
       section="Contacts"
-      title="Udhaar Payments"
+      title="Udhaar payments"
       description="What customers paid back. To take a new payment, open the customer and press Receive payment."
       path={PATH}
       columns={columns}

@@ -183,6 +183,7 @@ export function placeOfPath(role, pathname) {
     if (best) return { group: group.title, label: best.label, to: best.to, exact: pathname === best.to }
   }
   if (pathname === "/profile" || pathname === "/account") return { group: "Account", label: "Profile", to: "/profile", exact: true }
+  if (pathname === "/backup") return { group: "Account", label: "Backup & restore", to: "/backup", exact: true }
   return { group: null, label: "Dashboard", to: "/", exact: true }
 }
 
@@ -192,5 +193,6 @@ export function labelForPath(role, pathname) {
     .filter((item) => matchesNavItem(pathname, item))
     .reduce((a, b) => (!a || b.to.length > a.to.length ? b : a), null)
   if (!best && (pathname === "/profile" || pathname === "/account")) return "Profile"
+  if (!best && pathname === "/backup") return "Backup & restore"
   return best?.label || "Dashboard"
 }

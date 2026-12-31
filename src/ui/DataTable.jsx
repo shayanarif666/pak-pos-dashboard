@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Inbox, ListFilter, RotateCcw, Search, X } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, ListFilter, RotateCcw, Search, X } from "lucide-react"
 import { rangeProblem } from "../lib/dateRange.js"
 import { Drawer } from "./Drawer.jsx"
 import { headerIconButton } from "./PageHeader.jsx"
+import { EmptyRows, RowCards } from "./RowCards.jsx"
 import { alignClass, table as ui } from "./tableStyles.js"
+import { usePhone } from "./usePhone.js"
 
 const PAGE_SIZES = [10, 20, 50, 100]
 
@@ -60,7 +62,9 @@ const hasValue = (value) => value !== undefined && value !== null && value !== "
  * filters apply on "Apply filters" and the active ones show as chips above the table.
  *
  *   title:    names the drawer ("Filter products")
- *   columns:  [{ key, header, render?(row), sortValue?(row), align?: "right" | "center", className? }]
+ *   columns:  [{ key, header, render?(row), sortValue?(row), align?: "right" | "center", className?, primary? }]
+ *             The Actions column stays in view while a wide table scrolls sideways. On a phone every row is a
+ *             card (RowCards.jsx); primary: true = the column that names it.
  *   rows:     the list (client mode: every row; server mode: the current page)
  *   search:   { placeholder, text(row) }          — client mode matches text(row)
  *   filters:  [{ key, label, options: [{ value, label }], match?(row, value), server? }]
@@ -116,6 +120,9 @@ export function DataTable({
   const [drawerOpen, setDrawerOpen] = useState(false)
   // The page header's slot for the filter icon (null = show it above the table).
   const cardRef = useRef(null)
+  const phone = usePhone()
+  const scrollRef = useRef(null)
+  const [wide, setWide] = useState(false)
   const [slot, setSlot] = useState(null)
   const [searchSlot, setSearchSlot] = useState(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -128,6 +135,18 @@ export function DataTable({
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus()
   }, [searchOpen])
+  // Wider than its card: the pinned Actions column gets a line, so the columns under it are seen to go on.
+  useEffect(() => {
+    const box = scrollRef.current
+    if (!box) return undefined
+    const measure = () => setWide(box.scrollWidth > box.clientWidth + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    if (box.firstElementChild) observer.observe(box.firstElementChild)
+    return () => observer.disconnect()
+  }, [phone])
+  const pinned = (column) => column.key === "__actions"
+  const pinEdge = wide ? "border-l border-l-slate-200 shadow-[-8px_0_12px_-10px_rgba(16,24,40,0.25)]" : ""
   const [draft, setDraft] = useState({ query: "", filters: initialFilters, from: "", to: "" })
   const [dateProblem, setDateProblem] = useState("")
   const dateInputs = useRef(null)
@@ -406,7 +425,38 @@ export function DataTable({
 
       {error ? <p className="mx-4 my-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{error.message || String(error)}</p> : null}
 
-      <div className={ui.scroll}>
+      {phone && !server && columns.some((column) => column.sortable !== false && column.header) ? (
+        <label className="flex items-center justify-end gap-2 border-b border-slate-200 px-4 py-2.5 text-sm text-slate-500">
+          Sort by
+          <select
+            className="select-ui h-9 rounded-md border border-slate-300 bg-white pl-2.5 text-sm font-medium text-slate-900 outline-none"
+            value={sort ? `${sort.key}:${sort.dir}` : ""}
+            onChange={(event) => {
+              const [key, dir] = event.target.value.split(":")
+              setSort(key ? { key, dir } : null)
+            }}
+          >
+            <option value="">No order</option>
+            {columns.filter((column) => column.sortable !== false && typeof column.header === "string" && column.header && column.key !== "__actions").flatMap((column) => [
+              <option key={`${column.key}:asc`} value={`${column.key}:asc`}>{column.header} ↑</option>,
+              <option key={`${column.key}:desc`} value={`${column.key}:desc`}>{column.header} ↓</option>,
+            ])}
+          </select>
+        </label>
+      ) : null}
+      {phone ? (
+        <RowCards
+          columns={shownColumns}
+          rows={pageRows}
+          rowKey={rowKey}
+          loading={loading}
+          onRowClick={onRowClick}
+          renderExpanded={renderExpanded}
+          expanded={expanded}
+          empty={<EmptyRows text={filtering ? "No rows match these filters." : emptyText} onClear={filtering ? clearAll : null} />}
+        />
+      ) : (
+      <div ref={scrollRef} className={ui.scroll}>
         <table className={`${ui.table} min-w-[760px]`}>
           <thead className={ui.thead}>
             <tr>
@@ -417,7 +467,7 @@ export function DataTable({
                   <th
                     key={column.key}
                     scope="col"
-                    className={[ui.th, alignClass(column.align), sortable ? "group cursor-pointer select-none hover:text-slate-900" : ""].join(" ")}
+                    className={[ui.th, alignClass(column.align), sortable ? "group cursor-pointer select-none hover:text-slate-900" : "", pinned(column) ? `right-0 !z-[2] ${pinEdge}` : ""].join(" ")}
                     onClick={() => toggleSort(column)}
                     aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                   >
@@ -457,7 +507,7 @@ export function DataTable({
                     className={`${ui.tr} ${onRowClick ? "cursor-pointer" : ""} ${open ? "!bg-slate-50" : ""} ${selection && selectedSet.has(key) ? "!bg-brand-50/50" : ""}`}
                   >
                     {shownColumns.map((column) => (
-                      <td key={column.key} className={[ui.td, alignClass(column.align), column.className || ""].join(" ")}>
+                      <td key={column.key} className={[ui.td, alignClass(column.align), column.className || "", pinned(column) ? `sticky right-0 z-[1] bg-white group-hover/row:bg-slate-50 ${pinEdge}` : ""].join(" ")}>
                         {column.render ? column.render(row) : (row[column.key] ?? "—")}
                       </td>
                     ))}
@@ -474,21 +524,14 @@ export function DataTable({
             ) : (
               <tr>
                 <td colSpan={shownColumns.length} className={ui.empty}>
-                  <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
-                    <Inbox className="h-6 w-6" />
-                  </span>
-                  <p className="mt-3 text-sm font-medium text-slate-700">{filtering ? "No rows match these filters." : emptyText}</p>
-                  {filtering ? (
-                    <button type="button" onClick={clearAll} className="mt-2 text-sm font-semibold text-brand-700 hover:underline">
-                      Clear filters
-                    </button>
-                  ) : null}
+                  <EmptyRows text={filtering ? "No rows match these filters." : emptyText} onClear={filtering ? clearAll : null} />
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+      )}
 
       <div className={ui.footer}>
         <div className="flex flex-wrap items-center gap-4">
@@ -512,7 +555,7 @@ export function DataTable({
           </label>
         </div>
 
-        <nav className="flex items-center gap-0.5" aria-label="Pagination">
+        <nav className="flex flex-wrap items-center gap-0.5" aria-label="Pagination">
           <button type="button" disabled={current <= 1} onClick={() => setPage(1)} className={pageButton}>
             First
           </button>

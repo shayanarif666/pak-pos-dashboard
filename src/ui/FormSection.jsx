@@ -6,9 +6,9 @@ import { Switch } from "./Switch.jsx"
  * One part of the form: a card with a tinted title bar (icon, title, what it is for) and its fields below.
  * Without children (its switch is off) only the title bar is shown.
  */
-export function FormSection({ icon: Icon, title, description, children, actions = null }) {
+export function FormSection({ id, icon: Icon, title, description, children, actions = null }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.08)]">
+    <section id={id} className="scroll-mt-[calc(var(--page-top,3.5rem)+4.5rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.08)]">
       <div className={`flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3.5 sm:px-6 ${children ? "border-b border-slate-200" : ""}`}>
         <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white">

@@ -54,7 +54,9 @@ async function fetchAll(path, params) {
  *   dateRange:   true = from / to are sent
  *   to(row):     the detail page of a row (a click opens it, the row is handed over)
  *   onRowClick(row): instead of `to`: what a click on a row does (e.g. open its details in a dialog)
- *   kpis(page):  KPI cards from the loaded page ({ rows, pagination })
+ *   kpis(page):  KPI cards from the loaded page ({ rows, pagination, summary })
+ *   totals:      true = the list is asked for its totals too (with=summary): summary = the figures of every
+ *                row that matches the filters, not only of the page
  *   sort:        { param, options: [{ value, label }] } — a sort menu; the first option is the default
  *   exportName:  the export file name (null = no Export menu)
  *   exportPath:  the API the export reads (default: path) — e.g. the full detail list behind a short one
@@ -76,6 +78,7 @@ export function ListPage({
   to = null,
   onRowClick = null,
   kpis = null,
+  totals = false,
   actions = null,
   baseParams = {},
   rowKey = (row) => row.id,
@@ -101,7 +104,7 @@ export function ListPage({
     return out
   }, [baseParams, filters, values, dateRange, search, applied, sort, order])
 
-  const list = useApiList(path, { ...query, page: paging.page, limit: paging.limit })
+  const list = useApiList(path, { ...query, ...(totals ? { with: "summary" } : {}), page: paging.page, limit: paging.limit })
   const rows = list.data?.rows || []
   const total = list.data?.pagination?.total ?? rows.length
   const lookups = {
