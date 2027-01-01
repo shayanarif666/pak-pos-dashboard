@@ -1,12 +1,13 @@
-import { Suspense, lazy, useEffect, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { usePlansQuery, useSaveStore, useStoreQuery } from "../../features/admin/adminQuery.js"
 import { emptyStoreForm, storeFormFiles, storeFormPayload, storeToForm } from "../../features/stores/storeForm.js"
+import { PageHeader } from "../../ui/PageHeader.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 
 // Loaded with the page: it brings the phone field and its flags.
-const StoreStepper = lazy(() => import("../../features/stores/StoreStepper.jsx"))
+const StoreRegistrationForm = lazy(() => import("../../features/stores/StoreRegistrationForm.jsx"))
 
 export function StoreFormPage() {
   const { id } = useParams()
@@ -27,20 +28,23 @@ export function StoreFormPage() {
       : activePlans.length
         ? activePlans
         : allPlans
+  const saved = useMemo(() => (isEdit && store ? storeToForm(store) : null), [isEdit, store])
   const loading = plansQuery.isPending || (isEdit && storeQuery.isPending)
 
   useEffect(() => {
-    if (store) setForm(storeToForm(store))
-  }, [store])
+    if (saved) setForm(saved)
+  }, [saved])
 
   async function submit() {
     setError("")
+    const body = storeFormPayload(form, saved)
+    const files = storeFormFiles(form)
+    if (isEdit && !Object.keys(body).length && !files.logo && !files.favicon) {
+      toast("Nothing was changed")
+      return
+    }
     try {
-      await saveStore.mutateAsync({
-        id: isEdit ? id : undefined,
-        body: storeFormPayload(form, { isEdit }),
-        files: storeFormFiles(form),
-      })
+      await saveStore.mutateAsync({ id: isEdit ? id : undefined, body, files })
       toast(isEdit ? "Store updated" : "Store registered")
       navigate("/stores")
     } catch (err) {
@@ -53,28 +57,23 @@ export function StoreFormPage() {
   }
 
   return (
-    <section className="max-w-5xl">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-        Super Admin
-      </p>
-      <h1 className="mt-2 text-2xl font-semibold text-slate-900">
-        {isEdit ? "Edit store" : "Register store"}
-      </h1>
-      <p className="mt-2 mb-6 text-sm text-slate-600">
-        {isEdit
-          ? "Update the same fields collected at registration. Passwords stay unchanged if left blank."
-          : "Create a merchant with its first location, Store Admin, billing, tax settings, logo and favicon. Managers are added later by the store admin."}
-      </p>
+    <section className="max-w-5xl space-y-6">
+      <PageHeader
+        section="Super Admin"
+        title={isEdit ? "Edit store" : "Register store"}
+        description={isEdit ? "Only what you change is saved." : "A new store with its first location, its admin login and its plan."}
+      />
       <Suspense fallback={<PageLoader label="Loading form…" />}>
-        <StoreStepper
-          mode={isEdit ? "edit" : "add"}
+        <StoreRegistrationForm
           form={form}
-          saved={store ? storeToForm(store) : null}
+          saved={saved}
+          hasBill={Boolean(store?.billings?.length)}
           onChange={setForm}
           plans={plans}
           submitting={saveStore.isPending}
           error={error || plansQuery.error?.message || storeQuery.error?.message || ""}
           onSubmit={submit}
+          onCancel={() => navigate(isEdit ? `/stores/${id}` : "/stores")}
         />
       </Suspense>
     </section>
