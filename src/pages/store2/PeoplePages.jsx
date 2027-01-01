@@ -17,9 +17,10 @@ import { countryName, durationBetween } from "../../ui/format.js"
 import { HiddenPin } from "../../ui/HiddenPin.jsx"
 import { prettyStatus } from "../../ui/Pill.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
-import { LOOKUPS, useLookupPicked } from "../../ui/lookups.js"
+import { LOOKUPS, useLookupPicked, useRememberRow } from "../../ui/lookups.js"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
+import { DrawerCash } from "./DrawerCash.jsx"
 import { CustomerLedger, Owed, ReceiveButton, ReceivePaymentModal } from "./CustomerPayments.jsx"
 import { ACTIVE_OPTIONS, LOCATIONS_FILTER, ROLE_OPTIONS, changed, compact, useBulkPatch, usePatch, usePost, useRemove } from "./common.jsx"
 
@@ -775,6 +776,7 @@ export function BatchesListPage() {
   const [closing, setClosing] = useState(null)
   const [editing, setEditing] = useState(null)
   const patchBatch = useBulkPatch()
+  const remember = useRememberRow()
   const columns = [
     { key: "id", header: "Batch #", render: (row) => <span className="flex flex-col items-start gap-1"><IdChip value={row.id} /><Badge value={row.status} /></span> },
     // Who and where; opened and closed each with its time, its till and, when it was someone else, who closed it.
@@ -801,7 +803,7 @@ export function BatchesListPage() {
       render: (row) => (
         <RowActions onEdit={() => setEditing(row)} onDelete={() => remove(`/api/v1/batches/${row.id}`, `batch #${row.id}`)}>
           {row.status === "open" ? (
-            <Button variant="soft" className="min-h-9 px-3 py-1.5" onClick={(event) => { event.stopPropagation(); setClosing(row) }}>
+            <Button variant="soft" className="min-h-9 px-3 py-1.5" onClick={(event) => { event.stopPropagation(); remember(LOOKUPS.staff, row.staff); setClosing(row) }}>
               <KeyRound className="h-3.5 w-3.5" /> Close
             </Button>
           ) : null}
@@ -941,6 +943,7 @@ export function BatchesListPage() {
             ? { key: "deviceId", label: "Closed on device", type: "lookup", lookup: "devices", placeholder: "No device", hint: "The till the drawer is counted and closed on." }
             : { key: "deviceId", label: "Device", type: "lookup", lookup: "devices", placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." },
         ]}
+        panel={(values) => <DrawerCash batchId={closing?.id} counted={values.total_cash} />}
         onSubmit={(values) => {
           const at = new Date(values.closed_at)
           if (Number.isNaN(at.getTime())) throw new Error("Pick a valid date and time")

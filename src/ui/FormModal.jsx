@@ -30,9 +30,10 @@ const PhoneField = lazy(() => import("./PhoneField.jsx"))
  *   clear: { label, keys } puts a button in the title bar that empties those fields.
  *   toggle: { key, label } puts an On / Off switch in the title bar; off = its fields are hidden and not checked.
  * summary(values): a line of text under the fields (e.g. a total).
+ * panel(values): a block under the fields that is more than a line of text.
  * onSubmit(values) returns a promise; its error message shows above the buttons and the form stays filled.
  */
-export function FormModal({ open, onClose, title, description, fields = [], sections = null, initial = {}, submitLabel = "Save", summary = null, onSubmit }) {
+export function FormModal({ open, onClose, title, description, fields = [], sections = null, initial = {}, submitLabel = "Save", summary = null, panel = null, onSubmit }) {
   const [values, setValues] = useState(initial)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -206,6 +207,7 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
         ) : (
           <div className="grid grid-cols-1 gap-4 px-6 py-5 sm:grid-cols-2">{fields.map(renderField)}</div>
         )}
+        {panel ? <div className="px-6 pb-5">{panel(values)}</div> : null}
         {summary?.(values) ? <p className="px-6 pb-4 text-sm font-semibold tabular-nums text-slate-900" aria-live="polite">{summary(values)}</p> : null}
         <div className="sticky bottom-0 border-t border-slate-200 bg-white px-6 py-4">
           {error ? <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">{error}</p> : null}

@@ -29,5 +29,7 @@ export function useApiOne(path, params = {}, options = {}) {
       return { data: json.data ?? null, pagination: json.pagination || null }
     },
     enabled: options.enabled !== false && Boolean(path),
+    // fresh: asked again every time it comes on screen, whatever is cached.
+    ...(options.fresh ? { refetchOnMount: "always" } : {}),
   })
 }
