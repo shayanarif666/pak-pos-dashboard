@@ -57,7 +57,7 @@ export function StoreFormPage() {
   }
 
   return (
-    <section className="max-w-5xl space-y-6">
+    <section className="space-y-6">
       <PageHeader
         section="Super Admin"
         title={isEdit ? "Edit store" : "Register store"}

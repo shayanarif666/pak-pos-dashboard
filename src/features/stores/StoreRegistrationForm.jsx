@@ -11,7 +11,8 @@ import { Switch } from "../../ui/Switch.jsx"
 import { PIN_LENGTH, pinDigits } from "../../ui/pin.js"
 import { ADMIN_PAIRS, BILLING_STATUSES, BUSINESS_TYPES, LOCATION_PAIRS, STORE_STATUSES, storeFormProblems, switchSame } from "./storeForm.js"
 
-const Grid = ({ children }) => <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+// Two fields a row, four on a wide screen.
+const Grid = ({ children }) => <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">{children}</div>
 
 function SwitchRow({ label, hint, checked, onChange }) {
   return (
@@ -96,7 +97,7 @@ export function StoreRegistrationForm({ form, saved = null, hasBill = false, onC
           <Input label="Email *" type="email" {...input("contact_email")} />
           <PhoneField label="Phone *" {...phone("contact_phone")} />
           <Input label="City" {...input("city")} />
-          <Input className="sm:col-span-2" label="Address *" {...input("address")} />
+          <Input className="sm:col-span-full" label="Address *" {...input("address")} />
         </Grid>
       </FormSection>
 
@@ -134,7 +135,7 @@ export function StoreRegistrationForm({ form, saved = null, hasBill = false, onC
               <>
                 <Input label="Admin name *" {...input("admin_name")} />
                 <Input label="Admin email *" type="email" hint="The admin signs in with it." {...input("admin_email")} />
-                <PhoneField label="Admin phone" className="sm:col-span-2" {...phone("admin_phone")} />
+                <PhoneField label="Admin phone" className="sm:col-span-2 2xl:col-span-1" {...phone("admin_phone")} />
               </>
             )}
             <Input
@@ -183,8 +184,6 @@ export function StoreRegistrationForm({ form, saved = null, hasBill = false, onC
                 <Input label="Payment note" placeholder="Anything to remember about it" {...input("billing_note")} />
               </>
             ) : null}
-          </Grid>
-          <Grid>
             <SwitchRow label="POS enabled" hint="Tills can sign in and sell." checked={form.pos_enabled} onChange={(value) => set("pos_enabled", value)} />
             <SwitchRow label="Web enabled" hint="The store's online shop." checked={form.web_enabled} onChange={(value) => set("web_enabled", value)} />
           </Grid>
