@@ -209,7 +209,7 @@ export function StoreStepper({
               <option value="">Select a plan</option>
               {plans.map((plan) => (
                 <option key={plan.id} value={plan.id}>
-                  {plan.name} ({plan.code}) — {plan.price_pkr}
+                  {plan.name} ({plan.code}) — Rs. {Number(plan.price_pkr).toLocaleString()} / month, Rs. {Number(plan.yearly_price_pkr).toLocaleString()} / year
                 </option>
               ))}
             </Select>

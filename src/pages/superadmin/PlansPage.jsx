@@ -10,7 +10,7 @@ import { Input } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
-import { Pill, StatusBadge } from "../../ui/Pill.jsx"
+import { Pill } from "../../ui/Pill.jsx"
 
 // The plan's feature switches (own columns on the plan), as POST /plans takes them.
 const FEATURE_FLAGS = [
@@ -27,9 +27,9 @@ const REPORTING_LEVELS = ["basic", "standard", "advanced", "custom"]
 
 const empty = {
   code: "",
-  type: "monthly",
   name: "",
   price_pkr: "",
+  yearly_price_pkr: "",
   max_devices: "1",
   max_locations: "1",
   max_users: "",
@@ -54,9 +54,9 @@ export function PlansPage() {
   function payload() {
     return {
       code: form.code.trim(),
-      type: form.type,
       name: form.name.trim(),
       price_pkr: Number(form.price_pkr),
+      yearly_price_pkr: Number(form.yearly_price_pkr),
       max_devices: Number(form.max_devices),
       max_locations: Number(form.max_locations),
       // Blank = no limit.
@@ -122,9 +122,9 @@ export function PlansPage() {
     setEditingId(plan.id)
     setForm({
       code: plan.code,
-      type: plan.type || "monthly",
       name: plan.name,
       price_pkr: plan.price_pkr,
+      yearly_price_pkr: plan.yearly_price_pkr ?? "",
       max_devices: plan.max_devices,
       max_locations: plan.max_locations,
       max_users: plan.max_users ?? "",
@@ -172,14 +172,6 @@ export function PlansPage() {
               value={form.code}
               onChange={(event) => setForm({ ...form, code: event.target.value })}
             />
-            <Select
-              label="Type"
-              value={form.type}
-              onChange={(event) => setForm({ ...form, type: event.target.value })}
-            >
-              <option value="monthly">monthly</option>
-              <option value="yearly">yearly</option>
-            </Select>
             <Input
               label="Name"
               required
@@ -187,12 +179,22 @@ export function PlansPage() {
               onChange={(event) => setForm({ ...form, name: event.target.value })}
             />
             <Input
-              label="Price (Rs.)"
+              label="Monthly price (Rs.)"
               type="number"
               min="0"
+              step="any"
               required
               value={form.price_pkr}
               onChange={(event) => setForm({ ...form, price_pkr: event.target.value })}
+            />
+            <Input
+              label="Yearly price (Rs.)"
+              type="number"
+              min="0"
+              step="any"
+              required
+              value={form.yearly_price_pkr}
+              onChange={(event) => setForm({ ...form, yearly_price_pkr: event.target.value })}
             />
             <Input
               label="Max devices"
@@ -280,7 +282,6 @@ export function PlansPage() {
                 <p className="mt-1 font-mono text-xs text-slate-500">{plan.code}</p>
               </div>
               <div className="flex flex-wrap justify-end gap-1.5">
-                <StatusBadge value={plan.type} />
                 <Pill tone={plan.is_active ? "emerald" : "zinc"}>
                   {plan.is_active ? "Active" : "Inactive"}
                 </Pill>
@@ -288,6 +289,11 @@ export function PlansPage() {
             </div>
             <p className="mt-4 text-3xl font-semibold tracking-tight text-slate-900">
               <Currency value={plan.price_pkr} />
+              <span className="text-base font-normal tracking-normal text-slate-500"> / month</span>
+            </p>
+            <p className="mt-1 text-lg font-semibold text-slate-900">
+              <Currency value={plan.yearly_price_pkr} />
+              <span className="text-sm font-normal text-slate-500"> / year</span>
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               <Pill tone="sky">{plan.max_devices} devices</Pill>

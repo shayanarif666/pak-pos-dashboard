@@ -381,7 +381,7 @@ function RenewLicenseModal({ license, plans, mutation, onClose, onDone }) {
               <option value="">Select plan</option>
               {plans.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.name} · {formatPrice(row.price_pkr)}
+                  {row.name} · {formatPrice(row.price_pkr)} / month
                 </option>
               ))}
             </Select>
