@@ -155,6 +155,7 @@ export function StoreDetailPage() {
             {billing ? <StatusBadge value={billing.status} /> : null}
           </div>
           <Row label="Plan" value={store.plan?.name} />
+          <Row label="Plan price" value={store.plan ? `Rs. ${Number(store.plan.price_pkr).toLocaleString()} / month, Rs. ${Number(store.plan.yearly_price_pkr).toLocaleString()} / year` : null} />
           <Row label="Status" value={billing?.status} />
           <Row label="Amount" value={billing?.amount} />
           <Row label="Method" value={billing?.method_note} />

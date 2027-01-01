@@ -111,6 +111,11 @@ function PlanCard({ last }) {
                 {license.plan?.name || "—"}
                 {type ? <span className="ml-2 text-base font-normal capitalize text-slate-500">{type}</span> : null}
               </h2>
+              {license.plan?.price_pkr != null ? (
+                <p className="mt-1 text-sm text-slate-600">
+                  {money(license.plan.price_pkr, "PKR")} a month or {money(license.plan.yearly_price_pkr, "PKR")} a year
+                </p>
+              ) : null}
             </div>
             <Badge value={license.status} />
           </div>
