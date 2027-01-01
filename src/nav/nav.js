@@ -28,6 +28,7 @@ import {
   Store,
   Tags,
   Ticket,
+  Trash2,
   Truck,
   UserCircle,
   UserCog,
@@ -137,6 +138,7 @@ const storeNav = [
     items: [
       { to: "/billing", label: "Billing", icon: CreditCard, roles: ["store_admin"] },
       { to: "/audit", label: "Audit log", icon: ClipboardList },
+      { to: "/recently-deleted", label: "Recently deleted", icon: Trash2 },
     ],
   },
 ]

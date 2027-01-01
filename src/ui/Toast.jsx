@@ -14,11 +14,12 @@ export function ToastProvider({ children }) {
     setToasts((rows) => rows.filter((row) => row.id !== id))
   }, [])
 
+  // options: { action: { label, onClick } — a button in the toast, duration (ms) }.
   const toast = useCallback(
-    (message, type = "success") => {
+    (message, type = "success", { action = null, duration = 4200 } = {}) => {
       const id = ++toastId
-      setToasts((rows) => [...rows, { id, message, type }])
-      window.setTimeout(() => dismiss(id), 4200)
+      setToasts((rows) => [...rows, { id, message, type, action }])
+      window.setTimeout(() => dismiss(id), duration)
     },
     [dismiss]
   )
@@ -46,6 +47,7 @@ export function ToastProvider({ children }) {
             key={row.id}
             message={row.message}
             type={row.type}
+            action={row.action}
             onDismiss={() => dismiss(row.id)}
           />
         ))}

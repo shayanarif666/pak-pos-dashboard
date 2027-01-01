@@ -57,6 +57,7 @@ async function fetchAll(path, params) {
  *   kpis(page):  KPI cards from the loaded page ({ rows, pagination, summary })
  *   totals:      true = the list is asked for its totals too (with=summary): summary = the figures of every
  *                row that matches the filters, not only of the page
+ *   defaultDates: { from, to } the list opens with; clearing the dates goes back to them
  *   sort:        { param, options: [{ value, label }] } — a sort menu; the first option is the default
  *   exportName:  the export file name (null = no Export menu)
  *   exportPath:  the API the export reads (default: path) — e.g. the full detail list behind a short one
@@ -74,6 +75,7 @@ export function ListPage({
   filters = [],
   quickFilters = 4,
   dateRange = false,
+  defaultDates = null,
   sort = null,
   to = null,
   onRowClick = null,
@@ -91,7 +93,13 @@ export function ListPage({
 }) {
   const navigate = useNavigate()
   const [paging, setPaging] = useState({ page: 1, limit: 20 })
-  const [values, setValues] = useState({})
+  const [values, setAllValues] = useState(defaultDates || {})
+  // No dates left = the default ones again.
+  const setValues = (next) =>
+    setAllValues((current) => {
+      const out = typeof next === "function" ? next(current) : next
+      return defaultDates && !out.from && !out.to ? { ...out, ...defaultDates } : out
+    })
   const [text, setText] = useState("")
   const [applied, setApplied] = useState("")
   const [drawer, setDrawer] = useState(false)
@@ -112,7 +120,8 @@ export function ListPage({
     categories: useLookup("categories", filters.some((filter) => filter.type === "categories")),
     staff: useLookup("staff", filters.some((filter) => filter.type === "staff")),
   }
-  const chips = filterChips(filters, values, lookups)
+  const isDefaultDates = defaultDates && values.from === defaultDates.from && values.to === defaultDates.to
+  const chips = filterChips(filters, isDefaultDates ? { ...values, from: "", to: "" } : values, lookups)
   const showBar = Boolean(search) || filters.length > 0 || dateRange || Boolean(sort)
   const toFirstPage = () => setPaging((current) => ({ ...current, page: 1 }))
   const applySearch = (next) => {

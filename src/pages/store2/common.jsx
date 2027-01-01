@@ -10,16 +10,43 @@ export function useRefreshAll() {
   return () => client.invalidateQueries({ queryKey: ["api"] })
 }
 
-/** Delete with a confirm: remove(path, label) → asks, deletes, toasts, refreshes. */
+/** How long the Undo of a delete stays. */
+const UNDO_MS = 10000
+
+/**
+ * The toast of a delete, with Undo: deleted(reply of the delete, label). Undo restores all of it, as the
+ * Recently Deleted page does; that page still has it once the toast is gone.
+ */
+export function useDeletedToast() {
+  const { toast } = useToast()
+  const refresh = useRefreshAll()
+  return (json, what) => {
+    const label = what.charAt(0).toUpperCase() + what.slice(1)
+    const id = json?.deleted_item_id
+    if (!id) return toast(`${label} deleted`)
+    const undo = async () => {
+      try {
+        await apiPost("/api/v1/deleted-items/restore", { items: [{ id, with_staff: true }] }, auth)
+        toast(`${label} restored`)
+        await refresh()
+      } catch (err) {
+        toast(err?.message || "Could not restore", "error")
+      }
+    }
+    return toast(`${label} deleted`, "success", { action: { label: "Undo", onClick: undo }, duration: UNDO_MS })
+  }
+}
+
+/** Delete with a confirm: remove(path, label) → asks, deletes, toasts (with Undo), refreshes. */
 export function useRemove() {
   const { toast, confirmToast } = useToast()
   const refresh = useRefreshAll()
+  const deleted = useDeletedToast()
   return async (path, label) => {
-    const ok = await confirmToast({ title: `Delete ${label}?`, message: "This cannot be undone from the dashboard.", confirmLabel: "Delete" })
+    const ok = await confirmToast({ title: `Delete ${label}?`, message: "You can bring it back from Recently Deleted.", confirmLabel: "Delete" })
     if (!ok) return
     try {
-      await apiDelete(path, auth)
-      toast(`${label} deleted`)
+      deleted(await apiDelete(path, auth), label)
       await refresh()
     } catch (err) {
       toast(err?.message || "Could not delete", "error")

@@ -18,7 +18,7 @@ const STYLES = {
   },
 }
 
-export function ToastMessage({ message, type = "success", onDismiss }) {
+export function ToastMessage({ message, type = "success", action = null, onDismiss }) {
   const style = STYLES[type] || STYLES.success
   const Icon = style.Icon
 
@@ -31,7 +31,19 @@ export function ToastMessage({ message, type = "success", onDismiss }) {
       role="status"
     >
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.icon}`} />
-      <p className="flex-1 leading-5">{message}</p>
+      <p className="min-w-0 flex-1 break-words leading-5">{message}</p>
+      {action ? (
+        <button
+          type="button"
+          onClick={() => {
+            onDismiss()
+            action.onClick()
+          }}
+          className="-my-0.5 rounded-lg px-2 py-1 text-sm font-semibold underline underline-offset-2 transition hover:bg-white/60"
+        >
+          {action.label}
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={onDismiss}

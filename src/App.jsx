@@ -61,6 +61,7 @@ import * as DI from "./pages/store2/DiscountInventoryPages.jsx"
 import * as People from "./pages/store2/PeoplePages.jsx"
 import * as Cash from "./pages/store2/CashPages.jsx"
 import { CustomerPaymentsPage } from "./pages/store2/CustomerPayments.jsx"
+import { RecentlyDeletedPage } from "./pages/store2/RecentlyDeletedPage.jsx"
 import * as Account from "./pages/store2/AccountPages.jsx"
 import * as Reports from "./pages/store2/ReportingPages.jsx"
 
@@ -122,6 +123,7 @@ export default function App() {
           </Route>
 
           <Route element={<RequireStoreStaff />}>
+            <Route path="recently-deleted" element={<RecentlyDeletedPage />} />
             <Route path="reports/:section" element={<Reports.ReportSectionPage />} />
             <Route path="reports" element={<Reports.ReportsHomePage />} />
             {/* Sales */}

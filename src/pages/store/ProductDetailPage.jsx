@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, ChevronDown, ChevronRight, Eye, Pencil, Trash2 } from "lucide-react"
 import { useDeleteVariant, useProductQuery } from "../../features/catalog/catalogQuery.jsx"
 import { useToast } from "../../ui/Toast.jsx"
+import { useDeletedToast } from "../store2/common.jsx"
 import { useDashboardLocation } from "../../features/scope/DashboardLocation.jsx"
 import { LocationScopePills } from "../../features/scope/LocationScopeField.jsx"
 import { Currency } from "../../ui/Currency.jsx"
@@ -304,6 +305,7 @@ export function ProductDetailPage() {
   const navigate = useNavigate()
   const { toast, confirmToast } = useToast()
   const removeVariant = useDeleteVariant()
+  const deleted = useDeletedToast()
 
   /**
    * Soft delete of a variant: it leaves this product, the forms, the stock lists and the POS; its
@@ -312,13 +314,12 @@ export function ProductDetailPage() {
   async function deleteVariant(variant, parentId, { goBack = false } = {}) {
     const ok = await confirmToast({
       title: `Delete variant "${variant.name || variant.variant_name || variant.title}"?`,
-      message: "It is hidden from the product, the add / edit forms, the stock lists and the POS. Its stock, stock movements and orders stay as they are.",
+      message: "It is hidden from the product, the add / edit forms, the stock lists and the POS. Its stock, stock movements and orders stay as they are, and you can bring it back from Recently Deleted.",
       confirmLabel: "Delete variant",
     })
     if (!ok) return
     try {
-      await removeVariant.mutateAsync({ productId: parentId, variantId: variant.id })
-      toast("Variant deleted")
+      deleted(await removeVariant.mutateAsync({ productId: parentId, variantId: variant.id }), "Variant")
       if (goBack) navigate(`/products/${parentId}`, { replace: true })
     } catch (err) {
       toast(err.message, "error")
