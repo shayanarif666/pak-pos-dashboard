@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { ArrowUpDown, CalendarRange, Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react"
 import { rangeProblem } from "../lib/dateRange.js"
 import { usePhone } from "./usePhone.js"
+import { LookupList } from "./LookupList.jsx"
+import { isMulti, lookupOf, useFilterNames, useRememberRow } from "./lookups.js"
 
 /*
  * The filter bar above a list: a search box, the first filters as quick dropdowns ("Status: All ▾"),
@@ -10,7 +12,7 @@ import { usePhone } from "./usePhone.js"
  * button are left, and everything is in the drawer.
  *
  * A filter: { key, label, type, options? } — type: select (one) | multi | locations | categories (several)
- * | staff (one) | text | number; allLabel = the text of "nothing picked" (default All). values = { [key]: string | string[] } plus from / to.
+ * | staff (one) | text | number; lookup = the API list a select / multi picks from (see lookups.js); allLabel = the text of "nothing picked" (default All). values = { [key]: string | string[] } plus from / to.
  */
 
 // The local calendar day (not UTC: just after midnight in Pakistan UTC would still be yesterday).
@@ -41,7 +43,6 @@ export const DATE_PRESETS = [
 ]
 export { presetRange }
 
-const MULTI = new Set(["multi", "locations", "categories"])
 const asList = (value) => (Array.isArray(value) ? value : value ? String(value).split(",") : [])
 
 /**
@@ -113,19 +114,24 @@ const triggerClass = (active) =>
   ].join(" ")
 
 /** One quick filter: "Label: value ▾" with its choices in a panel. */
-export function QuickFilter({ filter, options, value, onChange }) {
-  const multi = MULTI.has(filter.type)
+export function QuickFilter({ filter, value, onChange }) {
+  const id = useId()
+  const options = filter.options || []
+  const source = lookupOf(filter)
+  const multi = isMulti(filter)
+  const nameOf = useFilterNames([filter], { [filter.key]: value })
+  const remember = useRememberRow()
   const allLabel = filter.allLabel || "All"
   const list = asList(value)
   const [find, setFind] = useState("")
   const [draft, setDraft] = useState(value || "")
-  const labelOf = (item) => options.find((option) => String(option.value) === String(item))?.label || item
+  const labelOf = (item) => nameOf(filter, item)
   const summary = multi ? (list.length ? (list.length === 1 ? labelOf(list[0]) : `${list.length} selected`) : allLabel) : value ? labelOf(value) : allLabel
   const active = multi ? list.length > 0 : Boolean(value)
   const shown = options.filter((option) => String(option.label).toLowerCase().includes(find.trim().toLowerCase()))
   return (
     <Popover
-      width={filter.type === "text" || filter.type === "number" ? "w-64" : "w-60"}
+      width={source || filter.type === "text" || filter.type === "number" ? "w-64" : "w-60"}
       button={({ open, toggle }) => (
         <button type="button" onClick={toggle} aria-expanded={open} className={triggerClass(active)}>
           <span className="text-slate-500">{filter.label}:</span>
@@ -157,6 +163,26 @@ export function QuickFilter({ filter, options, value, onChange }) {
               <button type="submit" className="rounded-md bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800">Apply</button>
             </div>
           </form>
+        ) : source ? (
+          <LookupList
+            id={id}
+            label={filter.label}
+            source={source}
+            picked={list.map(String)}
+            multi={multi}
+            extra={options}
+            noneText={allLabel}
+            onPick={(next, row) => {
+              remember(source, row)
+              if (multi) return onChange(list.includes(next) ? list.filter((item) => item !== next) : [...list, next])
+              onChange(next ?? "")
+              return close()
+            }}
+            onAll={multi ? (ids, rows) => {
+              rows.forEach((row) => remember(source, row))
+              onChange(ids)
+            } : null}
+          />
         ) : (
           <div>
             {options.length > 7 ? (
@@ -310,7 +336,7 @@ function SortMenu({ options, value, onChange }) {
  * dropdown (dateLabel; dateFirst = before the filters), the sort menu (sort = { options, value, onChange }) and All filters (onMore opens the
  * full drawer). onChange(key, value) sets one filter. className: the bar's own look instead of the white card.
  */
-export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, lookups = {}, quick = 4, dateRange = false, sort = null, onChange, onDates, onMore, chips = [], onClearChip, onClearAll, dateLabel, dateFirst = false, className = "rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]" }) {
+export function FilterBar({ search, text, setText, onSearch, searching = false, filters, values, quick = 4, dateRange = false, sort = null, onChange, onDates, onMore, chips = [], onClearChip, onClearAll, dateLabel, dateFirst = false, className = "rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]" }) {
   const phone = usePhone()
   const quickFilters = phone ? [] : filters.slice(0, quick)
   const dates = dateRange && (!phone || dateFirst) ? <DateFilter label={dateLabel} from={values.from} to={values.to} onChange={onDates} /> : null
@@ -347,7 +373,7 @@ export function FilterBar({ search, text, setText, onSearch, searching = false, 
         ) : null}
         {dateFirst ? dates : null}
         {quickFilters.map((filter) => (
-          <QuickFilter key={filter.key} filter={filter} options={filter.options || lookups[filter.type] || []} value={values[filter.key]} onChange={(next) => onChange(filter.key, next)} />
+          <QuickFilter key={filter.key} filter={filter} value={values[filter.key]} onChange={(next) => onChange(filter.key, next)} />
         ))}
         {dateFirst ? null : dates}
         {sort ? <SortMenu {...sort} /> : null}

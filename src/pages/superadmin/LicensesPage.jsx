@@ -8,13 +8,13 @@ import {
   useLicensesQuery,
   usePlansQuery,
   useRenewLicense,
-  useStoresQuery,
   useSuspendLicense,
 } from "../../features/admin/adminQuery.js"
 import { Button } from "../../ui/Button.jsx"
 import { Modal, ModalCard } from "../../ui/Modal.jsx"
 import { Input, Textarea } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { Pill, statusTone } from "../../ui/Pill.jsx"
@@ -33,7 +33,6 @@ function formatPrice(value) {
 export function LicensesPage() {
   const { toast, confirmToast } = useToast()
   const licensesQuery = useLicensesQuery()
-  const storesQuery = useStoresQuery()
   const plansQuery = usePlansQuery()
   const createLicenseMutation = useCreateLicense()
   const extendMutation = useExtendLicense()
@@ -49,9 +48,8 @@ export function LicensesPage() {
   const [busyId, setBusyId] = useState(null)
 
   const allRows = licensesQuery.data || []
-  const stores = storesQuery.data || []
   const plans = (plansQuery.data || []).filter((plan) => plan.is_active !== false)
-  const loading = licensesQuery.isPending || storesQuery.isPending || plansQuery.isPending
+  const loading = licensesQuery.isPending || plansQuery.isPending
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -229,7 +227,6 @@ export function LicensesPage() {
 
       <IssueLicenseModal
         open={issueOpen}
-        stores={stores}
         plans={plans}
         mutation={createLicenseMutation}
         onClose={() => setIssueOpen(false)}
@@ -254,7 +251,7 @@ export function LicensesPage() {
   )
 }
 
-function IssueLicenseModal({ open, stores, plans, mutation, onClose, onDone }) {
+function IssueLicenseModal({ open, plans, mutation, onClose, onDone }) {
   const [storeId, setStoreId] = useState("")
   const [planId, setPlanId] = useState("")
   const [error, setError] = useState("")
@@ -268,6 +265,7 @@ function IssueLicenseModal({ open, stores, plans, mutation, onClose, onDone }) {
 
   async function submit(event) {
     event.preventDefault()
+    if (!storeId) return setError("Select the store")
     setError("")
     try {
       await mutation.mutateAsync({ store_id: storeId, plan_id: planId || undefined })
@@ -282,22 +280,17 @@ function IssueLicenseModal({ open, stores, plans, mutation, onClose, onDone }) {
     <Modal open={open} onClose={close} size="md">
       <ModalCard as="form" title="Issue license" onClose={close} onSubmit={submit}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select
+          <PagedSelect
             label="Store"
             required
+            lookup="stores"
+            placeholder="Select store"
             value={storeId}
-            onChange={(event) => {
-              setStoreId(event.target.value)
-              setPlanId(stores.find((row) => row.id === event.target.value)?.plan_id || "")
+            onChange={(next, store) => {
+              setStoreId(next)
+              setPlanId(store?.plan_id || "")
             }}
-          >
-            <option value="">Select store</option>
-            {stores.map((store) => (
-              <option key={store.id} value={store.id}>
-                {store.name}
-              </option>
-            ))}
-          </Select>
+          />
           <Select label="Plan" value={planId} onChange={(event) => setPlanId(event.target.value)}>
             <option value="">Store default plan</option>
             {plans.map((plan) => (

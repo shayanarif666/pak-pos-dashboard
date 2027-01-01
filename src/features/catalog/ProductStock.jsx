@@ -249,7 +249,6 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
   const isAdmin = auth.user?.role === "store_admin"
   const post = usePost()
   const locations = useStockLocations(product, open && isAdmin)
-  const suppliers = useApiList("/api/v1/suppliers", { limit: 200 }, { enabled: open })
   const unit = product.unit || "units"
   const packSize = line.is_pack_product && Number(line.pack_size) >= 1 ? Number(line.pack_size) : null
   const withLoose = Boolean(packSize) && hasLooseStock(line)
@@ -302,7 +301,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
       description={[variantId != null ? `${product.title} - ${line.name}` : product.title, isAdmin ? null : auth.location?.name].filter(Boolean).join(" · ")}
       submitLabel="Add stock"
       fields={[
-        ...(isAdmin && locations.length !== 1 ? [{ key: "location_id", label: "Location", type: "select", required: true, options: locations, placeholder: "Choose the location", span: 2 }] : []),
+        ...(isAdmin && locations.length !== 1 ? [{ key: "location_id", label: "Location", type: "lookup", required: true, options: locations, placeholder: "Choose the location", span: 2 }] : []),
         ...(packSize
           ? [
               { key: "number_of_packs", label: `Packs (1 pack = ${packSize} ${unit})`, type: "number", placeholder: "0", span: withLoose ? undefined : 2 },
@@ -310,7 +309,7 @@ function AddStockModal({ open, onClose, product, line, variantId }) {
             ]
           : [{ key: "qty", label: `Quantity (${unit})`, type: "number", required: true, placeholder: "0", span: 2 }]),
         { key: "expiry_date", label: "Expiry date (optional)", type: "date" },
-        { key: "supplier_id", label: "Supplier (optional)", type: "select", options: (suppliers.data?.rows || []).filter((row) => row.is_active !== false).map((row) => ({ value: String(row.id), label: row.name })), placeholder: "No supplier" },
+        { key: "supplier_id", label: "Supplier (optional)", type: "lookup", lookup: "suppliers", params: { isActive: true }, placeholder: "No supplier" },
         { key: "reason_note", label: "Note (optional)", placeholder: "e.g. Bill #4521", span: 2 },
       ]}
       summary={(values) =>

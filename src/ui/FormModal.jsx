@@ -18,7 +18,9 @@ const PhoneField = lazy(() => import("./PhoneField.jsx"))
 
 /**
  * An add / edit form in a dialog, built from fields:
- *   [{ key, label, type?: text | email | phone | password | number | textarea | select | switch | multi | pin | editor | paged | image, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
+ *   [{ key, label, type?: text | email | phone | password | number | textarea | select | switch | multi | lookup | pin | editor | paged | image, options?, required?, hint?, placeholder?, span?, showIf?(values) }]
+ * lookup: a searched dropdown over an API list that loads as it is scrolled ({ lookup: "suppliers", params?, multi?, hide? }, see
+ *   PagedSelect); its value is the picked id as text (multi: a list of them). With options in place of lookup: a list the page holds.
  * multi: several of options (a list of values), shown as tick chips. showIf: the field shows (and is checked) only when it returns true.
  * email / phone: checked when it was changed (one saved before may stay). phone: with a country dropdown.
  * pin: digits only, PIN_LENGTH at most. editor: a small text editor (see richText.js). hint may be a function of the values.
@@ -78,7 +80,7 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
 
   function renderField(field) {
     if (field.showIf && !field.showIf(values)) return null
-    const span = field.span === 2 || ["textarea", "multi", "editor"].includes(field.type) ? "sm:col-span-2" : ""
+    const span = field.span === 2 || field.multi || ["textarea", "multi", "editor"].includes(field.type) ? "sm:col-span-2" : ""
     const label = field.required ? `${field.label} *` : field.label
     const common = { label, hint: typeof field.hint === "function" ? field.hint(values) : field.hint, className: span }
     if (field.type === "select") {
@@ -130,6 +132,9 @@ export function FormModal({ open, onClose, title, description, fields = [], sect
           <PhoneField {...common} value={values[field.key] ?? ""} onChange={(next) => set(field.key, next)} />
         </Suspense>
       )
+    }
+    if (field.type === "lookup") {
+      return <PagedSelect key={field.key} {...common} required={field.required} lookup={field.lookup} params={field.params} options={field.options} multi={field.multi} hide={field.hide} emptyText={field.emptyText} placeholder={field.placeholder} value={values[field.key]} onChange={(next) => set(field.key, next)} />
     }
     if (field.type === "paged") {
       return <PagedSelect key={field.key} {...common} required={field.required} emptyText={field.emptyText} path={field.path} params={field.params} placeholder={field.placeholder} labelOf={field.labelOf} renderRow={field.renderRow} row={values[field.key] || null} onPick={(row) => set(field.key, row)} />

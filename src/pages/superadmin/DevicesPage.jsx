@@ -5,13 +5,13 @@ import {
   useAdminPosDevicesQuery,
   useCreateAdminPosDevice,
   useStoreQuery,
-  useStoresQuery,
 } from "../../features/admin/adminQuery.js"
 import { Button } from "../../ui/Button.jsx"
 import { Modal } from "../../ui/Modal.jsx"
 import { Input } from "../../ui/Input.jsx"
 
 import { Select } from "../../ui/Select.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { Pill, statusTone } from "../../ui/Pill.jsx"
@@ -44,17 +44,15 @@ export function DevicesPage() {
     [storeId, activeFilter]
   )
 
-  const storesQuery = useStoresQuery()
   const formStoreQuery = useStoreQuery(form.store_id, { enabled: Boolean(form.store_id) })
   const devicesQuery = useAdminPosDevicesQuery(filters)
   const createDevice = useCreateAdminPosDevice()
-  const stores = storesQuery.data || []
   const rows = devicesQuery.data || []
   const storeLocations = formStoreQuery.data?.locations || []
 
   function openCreate() {
     setForm({
-      store_id: storeId || stores[0]?.id || "",
+      store_id: storeId || "",
       location_id: "",
       device_uid: newDeviceUid(),
       name: "",
@@ -72,6 +70,7 @@ export function DevicesPage() {
 
   async function onSubmit(event) {
     event.preventDefault()
+    if (!form.store_id || !form.location_id) return setError(form.store_id ? "Select the location" : "Select the store")
     setError("")
     try {
       await createDevice.mutateAsync({
@@ -107,14 +106,7 @@ export function DevicesPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Select label="Store" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-          <option value="">All stores</option>
-          {stores.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
-          ))}
-        </Select>
+        <PagedSelect label="Store" lookup="stores" placeholder="All stores" value={storeId} onChange={setStoreId} />
         <Select
           label="Status"
           value={activeFilter}
@@ -138,34 +130,23 @@ export function DevicesPage() {
             </Button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select
+            <PagedSelect
               label="Store"
               required
+              lookup="stores"
+              placeholder="Select store"
               value={form.store_id}
-              onChange={(e) =>
-                setForm({ ...form, store_id: e.target.value, location_id: "" })
-              }
-            >
-              <option value="">Select store</option>
-              {stores.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </Select>
-            <Select
+              onChange={(next) => setForm({ ...form, store_id: next, location_id: "" })}
+            />
+            <PagedSelect
               label="Location"
               required
+              disabled={!form.store_id}
+              placeholder="Select location"
+              options={storeLocations.map((row) => ({ value: String(row.id), label: row.name }))}
               value={form.location_id}
-              onChange={(e) => setForm({ ...form, location_id: e.target.value })}
-            >
-              <option value="">Select location</option>
-              {storeLocations.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </Select>
+              onChange={(next) => setForm({ ...form, location_id: next })}
+            />
             <Input
               label="Device UID"
               required
@@ -200,7 +181,7 @@ export function DevicesPage() {
         </form>
       </Modal>
 
-      {devicesQuery.isPending || storesQuery.isPending ? (
+      {devicesQuery.isPending ? (
         <PageLoader label="Loading devices…" />
       ) : null}
       {devicesQuery.error ? (

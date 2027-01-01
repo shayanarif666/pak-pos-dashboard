@@ -2,7 +2,6 @@ import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { BadgePercent, Ban, CalendarClock, CheckCircle2, FolderTree, History, Layers, MapPin, Package, Percent, Plus, ReceiptText, Tag, TriangleAlert, Upload, Warehouse } from "lucide-react"
 import { ListPage } from "../../ui/ListPage.jsx"
-import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { PageHeader, StatCards } from "../../ui/PageHeader.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
@@ -526,7 +525,7 @@ export function ProductDetailPage() {
 const soldAtText = (soldAt) => (soldAt?.scope === "selected" ? (soldAt.locations || []).map((loc) => loc.name).join(", ") || "Selected" : "All locations")
 
 /** The category form: its details, tax, discount and where it is sold (every location, or the ones picked). */
-const categorySections = (locations) => [
+const categorySections = [
   { key: "category", icon: FolderTree, title: "Category", description: "Its name and whether it is in use.", fields: [
     { key: "name", label: "Name", required: true },
     { key: "is_active", label: "Active", type: "switch" },
@@ -543,7 +542,7 @@ const categorySections = (locations) => [
   ] },
   { key: "places", icon: MapPin, title: "Locations", description: "The locations that sell it.", fields: [
     { key: "location_scope", label: "Sold at", type: "select", required: true, span: 2, options: [{ value: "all", label: "All locations" }, { value: "selected", label: "Selected locations" }] },
-    { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The locations this category is sold at." },
+    { key: "location_ids", label: "Locations", type: "lookup", lookup: "locations", multi: true, placeholder: "Choose the locations", required: true, showIf: (values) => values.location_scope === "selected", hint: "The locations this category is sold at." },
   ] },
 ]
 const CATEGORY_LEVY_KEYS = ["tax_name", "tax_type", "tax_value", "discount_name", "discount_type", "discount_value"]
@@ -570,7 +569,6 @@ const CATEGORY_SORT = {
 }
 
 export function CategoriesListPage() {
-  const locations = useLookup("locations", true)
   const navigate = useNavigate()
   const remove = useRemove()
   const post = usePost()
@@ -621,7 +619,7 @@ export function CategoriesListPage() {
         description={form?.id ? "Change the category's name, tax, discount or locations." : "Group products; a category may carry its own tax and discount."}
         submitLabel={form?.id ? "Save changes" : "Create category"}
         initial={form?.initial || {}}
-        sections={categorySections(locations)}
+        sections={categorySections}
         onSubmit={(values) => (form?.id ? patch("/api/v1/categories/bulk", { id: form.id, ...categoryBody(values, form.initial) }, "Category updated") : post("/api/v1/categories", categoryBody(values), "Category created"))}
       />
     </>

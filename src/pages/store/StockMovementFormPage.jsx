@@ -5,11 +5,11 @@ import { useAuth } from "../../auth/AuthContext.jsx"
 import { resolveDashboardLocation } from "../../features/catalog/dashboardLocation.js"
 import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
 import { ProductSearch, Thumb } from "../../features/catalog/ProductSearch.jsx"
-import { useCreateStockMovementsBulk, useSuppliersQuery } from "../../features/inventory/inventoryQuery.js"
+import { useCreateStockMovementsBulk } from "../../features/inventory/inventoryQuery.js"
 import { LotSelect } from "../../features/inventory/LotSelect.jsx"
 import { LOSS_REASONS, MOVEMENT_KINDS, lineItem, lineResult, stockNow } from "../../features/inventory/movementLines.js"
 import { stockRowsOf, useLoadedProducts } from "../../features/inventory/useLoadedProducts.js"
-import { useStaffQuery } from "../../features/operations/operationsQuery.js"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { useRefreshAll } from "../store2/common.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { Input } from "../../ui/Input.jsx"
@@ -57,6 +57,9 @@ function Cell({ label, children, className = "" }) {
     </div>
   )
 }
+
+// An inactive supplier or staff member is not offered.
+const ACTIVE_ONLY = { isActive: true }
 
 const cellInput = "h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums text-slate-900 outline-none disabled:opacity-60"
 
@@ -140,8 +143,6 @@ export function StockMovementFormPage() {
   const isAdmin = auth.user.role === "store_admin"
   const ownLocation = resolveDashboardLocation(auth)
   const locationsQuery = useLocationsQuery({ enabled: isAdmin })
-  const suppliersQuery = useSuppliersQuery()
-  const staffQuery = useStaffQuery()
   const saveBulk = useCreateStockMovementsBulk()
 
   // The admin picks the location; a manager works at their own (the API uses it when none is named).
@@ -299,7 +300,6 @@ export function StockMovementFormPage() {
 
   if (isAdmin && locationsQuery.isPending) return <PageLoader label="Loading…" />
 
-  const staff = (staffQuery.data || []).filter((row) => row.is_active !== false && row.id !== auth.user.id)
   const count = kind.mode === "count"
   const heads = ["Product", count ? "In the system" : "In stock now", count ? "Packs counted" : "Packs", count ? "Units counted" : "Loose / qty", ...(kind.mode === "in" ? ["Expiry (optional)"] : kind.mode === "out" ? ["Take from"] : []), count ? "Difference" : "Stock after", ""]
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
@@ -348,12 +348,7 @@ export function StockMovementFormPage() {
         <Step number={2} title="Details" hint="Once for the whole entry.">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {isAdmin && branches.length !== 1 ? (
-              <Select id="movement-branch" label="Location *" error={branchMissing ? "Choose the location" : ""} value={branchId} onChange={(event) => pickBranch(event.target.value)}>
-                <option value="">Choose the location</option>
-                {branches.map((row) => (
-                  <option key={row.id} value={row.id}>{row.name}</option>
-                ))}
-              </Select>
+              <PagedSelect buttonId="movement-branch" label="Location *" error={branchMissing ? "Choose the location" : ""} placeholder="Choose the location" options={branches.map((row) => ({ value: String(row.id), label: row.name }))} value={branchId} onChange={pickBranch} />
             ) : (
               <div>
                 <span className="mb-1.5 block text-sm font-semibold text-slate-700">Location</span>
@@ -368,20 +363,10 @@ export function StockMovementFormPage() {
               </Select>
             ) : null}
             {kind.supplier ? (
-              <Select label="Supplier (optional)" value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
-                <option value="">No supplier</option>
-                {(suppliersQuery.data || []).filter((row) => row.is_active !== false).map((row) => (
-                  <option key={row.id} value={row.id}>{row.name}</option>
-                ))}
-              </Select>
+              <PagedSelect label="Supplier (optional)" lookup="suppliers" params={ACTIVE_ONLY} placeholder="No supplier" value={supplierId} onChange={setSupplierId} />
             ) : null}
             <Input label={kind.value === "receive" ? "Bill number or note (optional)" : "Note (optional)"} placeholder={kind.supplier ? "e.g. Bill #4521" : count ? "e.g. Monthly count" : "e.g. Broke while unloading"} value={note} onChange={(event) => setNote(event.target.value)} />
-            <Select label="Done by" value={staffId} onChange={(event) => setStaffId(event.target.value)}>
-              <option value="">Me ({auth.user.name})</option>
-              {staff.map((row) => (
-                <option key={row.id} value={row.id}>{row.name} · {String(row.role || "").replaceAll("_", " ")}</option>
-              ))}
-            </Select>
+            <PagedSelect label="Done by" lookup="staff" params={ACTIVE_ONLY} hide={(row) => row.id === auth.user.id || row.id === auth.user.user_number} placeholder={`Me (${auth.user.name})`} value={staffId} onChange={setStaffId} />
           </div>
         </Step>
 

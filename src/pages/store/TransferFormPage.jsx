@@ -12,9 +12,8 @@ import { Button } from "../../ui/Button.jsx"
 import { FormSection } from "../../ui/FormSection.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
-import { Select } from "../../ui/Select.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
-import { TickChips } from "../../ui/TickChips.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { useRowFromList } from "../../ui/cells.jsx"
 import { unitShort, withUnit } from "../../ui/units.js"
@@ -322,21 +321,20 @@ export function TransferFormPage() {
             <p className={emptyBox}>A transfer needs two locations. Add another one under Locations.</p>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
-              <Select id="transfer-from" label="From location *" error={missing === "from" ? "Choose the location the stock leaves from" : ""} value={fromId} onChange={(event) => pickFrom(event.target.value)}>
-                <option value="">Choose the location</option>
-                {branches.map((row) => (
-                  <option key={row.id} value={row.id}>{row.name}</option>
-                ))}
-              </Select>
+              <PagedSelect buttonId="transfer-from" label="From location *" error={missing === "from" ? "Choose the location the stock leaves from" : ""} placeholder="Choose the location" options={branches.map((row) => ({ value: String(row.id), label: row.name }))} value={fromId} onChange={pickFrom} />
               <Input label="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Weekly refill" />
               <div id="transfer-to" className="md:col-span-2">
-                <p className="mb-1.5 text-sm font-semibold text-slate-700">Send to *</p>
-                {from ? (
-                  <TickChips options={others.map((row) => ({ value: row.id, label: row.name }))} value={toIds} onChange={(next) => { setError(""); setMissing(""); setToIds(next) }} />
-                ) : (
-                  <p className="text-sm text-slate-600">Choose the source location first.</p>
-                )}
-                {missing === "to" ? <p className="mt-1 text-xs font-medium text-rose-700">Choose at least one location to send to</p> : null}
+                <PagedSelect
+                  label="Send to *"
+                  multi
+                  disabled={!from}
+                  error={missing === "to" ? "Choose at least one location to send to" : ""}
+                  hint={from ? undefined : "Choose the source location first."}
+                  placeholder="Choose the locations"
+                  options={others.map((row) => ({ value: String(row.id), label: row.name }))}
+                  value={toIds}
+                  onChange={(next) => { setError(""); setMissing(""); setToIds(next) }}
+                />
               </div>
             </div>
           )}

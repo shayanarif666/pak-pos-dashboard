@@ -4,12 +4,13 @@ import {
   ArrowLeftRight, ArrowRight, BadgePercent, BarChart3, Boxes, Clock, CreditCard, Flame, FolderTree, Handshake, Hourglass, Layers, ListFilter, Lock, MapPin,
   Package, PackageX, Percent, RotateCcw, Search, TrendingUp, TriangleAlert, UserCircle, Users, Wallet,
 } from "lucide-react"
-import { useApiList, useApiOne } from "../../lib/apiList.js"
+import { useApiOne } from "../../lib/apiList.js"
 import { apiGet, withQuery } from "../../lib/http.js"
 import { rowsToTables, sectionToTables } from "../../lib/exportFile.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { ExportButton } from "../../ui/ExportButton.jsx"
-import { FilterDrawer, filterChips, useLookup } from "../../ui/FilterDrawer.jsx"
+import { FilterDrawer, filterChips } from "../../ui/FilterDrawer.jsx"
+import { useFilterNames } from "../../ui/lookups.js"
 import { rangeProblem } from "../../lib/dateRange.js"
 import { FilterBar } from "../../ui/FilterBar.jsx"
 import { PageHeader } from "../../ui/PageHeader.jsx"
@@ -214,33 +215,9 @@ export function ReportsHomePage() {
 
 // ---------------------------------------------------------------- one report, exactly as the API gives it
 
-const LOOKUP_PATH = {
-  staff: "/api/v1/staff",
-  category: "/api/v1/categories/lists",
-  supplier: "/api/v1/suppliers",
-  batch: "/api/v1/batches",
-  device: "/api/v1/devices",
-}
-const LOOKUP_LABEL = {
-  staff: (row) => `${row.name}${row.role ? ` (${String(row.role).replace("_", " ")})` : ""}`,
-  category: (row) => row.name,
-  supplier: (row) => row.name,
-  batch: (row) => `Batch #${row.id}${row.staff?.name ? ` · ${row.staff.name}` : ""}${row.status ? ` · ${row.status}` : ""}`,
-  device: (row) => `#${row.id}`,
-}
+/** The list (see lookups.js) each kind of reference of a report's filters picks from. */
+const LOOKUP_KIND = { staff: "staff", category: "categories", supplier: "suppliers", batch: "batches", device: "devices" }
 const optionLabel = (value) => ({ pos: "POS", web: "Web", cod: "COD", ok: "OK", true: "Yes", false: "No" })[value] || String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
-
-/** The lists a report's filters pick from (staff, categories, suppliers, batches, devices), loaded only when needed. */
-function useLookups(kinds) {
-  const out = {}
-  for (const kind of Object.keys(LOOKUP_PATH)) {
-    // The kinds are a fixed list, so the hooks always run in the same order.
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const query = useApiList(LOOKUP_PATH[kind], { limit: 200 }, { enabled: kinds.includes(kind) })
-    out[kind] = (query.data?.rows || []).map((row) => ({ value: String(row.id), label: LOOKUP_LABEL[kind](row) }))
-  }
-  return out
-}
 
 /** The yes / no filters of the reports in words: what is shown when nothing is picked, and what each choice does. */
 const FLAG_FILTER = {
@@ -253,7 +230,7 @@ const FLAG_FILTER = {
 }
 
 /** An API filter ({ name, label, type, values?, kind? }) as a filter of the bar / drawer. */
-function drawerFilter(spec, lookups) {
+function drawerFilter(spec) {
   const base = { key: spec.name, label: spec.label }
   const options = (values) => values.map((value) => ({ value: String(value), label: optionLabel(value) }))
   if (FLAG_FILTER[spec.name]) return { ...base, type: "select", ...FLAG_FILTER[spec.name] }
@@ -262,7 +239,7 @@ function drawerFilter(spec, lookups) {
   if (spec.type === "enum") return { ...base, type: "select", options: options(spec.values || []) }
   if (spec.type === "enums") return { ...base, type: "multi", options: options(spec.values || []) }
   if (spec.type === "boolean") return { ...base, type: "select", options: options(["true", "false"]) }
-  if ((spec.type === "ref" || spec.type === "refs") && lookups[spec.kind]) return { ...base, type: spec.type === "refs" ? "multi" : "select", options: lookups[spec.kind] }
+  if ((spec.type === "ref" || spec.type === "refs") && LOOKUP_KIND[spec.kind]) return { ...base, type: spec.type === "refs" ? "multi" : "select", lookup: LOOKUP_KIND[spec.kind] }
   if (spec.type === "number") return { ...base, type: "number" }
   return { ...base, type: "text", placeholder: spec.type === "ref" || spec.type === "refs" ? "Its number" : "" }
 }
@@ -481,11 +458,9 @@ export function ReportSectionPage() {
   const overview = useApiOne("/api/v1/reporting", withTrend ? { ...baseQuery, with: "trend" } : baseQuery)
   const card = (overview.data?.data?.cards || []).find((row) => row.id === section)
   const specs = card?.filters || []
-  const lookups = useLookups(specs.filter((spec) => spec.kind).map((spec) => spec.kind))
   const { user } = useAuth()
   const common = COMMON_FILTERS.filter((filter) => filter.type !== "locations" || user?.role === "store_admin")
-  const filters = [...common, ...specs.map((spec) => drawerFilter(spec, lookups))]
-  const locationOptions = useLookup("locations", user?.role === "store_admin")
+  const filters = [...common, ...specs.map((spec) => drawerFilter(spec))]
   const multi = new Set(filters.filter((filter) => ["multi", "locations"].includes(filter.type)).map((filter) => filter.key))
   const values = Object.fromEntries(
     filters.map((filter) => [filter.key, urlParams.get(filter.key)]).filter(([, value]) => value).map(([key, value]) => [key, multi.has(key) ? value.split(",").filter((item) => item !== "all") : value]).filter(([, value]) => value.length)
@@ -494,7 +469,8 @@ export function ReportSectionPage() {
   const query = { ...baseQuery, ...applied }
   // The dates are always shown in the bar; a chip only when they are not the usual last 7 days.
   const picked = urlParams.get("from") || urlParams.get("to") ? { from: params.from, to: params.to } : {}
-  const chips = filterChips(filters, { ...values, ...picked }, { locations: locationOptions })
+  const nameOf = useFilterNames(filters, values)
+  const chips = filterChips(filters, { ...values, ...picked }, nameOf)
   const applyFilters = (next) => {
     setPaging({ table: null, page: 1 })
     setDates({
@@ -551,7 +527,6 @@ export function ReportSectionPage() {
               filters={filters}
               quick={4}
               values={{ ...values, from: params.from, to: params.to }}
-              lookups={{ locations: locationOptions }}
               dateRange
               dateFirst
               dateLabel="Dates"

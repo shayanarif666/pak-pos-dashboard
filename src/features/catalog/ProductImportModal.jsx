@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload, X } fro
 import { Modal } from "../../ui/Modal.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { Select } from "../../ui/Select.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { Pill } from "../../ui/Pill.jsx"
 import { Spinner } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
@@ -489,16 +490,14 @@ function MapStep({ book, file, sheetIndex, onSheet, rows, headers, headerRow, on
           <option value="default">Put those products in {DEFAULT_CATEGORY}</option>
         </Select>
         {hasStock ? (
-          <Select
+          <PagedSelect
             label="Opening stock goes to"
+            required
             value={options.stockLocationId}
-            onChange={(event) => set("stockLocationId", event.target.value)}
+            onChange={(next) => set("stockLocationId", next)}
+            options={locations.map((location) => ({ value: String(location.id), label: `${location.name}${location.is_default ? " (default)" : ""}` }))}
             hint={mapped("location") ? "For rows with no Location; other rows use their own" : "The location this stock is at now"}
-          >
-            {locations.map((location) => (
-              <option key={location.id} value={location.id}>{location.name}{location.is_default ? " (default)" : ""}</option>
-            ))}
-          </Select>
+          />
         ) : null}
         {hasStock && (mapped("pack_size") || mapped("pack_price")) ? (
           <Select label="Stock of carton / pack products is counted in" value={options.stockUnit} onChange={(event) => set("stockUnit", event.target.value)} hint="e.g. 10 = 10 single items, or 10 full cartons">

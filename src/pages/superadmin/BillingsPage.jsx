@@ -13,6 +13,7 @@ import { Modal } from "../../ui/Modal.jsx"
 import { Currency } from "../../ui/Currency.jsx"
 import { Input } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 import { useToast } from "../../ui/Toast.jsx"
 import { StatusBadge } from "../../ui/Pill.jsx"
@@ -55,6 +56,7 @@ export function BillingsPage() {
 
   async function create(event) {
     event.preventDefault()
+    if (!form.store_id) return setError("Select the store")
     setError("")
     try {
       await createBillingMutation.mutateAsync({
@@ -108,19 +110,7 @@ export function BillingsPage() {
             </Button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Select
-              label="Store"
-              required
-              value={form.store_id}
-              onChange={(event) => setForm({ ...form, store_id: event.target.value })}
-            >
-              <option value="">Select store</option>
-              {stores.map((store) => (
-                <option key={store.id} value={store.id}>
-                  {store.name}
-                </option>
-              ))}
-            </Select>
+            <PagedSelect label="Store" required lookup="stores" placeholder="Select store" value={form.store_id} onChange={(next) => setForm({ ...form, store_id: next })} />
             <Select
               label="Status"
               value={form.status}

@@ -6,7 +6,8 @@ import { rowsToTables } from "../lib/exportFile.js"
 import { DataTable } from "./DataTable.jsx"
 import { PageHeader, StatCards } from "./PageHeader.jsx"
 import { ExportButton } from "./ExportButton.jsx"
-import { FilterDrawer, filterChips, useLookup } from "./FilterDrawer.jsx"
+import { FilterDrawer, filterChips } from "./FilterDrawer.jsx"
+import { useFilterNames } from "./lookups.js"
 import { FilterBar } from "./FilterBar.jsx"
 
 // How long the typing must pause before the list is asked.
@@ -115,13 +116,9 @@ export function ListPage({
   const list = useApiList(path, { ...query, ...(totals ? { with: "summary" } : {}), page: paging.page, limit: paging.limit })
   const rows = list.data?.rows || []
   const total = list.data?.pagination?.total ?? rows.length
-  const lookups = {
-    locations: useLookup("locations", filters.some((filter) => filter.type === "locations")),
-    categories: useLookup("categories", filters.some((filter) => filter.type === "categories")),
-    staff: useLookup("staff", filters.some((filter) => filter.type === "staff")),
-  }
+  const nameOf = useFilterNames(filters, values)
   const isDefaultDates = defaultDates && values.from === defaultDates.from && values.to === defaultDates.to
-  const chips = filterChips(filters, isDefaultDates ? { ...values, from: "", to: "" } : values, lookups)
+  const chips = filterChips(filters, isDefaultDates ? { ...values, from: "", to: "" } : values, nameOf)
   const showBar = Boolean(search) || filters.length > 0 || dateRange || Boolean(sort)
   const toFirstPage = () => setPaging((current) => ({ ...current, page: 1 }))
   const applySearch = (next) => {
@@ -178,7 +175,6 @@ export function ListPage({
           filters={filters}
           quick={quickFilters}
           values={values}
-          lookups={lookups}
           dateRange={dateRange}
           sort={
             sort && {

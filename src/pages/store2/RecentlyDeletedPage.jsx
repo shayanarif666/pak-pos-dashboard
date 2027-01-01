@@ -7,7 +7,6 @@ import { apiPost } from "../../lib/http.js"
 import { Button } from "../../ui/Button.jsx"
 import { DateCell, PersonCell, dateTime } from "../../ui/cells.jsx"
 import { presetRange } from "../../ui/FilterBar.jsx"
-import { useLookup } from "../../ui/FilterDrawer.jsx"
 import { ListPage } from "../../ui/ListPage.jsx"
 import { Modal, ModalCard } from "../../ui/Modal.jsx"
 import { useToast } from "../../ui/Toast.jsx"
@@ -119,7 +118,7 @@ export function RecentlyDeletedPage() {
   const isAdmin = user?.role === "store_admin"
   const [picked, setPicked] = useState(null)
   // The staff list leaves the store admin out.
-  const people = [{ value: "admin", label: "Store admin" }, ...useLookup("staff", true)]
+  const people = [{ value: "admin", label: "Store admin" }]
   const [week] = useState(() => presetRange("7"))
 
   const columns = [
@@ -176,7 +175,7 @@ export function RecentlyDeletedPage() {
         search={{ param: "q", placeholder: "Name, phone, SKU or number" }}
         filters={[
           { key: "type", label: "Type", type: "multi", options: Object.entries(TYPES).filter(([, type]) => isAdmin || !type[2]).map(([value, [label]]) => ({ value, label })) },
-          { key: "deleted_by", label: "Deleted by", type: "select", options: people, allLabel: "Anyone" },
+          { key: "deleted_by", label: "Deleted by", type: "select", lookup: "staff", options: people, allLabel: "Anyone" },
           ...(isAdmin ? [{ ...LOCATIONS_FILTER, param: "location_id" }] : []),
         ]}
         dateRange

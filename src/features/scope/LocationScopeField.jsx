@@ -1,5 +1,5 @@
 import { ChevronDown, MapPin } from "lucide-react"
-import { TickChips } from "../../ui/TickChips.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { Pill } from "../../ui/Pill.jsx"
 
 /** The body fields for a scope: location_ids only when "selected". */
@@ -10,13 +10,13 @@ export function scopePayload(value) {
 
 /**
  * Where something applies, in the supplier form's look: a "<title> *" dropdown (All locations /
- * Selected locations) and, for Selected, the "Locations *" tick chips. value = { location_scope,
+ * Selected locations) and, for Selected, the "Locations *" dropdown. value = { location_scope,
  * location_ids }; onChange gets the next value. locations = [{ id, name }].
  */
 export function LocationScopeField({ title, value, onChange, locations, allHint = "Every location, including new ones", hint = null }) {
   const ids = value.location_ids || []
   const selected = value.location_scope === "selected"
-  // The chips speak strings; the ids keep the type the locations have (number or UUID).
+  // The dropdown speaks strings; the ids keep the type the locations have (number or UUID).
   const byKey = new Map(locations.map((row) => [String(row.id), row.id]))
   return (
     <div className="space-y-4">
@@ -37,14 +37,16 @@ export function LocationScopeField({ title, value, onChange, locations, allHint 
       </label>
       {selected ? (
         <div>
-          <span className="mb-1.5 block text-sm font-medium text-slate-700">Locations *</span>
-          <TickChips
+          <PagedSelect
+            label="Locations *"
+            multi
+            placeholder="Choose the locations"
             options={locations.map((row) => ({ value: String(row.id), label: row.name }))}
             value={ids.map(String)}
             onChange={(next) => onChange({ ...value, location_ids: next.map((key) => (byKey.has(key) ? byKey.get(key) : key)) })}
-            empty="No active locations yet."
+            emptyText="No active locations yet."
+            hint={hint || `${ids.length} of ${locations.length} selected`}
           />
-          <span className="mt-1 block text-xs text-slate-500">{hint || `${ids.length} of ${locations.length} selected`}</span>
         </div>
       ) : null}
     </div>

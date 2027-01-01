@@ -2,12 +2,12 @@ import { useMemo, useState } from "react"
 import { PageHeader } from "../../ui/PageHeader.jsx"
 import {
   useAdminAuditLogsQuery,
-  useStoresQuery,
 } from "../../features/admin/adminQuery.js"
 import { AUDIT_ACTIONS, AuditLogsTable } from "../../features/audit/AuditLogsTable.jsx"
 import { rangeProblem } from "../../lib/dateRange.js"
 import { Input } from "../../ui/Input.jsx"
 import { Select } from "../../ui/Select.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
 import { PageLoader } from "../../ui/Spinner.jsx"
 
 export function AuditPage() {
@@ -31,9 +31,7 @@ export function AuditPage() {
     [storeId, action, entityType, from, to, dateProblem]
   )
 
-  const storesQuery = useStoresQuery()
   const auditQuery = useAdminAuditLogsQuery(filters)
-  const stores = storesQuery.data || []
   const rows = auditQuery.data || []
 
   return (
@@ -45,14 +43,7 @@ export function AuditPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Select label="Store" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-          <option value="">All stores</option>
-          {stores.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
-          ))}
-        </Select>
+        <PagedSelect label="Store" lookup="stores" placeholder="All stores" value={storeId} onChange={setStoreId} />
         <Select label="Action" value={action} onChange={(e) => setAction(e.target.value)}>
           <option value="">All actions</option>
           {AUDIT_ACTIONS.map((row) => (
@@ -72,7 +63,7 @@ export function AuditPage() {
       </div>
       {dateProblem ? <p role="alert" className="text-sm font-medium text-rose-700">{dateProblem}. The dates are not used.</p> : null}
 
-      {auditQuery.isPending || storesQuery.isPending ? (
+      {auditQuery.isPending ? (
         <PageLoader label="Loading platform audit…" />
       ) : null}
       {auditQuery.error ? (

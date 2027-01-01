@@ -4,13 +4,14 @@ import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, BadgePercent, Banknote, Barcode, Boxes, Eye, ImagePlus, Layers, MapPin, Package, Palette, Plus, ReceiptText, Trash2, X } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import {
-  useCategoriesQuery,
   useLocationsQuery,
   useProductQuery,
   useSaveProduct,
 } from "../../features/catalog/catalogQuery.jsx"
 import { resolveDashboardLocation } from "../../features/catalog/dashboardLocation.js"
 import { LocationScopeField } from "../../features/scope/LocationScopeField.jsx"
+import { PagedSelect } from "../../ui/PagedSelect.jsx"
+import { LOOKUPS, useLookupPicked } from "../../ui/lookups.js"
 import { generateBarcode } from "../../features/catalog/barcode.js"
 import {
   PRODUCT_UNITS,
@@ -288,7 +289,6 @@ export function ProductFormPage() {
   const ownLocation = resolveDashboardLocation(auth)
   const { toast } = useToast()
   const saveProduct = useSaveProduct()
-  const categoriesQuery = useCategoriesQuery()
   const locationsQuery = useLocationsQuery({ enabled: isAdmin })
   const productQuery = useProductQuery(id, {}, { enabled: isEdit })
   const product = productQuery.data
@@ -307,10 +307,6 @@ export function ProductFormPage() {
     formNow.current = form
   }, [form])
 
-  // Inactive categories are not offered (a product being edited keeps the one it is in).
-  const ownCategory = product?.category
-  const categories = (categoriesQuery.data || []).filter((row) => row.is_active !== false || row.id === ownCategory?.id)
-  if (ownCategory && !categories.some((row) => row.id === ownCategory.id)) categories.unshift(ownCategory)
   const allLocations = useMemo(() => locationsQuery.data || [], [locationsQuery.data])
   const activeLocations = allLocations.filter((row) => row.is_active !== false)
   // Sold at: every location or the selected ones. Stock is held at all of those or a few of them.
@@ -325,7 +321,8 @@ export function ProductFormPage() {
     : ownLocation
       ? [ownLocation]
       : []
-  const selectedCategory = categories.find((row) => String(row.id) === String(form.category_id))
+  // The picked category in full: its own tax and discount are named under the field.
+  const selectedCategory = useLookupPicked(LOOKUPS.categories, form.category_id ? [form.category_id] : [])[0]
   const imagePreview = useMemo(() => (imageFile ? URL.createObjectURL(imageFile) : ""), [imageFile])
   useEffect(() => () => imagePreview && URL.revokeObjectURL(imagePreview), [imagePreview])
   const currentImage = removeImage ? "" : imagePreview || product?.image || ""
@@ -410,6 +407,10 @@ export function ProductFormPage() {
   async function save(event) {
     event.preventDefault()
     setError("")
+    if (!form.category_id) {
+      document.getElementById("product-category")?.focus()
+      return setError("Choose the category.")
+    }
     const problem = productFormError(form)
     if (problem) return setError(problem)
     if (isAdmin && form.location_scope === "selected" && !form.location_ids.length) {
@@ -446,7 +447,7 @@ export function ProductFormPage() {
     }
   }
 
-  if (categoriesQuery.isPending || (isAdmin && locationsQuery.isPending) || (isEdit && productQuery.isPending)) {
+  if ((isAdmin && locationsQuery.isPending) || (isEdit && productQuery.isPending)) {
     return <PageLoader label={isEdit ? "Loading product…" : "Loading form…"} />
   }
   // Nothing to edit (a wrong link, a deleted product, no connection): no empty form.
@@ -463,7 +464,7 @@ export function ProductFormPage() {
       </section>
     )
   }
-  const loadError = categoriesQuery.error?.message || locationsQuery.error?.message || productQuery.error?.message
+  const loadError = locationsQuery.error?.message || productQuery.error?.message
 
   const addVariantButton = (
     <Button variant="soft" type="button" className="min-h-11" onClick={() => patch("variants", [...form.variants, emptyVariant()])}>
@@ -502,12 +503,8 @@ export function ProductFormPage() {
         <FormSection id="part-details" icon={Package} title="Product details" description="The name, category and codes of the product.">
           <div className="grid gap-x-5 gap-y-5 md:grid-cols-2">
             <Input label="Title" required className="md:col-span-2" value={form.title} onChange={(e) => patch("title", e.target.value)} placeholder="1 Litre Pepsi" />
-            <Select label="Category" required value={form.category_id} onChange={(e) => patch("category_id", e.target.value)}>
-              <option value="">Select category</option>
-              {categories.map((row) => (
-                <option key={row.id} value={row.id}>{row.name}</option>
-              ))}
-            </Select>
+            {/* Inactive categories are not offered (a product being edited keeps the one it is in). */}
+            <PagedSelect buttonId="product-category" label="Category" required lookup="categories" params={{ isActive: true }} placeholder="Select category" value={form.category_id} onChange={(next) => patch("category_id", next)} />
             <Select label="Unit" value={form.unit} onChange={(e) => patch("unit", e.target.value)}>
               {PRODUCT_UNITS.map((unit) => (
                 <option key={unit} value={unit}>{unit}</option>

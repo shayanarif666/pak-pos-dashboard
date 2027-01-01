@@ -2,25 +2,20 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { CalendarRange, Check, ListFilter, RotateCcw, X } from "lucide-react"
 import { rangeProblem } from "../lib/dateRange.js"
-import { useApiList } from "../lib/apiList.js"
+import { isMulti, lookupOf } from "./lookups.js"
+import { PagedSelect } from "./PagedSelect.jsx"
 import { useAuth } from "../auth/AuthContext.jsx"
 
 /*
  * The filters of a list, in a drawer that slides in from the right (over the page, never inside the table).
  *
- * A filter: { key, label, type, options?, param?, placeholder?, adminOnly? }
+ * A filter: { key, label, type, options?, lookup?, param?, placeholder?, adminOnly? }
  *   type: select (one value) | multi (several, sent as a list: a,b) | text | number
  *         | locations (several locations, store admin only) | categories (several categories) | staff (one staff member)
+ *   lookup: select / multi over an API list of lookups.js (options = rows that come before it)
  *   allLabel: the text of "nothing picked" (default All)
  * values = { [key]: string | string[] }, plus from / to when dates are on.
  */
-
-/** Options of the lookups (locations, categories, staff), loaded once and shared. */
-export function useLookup(type, enabled) {
-  const path = type === "locations" ? "/api/v1/locations/lists" : type === "categories" ? "/api/v1/categories/lists" : type === "staff" ? "/api/v1/staff" : null
-  const query = useApiList(path || "/none", { limit: 200 }, { enabled: Boolean(path) && enabled })
-  return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: row.name }))
-}
 
 function Chip({ active, children, onClick }) {
   return (
@@ -40,10 +35,14 @@ function Chip({ active, children, onClick }) {
 }
 
 function FilterField({ filter, value, onChange }) {
-  const lookup = useLookup(filter.type, true)
-  const options = filter.options || lookup
-  if (filter.type === "multi" || filter.type === "locations" || filter.type === "categories") {
-    const list = Array.isArray(value) ? value : value ? String(value).split(",") : []
+  const options = filter.options || []
+  const list = Array.isArray(value) ? value : value ? String(value).split(",") : []
+  const source = lookupOf(filter)
+  if (source) {
+    const multi = isMulti(filter)
+    return <PagedSelect ariaLabel={filter.label} path={source.path} params={source.params} labelOf={source.labelOf} noteOf={source.noteOf} extra={options} multi={multi} placeholder={filter.allLabel || "All"} value={multi ? list : value || ""} onChange={onChange} />
+  }
+  if (filter.type === "multi") {
     const toggle = (option) => onChange(list.includes(option) ? list.filter((item) => item !== option) : [...list, option])
     return (
       <div className="flex flex-wrap gap-2">
@@ -51,7 +50,7 @@ function FilterField({ filter, value, onChange }) {
       </div>
     )
   }
-  if (filter.type === "select" || filter.type === "staff") {
+  if (filter.type === "select") {
     return (
       <div className="flex flex-wrap gap-2">
         <Chip active={!value} onClick={() => onChange("")}>{filter.allLabel || "All"}</Chip>
@@ -157,15 +156,15 @@ export function FilterDrawer({ open, onClose, title = "Filters", filters, dates 
   )
 }
 
-/** The applied filters as removable chips: [{ id, label, clear }]. */
-export function filterChips(filters, values, lookups = {}) {
+/** The applied filters as removable chips: [{ id, label, clear }]. nameOf: see useFilterNames. */
+export function filterChips(filters, values, nameOf) {
   const chips = []
   if (values.from || values.to) chips.push({ id: "dates", label: `Date: ${values.from || "…"} → ${values.to || "…"}`, clear: ["from", "to"] })
   for (const filter of filters) {
     const value = values[filter.key]
     const list = Array.isArray(value) ? value : value ? [value] : []
     if (!list.length) continue
-    const names = list.map((item) => (filter.options || lookups[filter.type] || []).find((option) => String(option.value) === String(item))?.label || item)
+    const names = list.map((item) => nameOf(filter, item))
     chips.push({ id: filter.key, label: `${filter.label}: ${names.join(", ")}`, clear: [filter.key] })
   }
   return chips

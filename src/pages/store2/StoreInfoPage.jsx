@@ -3,7 +3,6 @@ import { Link } from "react-router-dom"
 import { Building2, Clock, MapPin, Monitor, Pencil, Phone, Receipt, Store, Users } from "lucide-react"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { BUSINESS_TYPES } from "../../features/stores/storeForm.js"
-import { useLocationsQuery } from "../../features/catalog/catalogQuery.jsx"
 import { useUpdateMyStore } from "../../features/settings/settingsQuery.js"
 import { useApiOne } from "../../lib/apiList.js"
 import { Button } from "../../ui/Button.jsx"
@@ -40,7 +39,7 @@ function formValues(store) {
   }
 }
 
-const formSections = (store, locations) => [
+const formSections = (store) => [
   {
     key: "business",
     icon: Building2,
@@ -53,7 +52,7 @@ const formSections = (store, locations) => [
       { key: "business_type", label: "Business type", type: "select", required: true, options: BUSINESS_TYPES.map((value) => ({ value, label: capital(value) })) },
       { key: "address", label: "Address", required: true, span: 2 },
       { key: "city", label: "City" },
-      { key: "default_location_id", label: "Main location", type: "select", placeholder: "No main location", options: locations.map((row) => ({ value: row.id, label: row.name })) },
+      { key: "default_location_id", label: "Main location", type: "lookup", lookup: "locations", placeholder: "No main location" },
       { key: "logo", label: "Logo", type: "image", hint: "Up to 5 MB" },
       { key: "favicon", label: "Website icon", type: "image", hint: "The small picture in the browser tab" },
     ],
@@ -151,7 +150,6 @@ export function StoreInfoPage() {
   const { toast } = useToast()
   const { refreshSession } = useAuth()
   const query = useApiOne("/api/v1/stores/detail")
-  const locations = useLocationsQuery()
   const update = useUpdateMyStore()
   const refresh = useRefreshAll()
   const [editing, setEditing] = useState(false)
@@ -180,7 +178,7 @@ export function StoreInfoPage() {
             title="Store information"
             description="Your business details, contact and receipt settings."
             actions={
-              <Button type="button" onClick={() => setEditing(true)} disabled={locations.isPending}>
+              <Button type="button" onClick={() => setEditing(true)}>
                 <Pencil className="h-4 w-4" aria-hidden="true" />
                 Edit store
               </Button>
@@ -257,7 +255,7 @@ export function StoreInfoPage() {
             open={editing}
             onClose={() => setEditing(false)}
             title="Edit store information"
-            sections={formSections(store, locations.data || [])}
+            sections={formSections(store)}
             initial={formValues(store)}
             submitLabel="Save changes"
             onSubmit={save}

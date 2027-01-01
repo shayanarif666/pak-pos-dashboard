@@ -5,7 +5,6 @@ import { ArrowDownLeft, ArrowUpRight, HandCoins, RotateCcw, ShoppingBag } from "
 import { ListPage } from "../../ui/ListPage.jsx"
 import { Button } from "../../ui/Button.jsx"
 import { FormModal } from "../../ui/FormModal.jsx"
-import { useApiList } from "../../lib/apiList.js"
 import { useAuth } from "../../auth/AuthContext.jsx"
 import { actionsColumn } from "../../ui/RowActions.jsx"
 import { DateCell, Pill, PersonCell, dateTime, money } from "../../ui/cells.jsx"
@@ -32,11 +31,6 @@ const PARTY_KEY = { supplier: "party_supplier", customer: "party_customer", staf
 const localDateTime = (date) => {
   const pad = (n) => String(n).padStart(2, "0")
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function useOptions(path, label = (row) => row.name, enabled = true) {
-  const query = useApiList(path, { limit: 200 }, { enabled })
-  return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: label(row) }))
 }
 
 /** What a line of the history is. */
@@ -169,11 +163,6 @@ export function CashMovementsPage() {
   // form: { type } to add one, { row } to edit one.
   const [form, setForm] = useState(null)
   const open = Boolean(form)
-  const staffOptions = useOptions("/api/v1/staff", (row) => `${row.name} (${String(row.role || "").replace("_", " ")})`, open)
-  const supplierOptions = useOptions("/api/v1/suppliers", (row) => row.name, open)
-  const customerOptions = useOptions("/api/v1/customers", (row) => `${row.name}${row.phone ? ` · ${row.phone}` : ""}`, open)
-  const deviceOptions = useOptions("/api/v1/devices", (row) => `#${row.id}`, open)
-  const locationOptions = useOptions("/api/v1/locations/lists", (row) => row.name, open && isAdmin)
   const editing = form?.row || null
 
   const columns = [
@@ -207,14 +196,14 @@ export function CashMovementsPage() {
     { key: "amount", label: `Amount (${currencySymbol()})`, type: "number", required: true, placeholder: "0" },
     { key: "reason", label: "Reason", required: true, span: 2, placeholder: "e.g. Milk bill #88, Chai, Change for the drawer" },
     { key: "party_type", label: "Paid to / received from", type: "select", options: PARTY_OPTIONS, placeholder: "Nobody in particular", span: 2 },
-    { key: "party_supplier", label: "Supplier", type: "select", required: true, options: supplierOptions, placeholder: "Choose the supplier", span: 2, showIf: (values) => values.party_type === "supplier" },
-    { key: "party_customer", label: "Customer", type: "select", required: true, options: customerOptions, placeholder: "Choose the customer", span: 2, showIf: (values) => values.party_type === "customer" },
-    { key: "party_staff", label: "Staff member", type: "select", required: true, options: staffOptions, placeholder: "Choose the staff member", span: 2, showIf: (values) => values.party_type === "staff" },
+    { key: "party_supplier", label: "Supplier", type: "lookup", lookup: "suppliers", required: true, placeholder: "Choose the supplier", span: 2, showIf: (values) => values.party_type === "supplier" },
+    { key: "party_customer", label: "Customer", type: "lookup", lookup: "customers", required: true, placeholder: "Choose the customer", span: 2, showIf: (values) => values.party_type === "customer" },
+    { key: "party_staff", label: "Staff member", type: "lookup", lookup: "staff", required: true, placeholder: "Choose the staff member", span: 2, showIf: (values) => values.party_type === "staff" },
     { key: "party_name", label: "Name", required: true, span: 2, placeholder: "e.g. Chai wala", showIf: (values) => values.party_type === "other" },
-    { key: "from_user", label: "Given by (staff)", type: "select", options: staffOptions, placeholder: "Not a staff member", hint: "Who handed the cash over" },
-    { key: "to_user", label: "Taken by (staff)", type: "select", options: staffOptions, placeholder: "Not a staff member", hint: "Who received the cash" },
-    ...(isAdmin && !editing ? [{ key: "location_id", label: "Location", type: "select", options: locationOptions, placeholder: "Default location", hint: "Whose drawer the cash moved in" }] : []),
-    { key: "device_id", label: "Device", type: "select", options: deviceOptions, placeholder: "No device", hint: "The till; its open batch takes the movement" },
+    { key: "from_user", label: "Given by (staff)", type: "lookup", lookup: "staff", placeholder: "Not a staff member", hint: "Who handed the cash over" },
+    { key: "to_user", label: "Taken by (staff)", type: "lookup", lookup: "staff", placeholder: "Not a staff member", hint: "Who received the cash" },
+    ...(isAdmin && !editing ? [{ key: "location_id", label: "Location", type: "lookup", lookup: "locations", placeholder: "Default location", hint: "Whose drawer the cash moved in" }] : []),
+    { key: "device_id", label: "Device", type: "lookup", lookup: "devices", placeholder: "No device", hint: "The till; its open batch takes the movement" },
     { key: "occurred_at", label: "When", type: "datetime-local", required: true, hint: "Now unless you change it; an earlier time goes on the batch open then" },
     { key: "attachment_url", label: "Receipt photo link", span: 2, placeholder: "https://…" },
   ]

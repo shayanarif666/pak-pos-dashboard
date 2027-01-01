@@ -17,6 +17,7 @@ import { countryName, durationBetween } from "../../ui/format.js"
 import { HiddenPin } from "../../ui/HiddenPin.jsx"
 import { prettyStatus } from "../../ui/Pill.jsx"
 import { BackLink, DetailCard, DetailState, KeyValues, MiniTable } from "../../ui/Detail.jsx"
+import { LOOKUPS, useLookupPicked } from "../../ui/lookups.js"
 import { Badge, DateCell, IdChip, Money, Pill, PersonCell, dateTime, money, signedMoney } from "../../ui/cells.jsx"
 import { LocationBadges } from "./CatalogPages.jsx"
 import { CustomerLedger, Owed, ReceiveButton, ReceivePaymentModal } from "./CustomerPayments.jsx"
@@ -32,8 +33,6 @@ function useOptions(path, label = (row) => row.name) {
   const query = useApiList(path, { limit: 200 })
   return (query.data?.rows || []).map((row) => ({ value: String(row.id), label: label(row) }))
 }
-const useLocationOptions = () => useOptions("/api/v1/locations/lists")
-const useStaffOptions = () => useOptions("/api/v1/staff", (row) => `${row.name} (${row.role})`)
 // A till is shown by its Device Id, as on the Devices page (its number when it has none).
 const deviceLabel = (row) => row.device_id || `#${row.id}`
 const useDeviceOptions = () => useOptions("/api/v1/devices", deviceLabel)
@@ -52,17 +51,10 @@ const deviceColumns = (deviceCell) => [
   { key: "clock_out_device_id", header: "Out device", render: (row) => deviceCell(row.clock_out_device_id) },
 ]
 /**
- * The tills a session at one location can use, as select options: the ones at that location and the
- * ones with no location yet (the backend accepts those anywhere). The devices already on the session
- * always stay in the list so the edit form shows them.
+ * The tills a session at one location can use: the ones at that location and the ones with no location
+ * yet (the backend accepts those anywhere).
  */
-function useLocationDeviceOptions(locationId, keep = []) {
-  const query = useApiList("/api/v1/devices", { limit: 200 })
-  const kept = new Set(keep.filter((id) => id != null).map(String))
-  return (query.data?.rows || [])
-    .filter((row) => locationId == null || !row.location?.id || row.location.id === locationId || kept.has(String(row.id)))
-    .map((row) => ({ value: String(row.id), label: deviceLabel(row) }))
-}
+const tillsAt = (locationId) => (locationId == null ? undefined : { usable_at: locationId })
 
 /** On shift (green) or off it (grey: nothing is wrong and nothing is to be pressed). ended: the word for a session that is over. */
 const ShiftBadge = ({ status, ended = "Off shift" }) => <Badge value={status}>{status === "clock_in" ? "On shift" : ended}</Badge>
@@ -72,7 +64,7 @@ const ShiftBadge = ({ status, ended = "Off shift" }) => <Badge value={status}>{s
 const SUPPLIER_KEYS = ["name", "phone", "email", "payment_terms", "address"]
 
 /** The supplier form: its details and where it supplies (every location, or the ones picked). */
-const supplierFields = (locations) => [
+const supplierFields = [
   { key: "name", label: "Name", required: true, span: 2 },
   { key: "phone", label: "Phone", type: "phone" },
   { key: "email", label: "Email", type: "email" },
@@ -89,14 +81,13 @@ const supplierFields = (locations) => [
     ],
   },
   { key: "is_active", label: "Active", type: "switch" },
-  { key: "location_ids", label: "Locations", type: "multi", required: true, options: locations, showIf: (values) => values.location_scope === "selected", hint: "The locations this supplier delivers to." },
+  { key: "location_ids", label: "Locations", type: "lookup", lookup: "locations", multi: true, placeholder: "Choose the locations", required: true, showIf: (values) => values.location_scope === "selected", hint: "The locations this supplier delivers to." },
 ]
 
 export function SuppliersListPage() {
   const remove = useRemove()
   const post = usePost()
   const patch = useBulkPatch()
-  const locations = useLocationOptions()
   const [form, setForm] = useState(null)
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -136,7 +127,7 @@ export function SuppliersListPage() {
         description={form?.id ? "Change the supplier's details." : "A supplier the store buys stock from."}
         submitLabel={form?.id ? "Save changes" : "Create supplier"}
         initial={form?.initial || {}}
-        fields={supplierFields(locations)}
+        fields={supplierFields}
         onSubmit={(values) => {
           const scope = values.location_scope === "selected" ? "selected" : "all"
           const body = {
@@ -270,9 +261,10 @@ export function CustomerDetailPage() {
   const { id } = useParams()
   // Always read fresh: the balance changes with every payment.
   const query = useApiOne(`/api/v1/customers/${id}`)
+  const placeNumber = query.data?.data?.location_number
+  const [place] = useLookupPicked(LOOKUPS.locations, placeNumber ? [placeNumber] : [])
   const [paying, setPaying] = useState(null)
   const [form, setForm] = useState(null)
-  const locations = useLocationOptions()
   return (
     <DetailState query={query}>
       {(record) => {
@@ -301,7 +293,7 @@ export function CustomerDetailPage() {
               ]}
             />
             <DetailCard title="Customer" icon={UserCircle}>
-              <KeyValues items={[["Name", customer.name], ["Phone", customer.phone], ["Email", customer.email], ["Location", customer.location_id ? locations.find((row) => row.value === String(customer.location_id))?.label || `#${customer.location_id}` : "Every location"], ["Notes", customer.debt_notes]]} />
+              <KeyValues items={[["Name", customer.name], ["Phone", customer.phone], ["Email", customer.email], ["Location", customer.location_id ? place?.name || `#${customer.location_id}` : "Every location"], ["Notes", customer.debt_notes]]} />
             </DetailCard>
             <CustomerLedger customer={customer} />
             <CustomerForm form={form} onClose={() => setForm(null)} />
@@ -498,7 +490,6 @@ export function StaffListPage() {
   const post = usePost()
   const patch = useBulkPatch()
   const [form, setForm] = useState(null)
-  const locations = useLocationOptions()
   const needsPassword = (values) => values.role === "manager" && (!form?.id || form.initial.role === "cashier")
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
@@ -551,7 +542,7 @@ export function StaffListPage() {
           // An edit asks for it when a cashier becomes a manager.
           { key: "password", label: "Password", type: "password", required: true, hint: form?.id ? "At least 6 characters. A manager signs in to the dashboard with it." : "At least 6 characters", showIf: (values) => needsPassword(values) },
           { key: "pin", label: "PIN", type: "pin", required: !form?.id },
-          { key: "locationId", label: "Location", type: "select", required: true, options: locations },
+          { key: "locationId", label: "Location", type: "lookup", lookup: "locations", required: true, placeholder: "Choose the location" },
           { key: "phone", label: "Phone", type: "phone" },
           ...(form?.id ? [{ key: "is_active", label: "Active", type: "switch" }] : []),
         ]}
@@ -637,16 +628,12 @@ const SESSION_ROLES = [{ value: "store_admin", label: "Store admin" }, ...ROLE_O
 export function SessionsListPage() {
   const remove = useRemove()
   const post = usePost()
-  const staffOptions = useStaffOptions()
-  const deviceOptions = useDeviceOptions()
   const patch = useBulkPatch()
   // clock: "in" (the header button) or { out: session } (a row's Clock out: that staff member's shift).
   const [clock, setClock] = useState(null)
   const clockOut = clock && clock !== "in" ? clock.out : null
   const deviceCell = useDeviceCell()
-  const outDeviceOptions = useLocationDeviceOptions(clockOut?.location?.id ?? null)
   const [editing, setEditing] = useState(null)
-  const editDeviceOptions = useLocationDeviceOptions(editing?.location?.id ?? null, [editing?.clock_in_device_id, editing?.clock_out_device_id])
   const columns = [
     { key: "id", header: "#", render: (row) => <IdChip value={row.id} /> },
     { key: "staff", header: "Staff", render: (row) => <PersonCell person={row.staff} showRole={false} /> },
@@ -709,8 +696,8 @@ export function SessionsListPage() {
         submitLabel={clock === "in" ? "Clock in" : "Clock out"}
         initial={{ clocked_at: localDateTime(new Date()) }}
         fields={[
-          ...(clock === "in" ? [{ key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 }] : []),
-          { key: "deviceId", label: "Device", type: "select", options: clock === "in" ? deviceOptions : outDeviceOptions, placeholder: "No device", span: 2, hint: clock === "in" ? "The till they clock in on. It must be at their location." : "The till they clock out on. It must be at the shift's location." },
+          ...(clock === "in" ? [{ key: "staffId", label: "Staff member", type: "lookup", lookup: "staff", required: true, placeholder: "Choose the staff member", span: 2 }] : []),
+          { key: "deviceId", label: "Device", type: "lookup", lookup: "devices", params: clock === "in" ? undefined : tillsAt(clockOut?.location?.id), placeholder: "No device", span: 2, hint: clock === "in" ? "The till they clock in on. It must be at their location." : "The till they clock out on. It must be at the shift's location." },
           { key: "clocked_at", label: clock === "in" ? "Clock in time" : "Clock out time", type: "datetime-local", required: true, span: 2, hint: "Change it to record a shift that started or ended earlier." },
         ]}
         onSubmit={(values) => {
@@ -740,9 +727,9 @@ export function SessionsListPage() {
         }
         fields={[
           { key: "clock_in_at", label: "Clock in time", type: "datetime-local", required: true },
-          { key: "clock_in_device_id", label: "Clock in device", type: "select", options: editDeviceOptions, placeholder: "No device" },
+          { key: "clock_in_device_id", label: "Clock in device", type: "lookup", lookup: "devices", params: tillsAt(editing?.location?.id), placeholder: "No device" },
           { key: "clock_out_at", label: "Clock out time", type: "datetime-local", hint: editing?.closing_at ? undefined : "Set it to close the shift (they are still clocked in)." },
-          { key: "clock_out_device_id", label: "Clock out device", type: "select", options: editDeviceOptions, placeholder: "No device" },
+          { key: "clock_out_device_id", label: "Clock out device", type: "lookup", lookup: "devices", params: tillsAt(editing?.location?.id), placeholder: "No device" },
         ]}
         onSubmit={(values) => {
           const start = new Date(values.clock_in_at)
@@ -782,7 +769,6 @@ const Stacked = ({ main, notes }) => (
 export function BatchesListPage() {
   const remove = useRemove()
   const post = usePost()
-  const staffOptions = useStaffOptions()
   const deviceOptions = useDeviceOptions()
   const tillNote = (number) => (number == null ? null : <span title={deviceOptions.find((option) => option.value === String(number))?.label}>Till #{number}</span>)
   const [opening, setOpening] = useState(false)
@@ -856,10 +842,10 @@ export function BatchesListPage() {
         submitLabel="Open batch"
         initial={{ opened_at: localDateTime(new Date()) }}
         fields={[
-          { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
+          { key: "staffId", label: "Staff member", type: "lookup", lookup: "staff", required: true, placeholder: "Choose the staff member", span: 2 },
           { key: "opening_amount", label: "Opening cash", type: "number", required: true },
           { key: "opened_at", label: "Opened at", type: "datetime-local", required: true, hint: "Change it to record a batch opened earlier." },
-          { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "No device", hint: "The till the batch is on. One till holds one open batch." },
+          { key: "deviceId", label: "Device", type: "lookup", lookup: "devices", placeholder: "No device", hint: "The till the batch is on. One till holds one open batch." },
         ]}
         onSubmit={(values) => {
           const at = new Date(values.opened_at)
@@ -946,14 +932,14 @@ export function BatchesListPage() {
             : { closed_at: localDateTime(new Date()) }
         }
         fields={[
-          { key: "staffId", label: "Staff member", type: "select", required: true, options: staffOptions, span: 2 },
+          { key: "staffId", label: "Staff member", type: "lookup", lookup: "staff", required: true, placeholder: "Choose the staff member", span: 2 },
           { key: "total_cash", label: "Total cash counted", type: "number", required: true },
           { key: "closed_at", label: "Closed at", type: "datetime-local", required: true, hint: "Change it to record a batch closed earlier." },
           // From the header the till picks the batch (and is the till it is closed on); a row's Close names its
           // batch, so the till only says where it was closed.
           closing?.id
-            ? { key: "deviceId", label: "Closed on device", type: "select", options: deviceOptions, placeholder: "No device", hint: "The till the drawer is counted and closed on." }
-            : { key: "deviceId", label: "Device", type: "select", options: deviceOptions, placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." },
+            ? { key: "deviceId", label: "Closed on device", type: "lookup", lookup: "devices", placeholder: "No device", hint: "The till the drawer is counted and closed on." }
+            : { key: "deviceId", label: "Device", type: "lookup", lookup: "devices", placeholder: "Their only open batch", hint: "The till the batch is on. Needed when they have open batches on several tills." },
         ]}
         onSubmit={(values) => {
           const at = new Date(values.closed_at)
@@ -978,7 +964,6 @@ export function BatchesListPage() {
 export function DevicesListPage() {
   const patch = usePatch()
   const [editing, setEditing] = useState(null)
-  const locations = useLocationOptions()
   const columns = [
     { key: "id", header: "Device #", render: (row) => <IdChip value={row.id} /> },
     { key: "device_id", header: "Device Id", render: (row) => <span className="font-mono text-xs font-semibold text-slate-800">{row.device_id}</span> },
@@ -1011,7 +996,7 @@ export function DevicesListPage() {
         initial={editing ? { name: editing.name, location_id: editing.location ? String(editing.location.id) : "", is_active: editing.status === "active" } : {}}
         fields={[
           { key: "name", label: "Name", required: true, span: 2 },
-          { key: "location_id", label: "Location", type: "select", options: locations },
+          { key: "location_id", label: "Location", type: "lookup", lookup: "locations", placeholder: "Choose the location" },
           { key: "is_active", label: "Active", type: "switch", hint: "An inactive till cannot sign in" },
         ]}
         onSubmit={(values) => patch(`/api/v1/devices/${editing.id}`, { name: values.name, is_active: Boolean(values.is_active), ...(values.location_id ? { location_id: String(values.location_id) } : {}) }, "Device updated")}
