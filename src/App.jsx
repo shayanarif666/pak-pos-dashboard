@@ -38,6 +38,7 @@ import { BackupPage } from "./pages/store/BackupPage.jsx"
 import { ProfilePage } from "./pages/ProfilePage.jsx"
 import { DataToolsPage } from "./pages/superadmin/DataToolsPage.jsx"
 import { BillingsPage } from "./pages/superadmin/BillingsPage.jsx"
+import { EnquiriesPage } from "./pages/superadmin/EnquiriesPage.jsx"
 import { LicensesPage } from "./pages/superadmin/LicensesPage.jsx"
 import { PlansPage } from "./pages/superadmin/PlansPage.jsx"
 import { StoreDetailPage } from "./pages/superadmin/StoreDetailPage.jsx"
@@ -110,6 +111,7 @@ export default function App() {
             <Route path="plans" element={<PlansPage />} />
             <Route path="licenses" element={<LicensesPage />} />
             <Route path="billings" element={<BillingsPage />} />
+            <Route path="enquiries" element={<EnquiriesPage />} />
             <Route path="data" element={<DataToolsPage />} />
           </Route>
 

@@ -109,3 +109,13 @@ export function listAdminPosDevices(params = {}) {
 export function createAdminPosDevice(body) {
   return apiPost("/api/v1/admin/pos-devices", body, auth)
 }
+
+/** Requests sent from the website's contact form. */
+export function listEnquiries() {
+  return apiGet("/api/v1/admin/enquiries", auth)
+}
+
+/** body: { handled: true | false } */
+export function updateEnquiry(id, body) {
+  return apiPatch(`/api/v1/admin/enquiries/${id}`, body, auth)
+}

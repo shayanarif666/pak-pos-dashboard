@@ -1,4 +1,6 @@
 import {
+  ArchiveRestore,
+  Inbox,
   ArrowLeftRight,
   BadgePercent,
   CreditCard,
@@ -49,6 +51,7 @@ const superAdminNav = [
     items: [
       { to: "/stores", label: "All stores", icon: ShoppingBag },
       { to: "/stores/register", label: "Register store", icon: Store },
+      { to: "/enquiries", label: "Website enquiries", icon: Inbox },
     ],
   },
   {
@@ -137,6 +140,7 @@ const storeNav = [
     icon: CreditCard,
     items: [
       { to: "/billing", label: "Billing", icon: CreditCard, roles: ["store_admin"] },
+      { to: "/backup", label: "Backup & restore", icon: ArchiveRestore, roles: ["store_admin"] },
       { to: "/audit", label: "Audit log", icon: ClipboardList },
       { to: "/recently-deleted", label: "Recently deleted", icon: Trash2 },
     ],

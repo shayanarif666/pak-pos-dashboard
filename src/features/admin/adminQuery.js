@@ -19,6 +19,8 @@ import {
   activateLicense,
   revokeLicense,
   updateBilling,
+  listEnquiries,
+  updateEnquiry,
   updateLicense,
   updatePlan,
   updateStore,
@@ -32,6 +34,7 @@ export const adminKeys = {
   plans: ["admin", "plans"],
   licenses: ["admin", "licenses"],
   billings: ["admin", "billings"],
+  enquiries: ["admin", "enquiries"],
   audit: (filters = {}) => ["admin", "audit", filters],
   devices: (filters = {}) => ["admin", "devices", filters],
 }
@@ -69,6 +72,23 @@ export function useBillingsQuery() {
   return useQuery({
     queryKey: adminKeys.billings,
     queryFn: async () => unwrap(await listBillings()) || [],
+  })
+}
+
+export function useEnquiriesQuery() {
+  return useQuery({
+    queryKey: adminKeys.enquiries,
+    queryFn: async () => unwrap(await listEnquiries()) || [],
+    staleTime: 0,
+    refetchOnMount: "always",
+  })
+}
+
+export function useUpdateEnquiry() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, handled }) => updateEnquiry(id, { handled }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.enquiries }),
   })
 }
 
